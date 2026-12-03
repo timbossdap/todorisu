@@ -1121,6 +1121,25 @@ function applyAvatarDisplay(user) {
   if (menuUserNameEl) menuUserNameEl.textContent = displayName;
 }
 
+// The last "Test connection" output, kept so "Copy report" can hand the user
+// something to paste when a sync failure needs investigating.
+let lastSyncReportText = "";
+
+function cloudSyncSummaryText() {
+  const count = pendingChangeCount();
+  const status = (document.getElementById("syncStatusText")?.textContent || "").trim();
+  const last = readLastSyncError();
+  const parts = [];
+  if (status) parts.push(`Status: ${status}.`);
+  parts.push(count
+    ? `${count} change${count === 1 ? "" : "s"} waiting to sync.`
+    : "Everything is synced.");
+  if (last) {
+    parts.push(`Last failure ${new Date(last.at).toLocaleTimeString()}: ${last.message}`);
+  }
+  return parts.join(" ");
+}
+
 function renderAccountTab(container) {
   const email = currentUser?.email || "timothy@example.com";
   const meta = (currentUser && currentUser.user_metadata) || {};
@@ -1137,7 +1156,17 @@ function renderAccountTab(container) {
     : `background:#dc4c3e;`;
 
   container.innerHTML = `
-    <div class="settings-group-heading" style="margin-top: 0;">Photo</div>
+    <div class="settings-group-heading" style="margin-top: 0;">Cloud sync</div>
+    <div class="settings-subtext" id="cloudSyncSummary">${escapeHtml(cloudSyncSummaryText())}</div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+      <button class="btn btn-secondary" id="cloudSyncTestBtn">Test connection</button>
+      <button class="btn btn-secondary" id="cloudSyncRetryBtn">Retry now</button>
+      <button class="btn btn-secondary" id="cloudSyncExportBtn">Export unsynced</button>
+      <button class="btn btn-secondary" id="cloudSyncCopyBtn" style="display: none;">Copy report</button>
+    </div>
+    <pre id="cloudSyncReport" style="display: none; margin-top: 12px; padding: 10px; background: #1e1e1e; border: 1px solid #333; border-radius: 6px; color: #bbb; white-space: pre-wrap; word-break: break-word; max-height: 280px; overflow: auto; font-size: 11px; line-height: 1.5;"></pre>
+
+    <div class="settings-group-heading">Photo</div>
     <div class="account-photo-row">
       <div class="account-avatar-lg" id="accountAvatarLg" style="${avatarStyle}">${avatarUrl ? "" : initial}</div>
       <div>
@@ -1203,6 +1232,60 @@ function renderAccountTab(container) {
 
 function wireAccountTabEvents(container) {
   $("accountSignOutBtn")?.addEventListener("click", handleSignOut);
+
+  // Cloud sync diagnostics
+  $("cloudSyncTestBtn")?.addEventListener("click", async () => {
+    const button = $("cloudSyncTestBtn");
+    const reportEl = $("cloudSyncReport");
+    if (!button || !reportEl) return;
+    button.disabled = true;
+    button.textContent = "Testing…";
+    reportEl.style.display = "block";
+    reportEl.textContent = "Checking host, read and write paths…";
+    try {
+      const report = await testSupabaseConnection();
+      lastSyncReportText = formatConnectionReport(report);
+      reportEl.textContent = lastSyncReportText;
+      const copyBtn = $("cloudSyncCopyBtn");
+      if (copyBtn) copyBtn.style.display = "";
+      const summary = $("cloudSyncSummary");
+      if (summary) summary.textContent = cloudSyncSummaryText();
+    } catch (error) {
+      reportEl.textContent = "Test failed: " + ((error && error.message) || error);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Test connection";
+    }
+  });
+
+  $("cloudSyncCopyBtn")?.addEventListener("click", async () => {
+    if (!lastSyncReportText) return;
+    try {
+      await navigator.clipboard.writeText(lastSyncReportText);
+      showSyncToast("Sync report copied", "success");
+    } catch (_) {
+      window.prompt("Copy this report:", lastSyncReportText);
+    }
+  });
+
+  $("cloudSyncRetryBtn")?.addEventListener("click", async () => {
+    const button = $("cloudSyncRetryBtn");
+    if (!button) return;
+    button.disabled = true;
+    button.textContent = "Retrying…";
+    await syncPendingTasks();
+    const summary = $("cloudSyncSummary");
+    if (summary) summary.textContent = cloudSyncSummaryText();
+    button.disabled = false;
+    button.textContent = "Retry now";
+  });
+
+  $("cloudSyncExportBtn")?.addEventListener("click", () => {
+    const count = exportPendingChanges();
+    showSyncToast(count
+      ? `${count} unsynced change${count === 1 ? "" : "s"} exported`
+      : "Nothing pending — everything is synced", "success");
+  });
 
   // Photo
   $("accountChangePhotoBtn")?.addEventListener("click", () => $("accountPhotoInput")?.click());

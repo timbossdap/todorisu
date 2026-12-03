@@ -9,6 +9,7 @@ const PENDING_INSERTS_PREFIX = "tasks_pending_inserts:";
 const PENDING_UPDATES_PREFIX = "tasks_pending_updates:";
 const PENDING_DELETES_PREFIX = "tasks_pending_deletes:";
 const LEGACY_PENDING_TASKS_KEY = "tasks_pending_inserts";
+const LAST_SYNC_ERROR_KEY = "tasks_last_sync_error";
 // The first Supabase request after opening the Android app can be slow while
 // the WebView resolves DNS/TLS or supabase-js refreshes the session. One
 // bounded retry avoids showing a false "timed out" error on a cold start.
@@ -16,6 +17,9 @@ const TASK_FETCH_TIMEOUT_MS = 15000;
 const TASK_FETCH_ATTEMPTS = 2;
 const TASK_FETCH_RETRY_DELAY_MS = 800;
 const REQUEST_TIMEOUT_MS = 12000;
+// Writes are never aborted (see runQuery), so they get a longer beat before
+// the client stops waiting for the reply.
+const WRITE_TIMEOUT_MS = 20000;
 const WRITE_RETRY_DELAY_MS = 800;
 const SYNC_RETRY_MIN_MS = 5000;
 const SYNC_RETRY_MAX_MS = 60000;
@@ -308,9 +312,17 @@ function withTimeout(promise, ms, message) {
 // A timed-out Supabase request keeps running unless it is aborted. Every
 // retry (load, background refresh, outbox flush) used to stack another
 // stalled request on the same connection; after a few of those, normal
-// writes queued behind them and timed out too.
-function runQuery(query, ms = REQUEST_TIMEOUT_MS) {
-  if (typeof AbortController !== "function" || !query || typeof query.abortSignal !== "function") {
+// writes queued behind them and timed out too. Reads are therefore cancelled
+// on timeout. Writes are not: aborting a POST that already reached PostgREST
+// leaves the client unsure whether the row was saved, and Firefox reports the
+// cancelled request as "NetworkError when attempting to fetch resource" even
+// when the connection itself was fine.
+function runQuery(query, ms = REQUEST_TIMEOUT_MS, options = {}) {
+  const canAbort = options.abort !== false
+    && typeof AbortController === "function"
+    && query
+    && typeof query.abortSignal === "function";
+  if (!canAbort) {
     return withTimeout(query, ms, "Supabase request timed out");
   }
   const controller = new AbortController();
@@ -355,6 +367,34 @@ function syncErrorMessage(error) {
   return message || "unknown error";
 }
 
+// Kept across reloads so Settings can explain the last failure after the
+// toast is gone.
+function recordSyncError(error) {
+  try {
+    localStorage.setItem(LAST_SYNC_ERROR_KEY, JSON.stringify({
+      at: Date.now(),
+      message: syncErrorMessage(error),
+      online: !isOffline(),
+      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+    }));
+  } catch (_) {}
+}
+
+function readLastSyncError() {
+  const value = readJson(LAST_SYNC_ERROR_KEY, null);
+  return value && typeof value === "object" ? value : null;
+}
+
+function clearSyncError() {
+  storageRemove(LAST_SYNC_ERROR_KEY);
+}
+
+function pendingChangeCount() {
+  return getPendingTasks().length
+    + Object.keys(getPendingUpdates()).length
+    + getPendingDeletes().length;
+}
+
 let syncRetryAttempts = 0;
 let lastSyncFailureToast = { message: "", at: 0 };
 
@@ -377,6 +417,7 @@ function showSyncFailureToast(message, tone) {
 }
 
 function syncFailure(error) {
+  recordSyncError(error);
   const message = syncErrorMessage(error);
   if (isOffline()) {
     updateSyncStatus("Offline", message);
@@ -387,10 +428,13 @@ function syncFailure(error) {
   } else if (isNetworkError(error)) {
     updateSyncStatus("Sync failed", message);
     const detail = message.length > 60 ? message.slice(0, 57) + "…" : message;
+    const noReply = /networkerror|failed to fetch|fetch failed|load failed/i.test(message);
     showSyncFailureToast(
       isTimeoutError(error)
         ? "Cloud sync timed out — changes saved locally"
-        : "Cloud sync failed: " + detail + " — changes saved locally",
+        : noReply
+          ? "Cloud sync failed: no reply from Supabase — changes saved locally"
+          : "Cloud sync failed: " + detail + " — changes saved locally",
       "warning"
     );
   } else {
@@ -403,6 +447,34 @@ async function findTaskById(id) {
   return runQuery(
     sb.from("tasks").select("*").eq("id", id).limit(1)
   );
+}
+
+// PostgREST can commit a write whose reply never arrives (HTTP/3 retry, VPN,
+// extension rewriting the response). Retrying then shows "Cloud sync failed"
+// for a task that is already on the server, so ask what was actually stored
+// before reporting a failure.
+function isAmbiguousWriteError(error) {
+  return !!error && isNetworkError(error) && !isAuthError(error);
+}
+
+async function readTaskRow(id) {
+  if (!isUuid(id)) return { row: null, error: null };
+  try {
+    const { data, error } = await findTaskById(id);
+    return { row: (data && data[0]) || null, error: error || null };
+  } catch (error) {
+    return { row: null, error };
+  }
+}
+
+function patchMatchesRow(patch, row) {
+  if (!row || !patch) return false;
+  return MUTABLE_TASK_FIELDS.every(key => {
+    if (!(key in patch)) return true;
+    const left = patch[key] === undefined ? null : patch[key];
+    const right = row[key] === undefined ? null : row[key];
+    return JSON.stringify(left) === JSON.stringify(right);
+  });
 }
 
 /**
@@ -422,7 +494,11 @@ async function insertToSupabase(payload) {
   const attemptPayload = { ...payload };
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    const { data, error } = await runQuery(sb.from("tasks").insert(attemptPayload).select());
+    const { data, error } = await runQuery(
+      sb.from("tasks").insert(attemptPayload).select(),
+      WRITE_TIMEOUT_MS,
+      { abort: false }
+    );
     if (!error) return { data, error: null };
 
     if (error.code === "23505" && payload.id) {
@@ -445,7 +521,11 @@ async function updateToSupabase(id, patch) {
 
   for (let attempt = 0; attempt < 8; attempt++) {
     if (!Object.keys(attemptPatch).length) return { error: null };
-    const { error } = await runQuery(sb.from("tasks").update(attemptPatch).eq("id", id));
+    const { error } = await runQuery(
+      sb.from("tasks").update(attemptPatch).eq("id", id),
+      WRITE_TIMEOUT_MS,
+      { abort: false }
+    );
     if (!error) return { error: null };
 
     const column = missingColumnName(error);
@@ -457,7 +537,11 @@ async function updateToSupabase(id, patch) {
 }
 
 async function deleteFromSupabase(id) {
-  return runQuery(sb.from("tasks").delete().eq("id", id));
+  return runQuery(
+    sb.from("tasks").delete().eq("id", id),
+    WRITE_TIMEOUT_MS,
+    { abort: false }
+  );
 }
 
 function scheduleLoadRetry() {
@@ -636,7 +720,11 @@ async function syncPass() {
   let changed = false;
 
   for (const id of [...getPendingDeletes()]) {
-    const { error } = await runWrite(() => deleteFromSupabase(id));
+    let { error } = await runWrite(() => deleteFromSupabase(id));
+    if (isAmbiguousWriteError(error)) {
+      const check = await readTaskRow(id);
+      if (!check.error && !check.row) error = null;
+    }
     if (error) {
       syncFailure(error);
       return { changed, continue: false };
@@ -653,7 +741,12 @@ async function syncPass() {
     delete payload.created_at;
     if (!isUuid(payload.id)) delete payload.id;
 
-    const result = await runWrite(() => insertToSupabase(payload));
+    let result = await runWrite(() => insertToSupabase(payload));
+
+    if (isAmbiguousWriteError(result.error) && payload.id) {
+      const check = await readTaskRow(payload.id);
+      if (check.row) result = { data: [check.row], error: null };
+    }
 
     if (result.error) {
       syncFailure(result.error);
@@ -700,7 +793,11 @@ async function syncPass() {
       continue;
     }
 
-    const { error } = await runWrite(() => updateToSupabase(id, updates[id]));
+    let { error } = await runWrite(() => updateToSupabase(id, updates[id]));
+    if (isAmbiguousWriteError(error)) {
+      const check = await readTaskRow(id);
+      if (check.row && patchMatchesRow(updates[id], check.row)) error = null;
+    }
     if (error) {
       syncFailure(error);
       return { changed, continue: false };
@@ -747,6 +844,7 @@ function syncPendingTasks() {
       scheduleSyncRetry();
     } else {
       resetSyncRetry();
+      clearSyncError();
       updateSyncStatus("Just now");
       if (syncRetryTimer) {
         clearTimeout(syncRetryTimer);
@@ -942,6 +1040,177 @@ function toLocalDatetimeString(date, hasTime) {
   const hh = hasTime ? pad(date.getHours()) : "09";
   const mm = hasTime ? pad(date.getMinutes()) : "00";
   return `${y}-${m}-${d}T${hh}:${mm}`;
+}
+
+// ---------- Connection diagnostics ----------
+// Read-only checks plus a PATCH that matches zero rows, so Settings can show
+// exactly where the request path stops without touching real tasks.
+const CONNECTION_PROBE_MS = 10000;
+const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
+
+function probeClock() {
+  return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+}
+
+async function probeEndpoint(label, url, init = {}) {
+  const started = probeClock();
+  let controller = null;
+  let timer = null;
+  if (typeof AbortController === "function") {
+    controller = new AbortController();
+    timer = setTimeout(() => {
+      try { controller.abort(); } catch (_) {}
+    }, CONNECTION_PROBE_MS);
+  }
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      credentials: "omit",
+      ...init,
+      signal: controller ? controller.signal : undefined,
+    });
+    const body = await response.text().catch(() => "");
+    return {
+      label,
+      responded: true,
+      status: response.status,
+      type: response.type,
+      ms: Math.round(probeClock() - started),
+      detail: body.replace(/\s+/g, " ").slice(0, 160),
+    };
+  } catch (error) {
+    return {
+      label,
+      responded: false,
+      status: 0,
+      type: "error",
+      ms: Math.round(probeClock() - started),
+      detail: `${(error && error.name) || "Error"}: ${(error && error.message) || error}`,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// Three stages: can the browser reach the host at all, do reads complete the
+// CORS round trip, and does a write get a reply. Firefox reports both a
+// failed preflight and a blocked write as "NetworkError when attempting to
+// fetch resource", so each stage is measured separately.
+async function testSupabaseConnection() {
+  const startedAt = Date.now();
+  let session = null;
+  try {
+    const { data } = await withTimeout(sb.auth.getSession(), 5000, "Session check timed out");
+    session = data && data.session ? data.session : null;
+  } catch (_) {}
+
+  const baseHeaders = { apikey: SUPABASE_ANON_KEY };
+  const authHeaders = session && session.access_token
+    ? { ...baseHeaders, Authorization: "Bearer " + session.access_token }
+    : baseHeaders;
+
+  const health = await probeEndpoint(
+    "1. Supabase host (DNS + TLS)",
+    `${SUPABASE_URL}/auth/v1/health`
+  );
+  const read = await probeEndpoint(
+    "2. Read tasks (CORS preflight + GET)",
+    `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`,
+    { headers: authHeaders }
+  );
+  const write = await probeEndpoint(
+    "3. Write access (CORS preflight + PATCH, matches 0 rows)",
+    `${SUPABASE_URL}/rest/v1/tasks?id=eq.${ZERO_UUID}`,
+    {
+      method: "PATCH",
+      headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ priority: 4 }),
+    }
+  );
+
+  let verdict;
+  if (!health.responded) {
+    verdict = "This browser cannot reach Supabase at all — DNS, a VPN/proxy, a firewall or an extension is blocking the host before any request is sent.";
+  } else if (write.responded && (write.status === 401 || write.status === 403)) {
+    verdict = "Supabase rejected the write credentials. Sign out and back in, then test again.";
+  } else if (!read.responded) {
+    verdict = "Supabase is reachable but reading tasks failed — the session may have expired, or a request filter is blocking the preflight.";
+  } else if (!write.responded) {
+    verdict = "Reads work but writes never get a reply. This is what produces the 'Cloud sync failed' toast — usually a VPN/proxy, HTTP/3, or an extension rewriting POST requests.";
+  } else if (write.status >= 500) {
+    verdict = "Supabase answered the write with a server error (" + write.status + ").";
+  } else {
+    verdict = "All three stages answered — writes reach Supabase from this browser, so any failure is intermittent.";
+  }
+
+  return {
+    at: startedAt,
+    verdict,
+    steps: [health, read, write],
+    session: {
+      signedIn: !!session,
+      email: (currentUser && currentUser.email) || (session && session.user && session.user.email) || null,
+      expiresAt: session && session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
+    },
+    pending: {
+      inserts: getPendingTasks().length,
+      updates: Object.keys(getPendingUpdates()).length,
+      deletes: getPendingDeletes().length,
+    },
+    lastError: readLastSyncError(),
+    online: typeof navigator === "undefined" ? null : navigator.onLine,
+    serviceWorker: typeof navigator !== "undefined" && navigator.serviceWorker && navigator.serviceWorker.controller
+      ? navigator.serviceWorker.controller.scriptURL
+      : "none",
+    browser: typeof navigator === "undefined" ? "" : navigator.userAgent,
+    page: typeof window !== "undefined" && window.location ? window.location.href : "",
+  };
+}
+
+function formatConnectionReport(report) {
+  const lines = [];
+  lines.push("Todorisu sync report — " + new Date(report.at).toLocaleString());
+  lines.push("Verdict: " + report.verdict);
+  lines.push("");
+  report.steps.forEach(step => {
+    lines.push(`${step.label}: ${step.responded ? "HTTP " + step.status : "NO RESPONSE"} (${step.ms} ms)`);
+    if (step.detail) lines.push("   " + step.detail);
+  });
+  lines.push("");
+  lines.push("Signed in: " + (report.session.signedIn ? (report.session.email || "yes") : "no"));
+  if (report.session.expiresAt) lines.push("Session expires: " + report.session.expiresAt);
+  lines.push(`Pending: ${report.pending.inserts} insert(s), ${report.pending.updates} update(s), ${report.pending.deletes} delete(s)`);
+  if (report.lastError) {
+    lines.push("Last failure: " + new Date(report.lastError.at).toLocaleString() + " — " + report.lastError.message);
+  }
+  lines.push("Online: " + report.online);
+  lines.push("Service worker: " + report.serviceWorker);
+  lines.push("Browser: " + report.browser);
+  if (report.page) lines.push("Page: " + report.page);
+  return lines.join("\n");
+}
+
+// Writes are queued in localStorage; this hands the user a copy they can keep
+// even if the browser profile is wiped.
+function exportPendingChanges() {
+  const payload = {
+    exported_at: new Date().toISOString(),
+    account: currentUser ? { id: currentUser.id, email: currentUser.email || null } : null,
+    pending_inserts: getPendingTasks(),
+    pending_updates: getPendingUpdates(),
+    pending_deletes: getPendingDeletes(),
+    last_error: readLastSyncError(),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `todorisu-unsynced-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return pendingChangeCount();
 }
 
 // Keep other clients in view. Without this, a task added on desktop would
