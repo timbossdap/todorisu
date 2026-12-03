@@ -22,6 +22,8 @@ let tasksLoadToken = 0;
 let syncInFlight = null;
 let syncRetryTimer = null;
 let loadRetryTimer = null;
+let loadInFlight = null;
+let loadShowErrors = false;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -154,12 +156,14 @@ function newTaskId() {
   });
 }
 
-function updateSyncStatus(text) {
+function updateSyncStatus(text, detail) {
   const el = document.getElementById("syncStatusText");
-  if (el) el.textContent = text;
+  if (!el) return;
+  el.textContent = text;
+  el.title = detail || "";
 }
 
-function showSyncToast(msg, tone = "error") {
+function showSyncToast(msg, tone = "error", options = {}) {
   let toast = document.getElementById("syncErrorToast");
   if (!toast) {
     toast = document.createElement("div");
@@ -167,8 +171,17 @@ function showSyncToast(msg, tone = "error") {
     toast.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:9999;background:#dc4c3e;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,0.35);max-width:340px;";
     document.body.appendChild(toast);
   }
+  const canRetry = !!options.retry;
+  if (canRetry && !/tap to retry/i.test(msg)) msg += " — tap to retry";
   const colors = { error: "#dc4c3e", warning: "#b7791f", success: "#2f855a" };
   toast.style.background = colors[tone] || colors.error;
+  toast.style.cursor = canRetry ? "pointer" : "default";
+  toast.onclick = canRetry
+    ? () => {
+        toast.style.display = "none";
+        loadTasks();
+      }
+    : null;
   if (toast.textContent !== msg) toast.textContent = msg;
   toast.style.display = "block";
   clearTimeout(toast._hideTimer);
@@ -296,11 +309,36 @@ function isNetworkError(error) {
   return /network|failed to fetch|fetch failed|load failed|timed out|timeout|offline|err_internet/i.test(message);
 }
 
+function isOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+// An expired access token shows up as a failed query, not as a special
+// exception. Recognise it so the client can refresh silently instead of
+// calling itself offline.
+function isAuthError(error) {
+  const message = `${(error && error.message) || ""}`;
+  const code = `${(error && error.code) || ""}`;
+  const status = error && (error.status || error.statusCode);
+  return status === 401
+    || code === "PGRST301"
+    || /jwt|access token|refresh token|not authenticated|invalid api key|session (?:expired|missing)/i.test(message);
+}
+
+function syncErrorMessage(error) {
+  const message = `${(error && error.message) || error || ""}`.trim();
+  return message || "unknown error";
+}
+
 function syncFailure(error) {
-  if (isNetworkError(error)) {
+  if (isOffline()) {
     showSyncToast("Offline — changes saved locally", "warning");
+  } else if (isAuthError(error)) {
+    showSyncToast("Session expired — sign in again to sync", "error");
+  } else if (isNetworkError(error)) {
+    showSyncToast("Cloud sync timed out — changes saved locally", "warning");
   } else {
-    showSyncToast("Cloud sync failed: " + ((error && error.message) || error || "unknown error"), "error");
+    showSyncToast("Cloud sync failed: " + syncErrorMessage(error), "error");
   }
 }
 
@@ -367,18 +405,24 @@ async function deleteFromSupabase(id) {
 
 function scheduleLoadRetry() {
   if (loadRetryTimer || !currentUser) return;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   loadRetryTimer = setTimeout(() => {
     loadRetryTimer = null;
     if (currentUser) loadTasks({ showErrors: false });
   }, 30000);
 }
 
-async function fetchAllTasks() {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    throw new Error("Offline");
+async function refreshAuthSession() {
+  try {
+    const { error } = await runQuery(sb.auth.refreshSession(), 8000);
+    return !error;
+  } catch (_) {
+    return false;
   }
+}
+
+async function fetchAllTasks() {
   let lastError = null;
+  let refreshedAuth = false;
   for (let attempt = 1; attempt <= TASK_FETCH_ATTEMPTS; attempt++) {
     try {
       const { data, error } = await runQuery(
@@ -389,6 +433,12 @@ async function fetchAllTasks() {
       return data || [];
     } catch (error) {
       lastError = error;
+      // A long-idle tab can hold an access token that the server no longer
+      // accepts. Refresh once and retry before reporting a sync failure.
+      if (!refreshedAuth && isAuthError(error)) {
+        refreshedAuth = true;
+        if (await refreshAuthSession()) continue;
+      }
       if (attempt < TASK_FETCH_ATTEMPTS) {
         await new Promise((resolve) => setTimeout(resolve, TASK_FETCH_RETRY_DELAY_MS));
       }
@@ -397,8 +447,21 @@ async function fetchAllTasks() {
   throw lastError || new Error("Supabase request timed out");
 }
 
-async function loadTasks(options = {}) {
-  const showErrors = options.showErrors !== false;
+// One load at a time. The 60s background refresh, the 30s retry and a manual
+// sync used to run concurrently on a slow connection, so each new request
+// made the previous one time out and the app kept flapping to "Offline".
+function loadTasks(options = {}) {
+  if (options.showErrors !== false) loadShowErrors = true;
+  if (loadInFlight) return loadInFlight;
+  loadShowErrors = options.showErrors !== false;
+  loadInFlight = loadTasksFromServer().finally(() => {
+    loadInFlight = null;
+    loadShowErrors = false;
+  });
+  return loadInFlight;
+}
+
+async function loadTasksFromServer() {
   if (loadRetryTimer) {
     clearTimeout(loadRetryTimer);
     loadRetryTimer = null;
@@ -441,17 +504,37 @@ async function loadTasks(options = {}) {
       tasks = applyPendingOps([]);
       render();
     }
-    updateSyncStatus("Offline");
-    console.warn("Task sync failed; using local cache:", (error && error.message) || error);
+    const message = syncErrorMessage(error);
+    if (isOffline()) {
+      updateSyncStatus("Offline", message);
+    } else if (isAuthError(error)) {
+      updateSyncStatus("Sign in again", message);
+    } else {
+      // The browser is online but the request failed (server error, timeout,
+      // blocked request). Calling that "Offline" is what made the web app
+      // look like it kept losing its connection.
+      updateSyncStatus("Sync failed", message);
+    }
+    console.warn("Task sync failed; using local cache:", message);
     scheduleLoadRetry();
-    if (showErrors) {
+    if (loadShowErrors) {
       const hadLocal = cacheExists() || hasPendingOps();
-      showSyncToast(
-        hadLocal
-          ? "Offline — showing saved tasks"
-          : "Could not load tasks: " + ((error && error.message) || error),
-        hadLocal ? "warning" : "error"
-      );
+      if (isOffline()) {
+        showSyncToast(
+          hadLocal
+            ? "Offline — showing saved tasks"
+            : "Offline — connect to load your tasks",
+          "warning"
+        );
+      } else if (isAuthError(error)) {
+        showSyncToast("Session expired — sign in again to sync", "error");
+      } else {
+        showSyncToast(
+          (hadLocal ? "Sync failed — showing saved tasks: " : "Could not load tasks: ") + message,
+          hadLocal ? "warning" : "error",
+          { retry: true }
+        );
+      }
     }
   }
 }
@@ -801,7 +884,13 @@ if (typeof window !== "undefined") {
       .finally(() => { foregroundRefreshInFlight = false; });
   };
 
-  window.addEventListener("online", refreshFromServer);
+  // A reconnect used to be throttled by the 10s focus guard, so coming back
+  // online could leave the app sitting on "Offline" until the next minute.
+  window.addEventListener("online", () => {
+    lastForegroundRefresh = 0;
+    if (currentUser) refreshFromServer();
+  });
+  window.addEventListener("offline", () => updateSyncStatus("Offline"));
   window.addEventListener("focus", refreshFromServer);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshFromServer();
