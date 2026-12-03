@@ -42,6 +42,9 @@ You can stop here and just use it as a website/PWA (Android: open the site in Ch
 8. Sign in with the same account you created in step 2.6. Grant the notification permission when Android asks.
 9. To get a real installable file: Build menu → Build Bundle(s)/APK(s) → Build APK(s). Android Studio shows a "locate" link to the generated `.apk` — copy that to your phone (or any Android device) to install it directly, no Play Store needed. You'll need to allow "install unknown apps" for whichever app you use to open the file.
 
+### Download a test APK from GitHub Actions
+Every push to `main` builds a fresh debug APK and uploads it to the **Android debug APK** workflow. Open the repository's **Actions** tab → **Android debug APK** → the latest run → **Artifacts**, download `todorisu-debug-apk`, unzip it, and install `app-debug.apk`. You can also start a build manually with **Run workflow**. Debug APKs are signed with the standard debug key, so they can't update a release-signed install — uninstall the old app first if Android refuses the install.
+
 ### How the reminders actually work
 The Android app doesn't just show the website in a window — it also talks to Supabase directly in the background (via Android's WorkManager, checking every 15 minutes, plus right after you sign in and right after a reboot) and schedules native Android alarms for upcoming due dates. Those alarms use `AlarmManager`, the same mechanism native alarm-clock apps use, so they fire even if the app is closed or the phone was restarted. This is meaningfully more reliable than browser notifications, though Android's battery optimization can still occasionally delay a notification by a few minutes on some phones — if that happens, go to Settings → Apps → Tasks → Battery → set to "Unrestricted".
 
