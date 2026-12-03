@@ -1,4 +1,4 @@
-const CACHE = "tasks-v15";
+const CACHE = "tasks-v16";
 const FILES = [
   "./index.html",
   "./idle-game.html",
@@ -45,10 +45,11 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin) {
-    e.respondWith(caches.match(e.request).then((cached) => cached || fetch(e.request)));
-    return;
-  }
+  // Never proxy Supabase (or CDN) traffic through the cache. Auth headers
+  // are not part of a Cache API key, so a cached REST response could be
+  // stale or belong to the wrong request, and the extra lookup made the
+  // first task load slower on Android.
+  if (url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

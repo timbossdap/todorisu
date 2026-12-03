@@ -9,7 +9,12 @@ const PENDING_INSERTS_PREFIX = "tasks_pending_inserts:";
 const PENDING_UPDATES_PREFIX = "tasks_pending_updates:";
 const PENDING_DELETES_PREFIX = "tasks_pending_deletes:";
 const LEGACY_PENDING_TASKS_KEY = "tasks_pending_inserts";
-const TASK_FETCH_TIMEOUT_MS = 10000;
+// The first Supabase request after opening the Android app can be slow while
+// the WebView resolves DNS/TLS or supabase-js refreshes the session. One
+// bounded retry avoids showing a false "timed out" error on a cold start.
+const TASK_FETCH_TIMEOUT_MS = 15000;
+const TASK_FETCH_ATTEMPTS = 2;
+const TASK_FETCH_RETRY_DELAY_MS = 800;
 const REQUEST_TIMEOUT_MS = 12000;
 const SYNC_RETRY_MS = 15000;
 
@@ -369,6 +374,29 @@ function scheduleLoadRetry() {
   }, 30000);
 }
 
+async function fetchAllTasks() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new Error("Offline");
+  }
+  let lastError = null;
+  for (let attempt = 1; attempt <= TASK_FETCH_ATTEMPTS; attempt++) {
+    try {
+      const { data, error } = await runQuery(
+        sb.from("tasks").select("*").order("created_at", { ascending: true }),
+        TASK_FETCH_TIMEOUT_MS
+      );
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      lastError = error;
+      if (attempt < TASK_FETCH_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, TASK_FETCH_RETRY_DELAY_MS));
+      }
+    }
+  }
+  throw lastError || new Error("Supabase request timed out");
+}
+
 async function loadTasks(options = {}) {
   const showErrors = options.showErrors !== false;
   if (loadRetryTimer) {
@@ -391,14 +419,10 @@ async function loadTasks(options = {}) {
   const token = ++tasksLoadToken;
   updateSyncStatus("Syncing...");
   try {
-    const { data, error } = await runQuery(
-      sb.from("tasks").select("*").order("created_at", { ascending: true }),
-      TASK_FETCH_TIMEOUT_MS
-    );
+    const data = await fetchAllTasks();
     if (token !== tasksLoadToken) return;
-    if (error) throw error;
 
-    const nextTasks = applyPendingOps(data || []);
+    const nextTasks = applyPendingOps(data);
     const remoteChanged = JSON.stringify(nextTasks) !== JSON.stringify(tasks);
     tasks = nextTasks;
     persistTasks();
