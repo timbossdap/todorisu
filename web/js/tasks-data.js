@@ -16,7 +16,8 @@ const TASK_FETCH_TIMEOUT_MS = 15000;
 const TASK_FETCH_ATTEMPTS = 2;
 const TASK_FETCH_RETRY_DELAY_MS = 800;
 const REQUEST_TIMEOUT_MS = 12000;
-const SYNC_RETRY_MS = 15000;
+const SYNC_RETRY_MIN_MS = 5000;
+const SYNC_RETRY_MAX_MS = 60000;
 
 let tasksLoadToken = 0;
 let syncInFlight = null;
@@ -179,7 +180,8 @@ function showSyncToast(msg, tone = "error", options = {}) {
   toast.onclick = canRetry
     ? () => {
         toast.style.display = "none";
-        loadTasks();
+        if (options.retrySync) syncPendingTasks();
+        else loadTasks();
       }
     : null;
   if (toast.textContent !== msg) toast.textContent = msg;
@@ -218,7 +220,9 @@ function migrateGuestPendingTasks() {
 async function ensureCurrentUser() {
   if (currentUser) return currentUser;
   try {
-    const { data } = await sb.auth.getSession();
+    // A deadlocked auth lock makes getSession() hang forever; give up after
+    // 8s and let the caller carry on with cached state instead.
+    const { data } = await withTimeout(sb.auth.getSession(), 8000, "Session check timed out");
     if (data?.session?.user) currentUser = data.session.user;
   } catch (_) {}
   if (currentUser) {
@@ -300,13 +304,33 @@ function withTimeout(promise, ms, message) {
   return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(timer));
 }
 
+// A timed-out Supabase request keeps running unless it is aborted. Every
+// retry (load, background refresh, outbox flush) used to stack another
+// stalled request on the same connection; after a few of those, normal
+// writes queued behind them and timed out too.
 function runQuery(query, ms = REQUEST_TIMEOUT_MS) {
-  return withTimeout(query, ms, "Supabase request timed out");
+  if (typeof AbortController !== "function" || !query || typeof query.abortSignal !== "function") {
+    return withTimeout(query, ms, "Supabase request timed out");
+  }
+  const controller = new AbortController();
+  return withTimeout(
+    query.abortSignal(controller.signal),
+    ms,
+    "Supabase request timed out"
+  ).catch((error) => {
+    try { controller.abort(); } catch (_) {}
+    throw error;
+  });
 }
 
 function isNetworkError(error) {
   const message = `${(error && error.message) || error || ""}`;
-  return /network|failed to fetch|fetch failed|load failed|timed out|timeout|offline|err_internet/i.test(message);
+  return /network|failed to fetch|fetch failed|load failed|timed out|timeout|abort|offline|err_internet/i.test(message);
+}
+
+function isTimeoutError(error) {
+  const message = `${(error && error.message) || error || ""}`;
+  return /timed out|timeout|abort/i.test(message);
 }
 
 function isOffline() {
@@ -330,15 +354,47 @@ function syncErrorMessage(error) {
   return message || "unknown error";
 }
 
+let syncRetryAttempts = 0;
+let lastSyncFailureToast = { message: "", at: 0 };
+
+// 5s, 10s, 20s, 40s, then every 60s. A failing outbox should not hammer the
+// network (or repeat the same toast) while the connection is bad.
+function nextSyncRetryDelay() {
+  syncRetryAttempts = Math.min(syncRetryAttempts + 1, 5);
+  return Math.min(SYNC_RETRY_MIN_MS * 2 ** (syncRetryAttempts - 1), SYNC_RETRY_MAX_MS);
+}
+
+function resetSyncRetry() {
+  syncRetryAttempts = 0;
+}
+
+function showSyncFailureToast(message, tone) {
+  const now = Date.now();
+  if (message === lastSyncFailureToast.message && now - lastSyncFailureToast.at < 20000) return;
+  lastSyncFailureToast = { message, at: now };
+  showSyncToast(message, tone, { retry: true, retrySync: true });
+}
+
 function syncFailure(error) {
+  const message = syncErrorMessage(error);
   if (isOffline()) {
-    showSyncToast("Offline — changes saved locally", "warning");
+    updateSyncStatus("Offline", message);
+    showSyncFailureToast("Offline — changes saved locally", "warning");
   } else if (isAuthError(error)) {
-    showSyncToast("Session expired — sign in again to sync", "error");
+    updateSyncStatus("Sign in again", message);
+    showSyncFailureToast("Session expired — sign in again to sync", "error");
   } else if (isNetworkError(error)) {
-    showSyncToast("Cloud sync timed out — changes saved locally", "warning");
+    updateSyncStatus("Sync failed", message);
+    const detail = message.length > 60 ? message.slice(0, 57) + "…" : message;
+    showSyncFailureToast(
+      isTimeoutError(error)
+        ? "Cloud sync timed out — changes saved locally"
+        : "Cloud sync failed: " + detail + " — changes saved locally",
+      "warning"
+    );
   } else {
-    showSyncToast("Cloud sync failed: " + syncErrorMessage(error), "error");
+    updateSyncStatus("Sync failed", message);
+    showSyncFailureToast("Cloud sync failed: " + message, "error");
   }
 }
 
@@ -645,7 +701,7 @@ function scheduleSyncRetry() {
   syncRetryTimer = setTimeout(() => {
     syncRetryTimer = null;
     if (currentUser && hasPendingOps()) syncPendingTasks();
-  }, SYNC_RETRY_MS);
+  }, nextSyncRetryDelay());
 }
 
 function syncPendingTasks() {
@@ -669,6 +725,7 @@ function syncPendingTasks() {
     if (hasPendingOps()) {
       scheduleSyncRetry();
     } else {
+      resetSyncRetry();
       updateSyncStatus("Just now");
       if (syncRetryTimer) {
         clearTimeout(syncRetryTimer);

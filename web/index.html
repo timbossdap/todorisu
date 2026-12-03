@@ -870,7 +870,9 @@
 </div>
 
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
+     builds deadlocked on the auth lock, which made every REST call time out. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/chrono-node@1.4.8/dist/chrono.min.js"></script>
 <!-- Modular Application Scripts -->
 <script src="js/state.js"></script>

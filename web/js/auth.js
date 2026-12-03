@@ -110,7 +110,13 @@ async function onSignedIn(session) {
 
   // loadTasks() paints the local cache synchronously, then refreshes in the
   // background. Do not block the first render on the network.
-  loadTasks().catch((error) => console.warn("Initial task load failed:", error));
+  //
+  // Several supabase-js 2.x builds run auth listeners while they still hold
+  // the auth lock. A query started from inside this callback then waits on
+  // that lock until it times out, so let the callback return first.
+  setTimeout(() => {
+    loadTasks().catch((error) => console.warn("Initial task load failed:", error));
+  }, 0);
   render();
 }
 
