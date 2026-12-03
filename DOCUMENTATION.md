@@ -21,10 +21,10 @@ todorisu/
 ├── web/
 │   ├── index.html             # Main app shell (auth screen, sidebar, views, modals)
 │   ├── style.css              # Application styles & Material 3 CSS variable bindings
-│   ├── theme.js               # Material 3 light/dark/system mode & 7 color schemes
+│   ├── theme.js               # Material 3 light/dark/system mode & 8 color schemes (Mizuki default)
 │   ├── config.js              # SUPABASE_URL and SUPABASE_ANON_KEY
 │   ├── manifest.json          # PWA manifest
-│   ├── sw.js                  # Service worker (cache: tasks-v11)
+│   ├── sw.js                  # Service worker (cache: tasks-v12)
 │   ├── outlook-addin.html     # Outlook taskpane add-in UI
 │   ├── manifest.xml           # Static Outlook OfficeApp manifest
 │   ├── idle-game.html         # Standalone idle game popout ("Browse templates")
@@ -92,6 +92,7 @@ Index: `tasks_due_at_idx` on `(user_id, due_at) where completed = false`.
 ## 3. Web App Features & Architecture
 
 ### Views (`render-core.js`)
+- **Startup (`state.js`)**: The app opens in **Inbox** on every launch; Upcoming, Today, projects and filters are reached from the sidebar or shortcuts.
 - **Upcoming (`view-upcoming.js`)**: 7-day horizontal week strip, collapsible Overdue section with bulk reschedule (`Today`, `Tomorrow`, `Next Week`), per-day calendar event cards, task lists, and inline `+ Add task`.
 - **Today / Inbox / Projects / Tags / Filters (`view-standard.js`)**: Standard list view with optional Today calendar card, sorted uncompleted tasks, and toggleable completed tasks section.
 - **Filters & Labels (`view-filters.js`)**: Built-in filters (`Assigned to me`, `Priority 1`) and custom/task-derived `@label` rows with active task counts.
@@ -116,7 +117,8 @@ Parses natural-language input before saving:
 - Auto-syncs connected Outlook calendars on startup and every 15 minutes.
 
 ### Themes & Personalization (`theme.js` & `profile-settings.js`)
-- `ThemeManager` persists `tasks_theme_prefs` (`mode`: `system` | `light` | `dark`, `scheme`: `red`, `purple`, `blue`, `green`, `orange`, `teal`, `pink`) in `localStorage` and applies `--md-*` CSS custom properties immediately on load.
+- `ThemeManager` persists `tasks_theme_prefs` (`mode`: `system` | `light` | `dark`, `scheme`: `mizuki`, `red`, `purple`, `blue`, `green`, `orange`, `teal`, `pink`) in `localStorage` and applies `--md-*` CSS custom properties immediately on load.
+- **Mizuki** is the default and the shipped visual language: Mizuclean's hand-tuned `#DDAACC` Material 3 palette (deep plum surfaces, rose ink) with SekaiPop-inspired pastel glows, rounded cards, ribbon accents and Cherry Bomb One display type. A one-time theme revision migrates existing saved preferences to Mizuki without overriding later user choices.
 - Settings modal supports Notifications, Theme, Calendars, Integrations (including dynamic `manifest.xml` download for the Outlook Add-in), Account (avatar upload, display name, email/password update, Supabase TOTP 2FA, OAuth identity linking, JSON data export, account deletion), General, and Productivity (persisted `tasks_daily_goal`).
 
 ### Keyboard Shortcuts (`keyboard-shortcuts.js`)

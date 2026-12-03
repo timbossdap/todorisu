@@ -1,4 +1,4 @@
-const CACHE = "tasks-v11";
+const CACHE = "tasks-v12";
 const FILES = [
   "./index.html",
   "./idle-game.html",

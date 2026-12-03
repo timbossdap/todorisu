@@ -1,24 +1,30 @@
 :root {
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
 
-  /* Seamless connection to theme tokens with Todoist dark defaults */
-  --app-bg: var(--md-background, #1e1e1e);
-  --app-sidebar: var(--md-surface-container, #262626);
-  --app-surface: var(--md-surface, #252525);
-  --app-card: var(--md-surface, #252525);
-  --app-border: var(--md-outline, #333333);
-  --app-primary: var(--md-primary, #dc4c3e);
-  --app-primary-hover: #c3392c;
-  --app-text-primary: var(--md-on-background, #ffffff);
-  --app-text-secondary: var(--md-on-surface-variant, #a6a6a6);
-  --app-text-muted: #777777;
-  --app-active-nav: var(--md-secondary-container, #382323);
-  --app-on-active-nav: var(--md-on-secondary-container, #dc4c3e);
-  --app-hover: var(--md-surface-container-high, #2e2e2e);
+  --font-body: "Google Sans Flex", "Google Sans", "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: "Cherry Bomb One", "Google Sans Flex", "Noto Sans", sans-serif;
+  --font-label: "Maple Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* Mizuki Atelier defaults; theme.js overwrites the --md-* tokens. */
+  --app-bg: var(--md-background, #171015);
+  --app-sidebar: var(--md-surface-container-low, #1f151b);
+  --app-surface: var(--md-surface-container-low, #1f151b);
+  --app-card: var(--md-surface-container, #231820);
+  --app-border: var(--md-outline-variant, #5a3f4b);
+  --app-border-soft: color-mix(in srgb, var(--app-border) 55%, transparent);
+  --app-primary: var(--md-primary, #ddaacc);
+  --app-primary-hover: var(--md-primary-hover, #c296b4);
+  --app-text-primary: var(--md-on-background, #f7e7ef);
+  --app-text-secondary: var(--md-on-surface-variant, #d9bdcb);
+  --app-text-muted: var(--md-outline, #b69aa7);
+  --app-active-nav: var(--md-secondary-container, #563342);
+  --app-on-active-nav: var(--md-on-secondary-container, #ffd9e7);
+  --app-hover: var(--md-surface-container-high, #2d2028);
+
+  font-family: var(--font-body);
+  color-scheme: dark;
   /* Fix for Android WebView: prevent scroll bounce and ensure proper sizing */
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -2787,4 +2793,504 @@ input:checked + .slider:before {
   padding: 16px;
   margin-top: 10px;
   max-width: 400px;
+}
+
+/* ==========================================================================
+   Mizuki Atelier
+   Mizuclean's hand-tuned #DDAACC Material 3 palette, warmed up with
+   SekaiPop's pastel scrapbook accents, rounded cards and soft ink outlines.
+   ========================================================================== */
+
+html { color-scheme: dark; }
+html[data-mode="light"] { color-scheme: light; }
+
+body {
+  background:
+    radial-gradient(1200px 760px at 6% -12%, color-mix(in srgb, var(--app-primary) 13%, transparent), transparent 58%),
+    radial-gradient(900px 640px at 102% 108%, color-mix(in srgb, #7fb8bd 9%, transparent), transparent 62%),
+    linear-gradient(160deg, var(--app-bg), var(--md-surface-container-lowest, var(--app-bg)));
+  background-color: var(--app-bg);
+  font-family: var(--font-body);
+}
+
+.app { background: transparent; }
+
+.main {
+  background-color: transparent;
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--app-primary) 9%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+/* ---------- Sidebar: a ribboned plum drawer ---------- */
+.sidebar {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--app-primary) 10%, transparent) 0, transparent 220px),
+    var(--app-sidebar);
+  border-right: 1px solid var(--app-border-soft);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--app-primary) 80%, transparent), 12px 0 42px rgba(0, 0, 0, .18);
+}
+
+.sidebar-profile {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--app-primary) 16%, transparent), transparent 72%);
+  border: 1px solid var(--app-border-soft);
+  border-radius: 16px;
+  padding: 8px 10px;
+  margin: 2px 2px 10px;
+}
+
+.user-avatar {
+  background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+  color: var(--md-on-primary, #35111f);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 16%, transparent), 0 4px 14px rgba(0, 0, 0, .28);
+}
+
+.user-dropdown-btn { color: var(--app-text-primary); }
+.icon-btn-small:hover, .user-dropdown-btn:hover { background: color-mix(in srgb, var(--app-primary) 12%, transparent); }
+
+.sidebar-add-wrap { padding: 0 2px; }
+.todoist-add-btn {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--app-primary) 20%, var(--app-card)), var(--app-card));
+  border: 1px solid var(--app-border-soft);
+  border-radius: 14px;
+  padding: 8px 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.todoist-add-btn:hover {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--app-primary) 28%, var(--app-card)), var(--app-card));
+  border-color: color-mix(in srgb, var(--app-primary) 38%, var(--app-border));
+}
+.add-circle-icon {
+  background: var(--app-primary);
+  color: var(--md-on-primary, #35111f);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--app-primary) 13%, transparent);
+}
+.add-btn-label { color: var(--app-primary); font-weight: 600; }
+.add-quick-icon { color: var(--app-text-muted); }
+
+.views, .projects { gap: 4px; }
+.nav-item {
+  border-radius: 12px;
+  padding: 8px 10px;
+  transition: background .15s ease, color .15s ease, transform .15s ease;
+}
+.nav-item:hover {
+  background: color-mix(in srgb, var(--app-primary) 9%, transparent);
+  color: var(--app-text-primary);
+}
+.nav-item.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--app-primary) 24%, transparent), color-mix(in srgb, var(--app-primary) 8%, transparent));
+  color: var(--app-on-active-nav);
+  box-shadow: inset 3px 0 0 var(--app-primary);
+}
+.nav-item.active .nav-icon { stroke: var(--app-primary); }
+.count-badge { font-family: var(--font-label); }
+.count-badge.red-badge { color: var(--app-primary); }
+
+.nav-section-title {
+  font-family: var(--font-label);
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+  padding: 18px 10px 6px;
+}
+.project-dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent), 0 0 10px color-mix(in srgb, currentColor 45%, transparent);
+}
+.sidebar-bottom { border-top-color: var(--app-border-soft); }
+.sidebar-link-btn { border-radius: 10px; }
+
+/* ---------- Main canvas ---------- */
+.top-action-bar { margin-bottom: 10px; }
+.display-btn {
+  border-radius: 999px;
+  border-color: var(--app-border-soft);
+  background: color-mix(in srgb, var(--app-card) 66%, transparent);
+  backdrop-filter: blur(10px);
+}
+.display-btn:hover { background: var(--app-hover); }
+
+:is(.view-main-title, .reporting-title) {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 31px;
+  letter-spacing: .01em;
+  line-height: 1.2;
+}
+:is(.view-main-title, .reporting-title)::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--app-primary) 55%, transparent);
+}
+.view-main-title { display: flex; align-items: center; gap: 10px; }
+
+/* ---------- Upcoming strip and day cards ---------- */
+.week-strip {
+  background: color-mix(in srgb, var(--app-card) 72%, transparent);
+  border: 1px solid var(--app-border-soft);
+  border-radius: 18px;
+  padding: 8px;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+.week-strip-col { border-radius: 12px; padding: 7px 4px; }
+.week-strip-col.selected {
+  background: color-mix(in srgb, var(--app-primary) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-primary) 25%, transparent);
+}
+.col-day-name {
+  font-family: var(--font-label);
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.col-day-num { font-size: 15px; }
+.col-day-num.is-today {
+  border-radius: 9px;
+  padding: 2px 9px;
+  color: var(--md-on-primary, #35111f);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--app-primary) 42%, transparent);
+}
+
+.day-header {
+  border-bottom-color: var(--app-border-soft);
+  padding-bottom: 10px;
+}
+.day-header-title {
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--app-text-secondary);
+}
+.day-calendar-box {
+  background: color-mix(in srgb, var(--app-card) 78%, transparent);
+  border-color: var(--app-border-soft);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+.overdue-section {
+  background: color-mix(in srgb, var(--app-primary) 6%, transparent);
+  border: 1px solid var(--app-border-soft);
+  border-radius: 18px;
+  padding: 12px;
+}
+.overdue-header { border-bottom-color: var(--app-border-soft); }
+.reschedule-btn { color: var(--app-primary); }
+
+.inline-add-task-btn {
+  border: 1px dashed color-mix(in srgb, var(--app-primary) 30%, transparent);
+  border-radius: 12px;
+  padding: 7px 11px;
+  margin-top: 8px;
+  color: var(--app-text-muted);
+}
+.inline-add-task-btn:hover {
+  color: var(--app-primary);
+  border-color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 7%, transparent);
+}
+.inline-add-task-btn .plus-red { color: var(--app-primary); }
+
+/* ---------- Task cards ---------- */
+.task-list { display: flex; flex-direction: column; gap: 6px; }
+.task-row {
+  background: color-mix(in srgb, var(--app-card) 76%, transparent);
+  border: 1px solid var(--app-border-soft);
+  border-radius: 15px;
+  padding: 10px 12px;
+  margin: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+  transition: background .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.task-row:hover {
+  background: color-mix(in srgb, var(--app-card) 62%, var(--app-hover));
+  border-color: color-mix(in srgb, var(--app-primary) 28%, var(--app-border));
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+}
+.task-row.completed { opacity: .72; }
+.task-check {
+  width: 20px;
+  height: 20px;
+  border-color: var(--md-outline, #b69aa7);
+  background: color-mix(in srgb, var(--app-bg) 55%, transparent);
+}
+.task-check[data-priority="1"] { border-color: var(--app-primary); }
+.task-check[data-priority="2"] { border-color: #ffb868; }
+.task-check[data-priority="3"] { border-color: #aac7ff; }
+.task-check[data-priority="4"] { border-color: var(--md-outline, #b69aa7); }
+.task-check:hover { background: color-mix(in srgb, var(--app-primary) 18%, transparent); }
+.task-check.checked { background: var(--app-primary); border-color: var(--app-primary); }
+.task-check.checked::after { color: var(--md-on-primary, #35111f); font-weight: 700; }
+.task-title { font-size: 14px; font-weight: 500; }
+.task-tag-chip {
+  background: color-mix(in srgb, var(--app-primary) 10%, transparent);
+  color: var(--app-text-secondary);
+  border: 1px solid var(--app-border-soft);
+}
+.task-delete:hover { color: var(--app-primary); }
+.empty-state {
+  border: 1px dashed var(--app-border-soft);
+  border-radius: 18px;
+  padding: 28px 18px;
+  background: color-mix(in srgb, var(--app-primary) 4%, transparent);
+  color: var(--app-text-muted);
+}
+
+/* ---------- Controls ---------- */
+.btn-primary, #authForm button, .dp-save-btn {
+  background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+  color: var(--md-on-primary, #35111f);
+  border: 1px solid color-mix(in srgb, var(--app-primary) 70%, #ffffff);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.btn-primary:hover, #authForm button:hover, .dp-save-btn:hover {
+  background: linear-gradient(135deg, var(--app-primary-hover), var(--md-tertiary, var(--app-primary)));
+  filter: brightness(1.04);
+}
+.btn-ghost {
+  border-radius: 999px;
+  border-color: var(--app-border-soft);
+  background: color-mix(in srgb, var(--app-card) 55%, transparent);
+}
+.date-trigger-btn {
+  border-radius: 999px;
+  border-color: var(--app-border-soft);
+  background: color-mix(in srgb, var(--app-bg) 60%, transparent);
+}
+.date-trigger-btn.has-value { border-color: var(--app-primary); }
+.quick-add {
+  background: color-mix(in srgb, var(--app-card) 84%, transparent);
+  border-color: var(--app-border-soft);
+  border-radius: 20px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.quick-add-row select, .quick-add-row input[type=text], .quick-add-row .date-trigger-btn {
+  border-radius: 11px;
+  border-color: var(--app-border-soft);
+  background: var(--app-bg);
+}
+.quick-add input[type=text] { font-size: 15px; }
+input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--app-primary) 62%, transparent); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--app-primary) 35%, transparent); color: var(--app-text-primary); }
+
+/* ---------- Search, dialogs, settings ---------- */
+.modal-overlay,
+#searchModal.modal-overlay {
+  background: rgba(9, 4, 8, .68);
+  backdrop-filter: blur(7px);
+}
+.modal-card, .search-card {
+  background: color-mix(in srgb, var(--app-card) 94%, transparent);
+  border: 1px solid var(--app-border-soft);
+  border-radius: 24px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.search-card { border-radius: 22px; }
+.search-input-wrap { border-bottom-color: var(--app-border-soft); }
+.search-modal-icon { color: var(--app-text-muted); }
+.search-input-wrap input { color: var(--app-text-primary); }
+.cmd-k-badge kbd, .search-badge kbd {
+  background: var(--app-bg);
+  border-color: var(--app-border-soft);
+  color: var(--app-text-muted);
+  font-family: var(--font-label);
+}
+.search-group-title {
+  color: var(--app-text-muted);
+  font-family: var(--font-label);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.search-item { color: var(--app-text-secondary); border-left-color: transparent; }
+.search-item:hover, .search-item.selected {
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+  color: var(--app-text-primary);
+  border-left-color: var(--app-primary);
+}
+.search-item-icon { color: var(--app-text-muted); }
+.search-item:hover .search-item-icon, .search-item.selected .search-item-icon { color: var(--app-primary); }
+.modal-header h2 { font-family: var(--font-display); font-weight: 400; font-size: 22px; }
+
+.profile-dropdown {
+  background: var(--app-card);
+  border: 1px solid var(--app-border-soft);
+  border-radius: 18px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.profile-menu-item {
+  width: calc(100% - 12px);
+  margin: 2px 6px;
+  border-radius: 10px;
+  color: var(--app-text-secondary);
+}
+.profile-menu-item:hover {
+  background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+  color: var(--app-text-primary);
+}
+.profile-goal-name { color: var(--app-text-primary); }
+.profile-goal-sub, .profile-shortcut, .profile-sub-right, .profile-menu-footer { color: var(--app-text-muted); }
+.profile-dropdown-divider { background: var(--app-border-soft); margin: 5px 12px; }
+.link-coral { color: var(--app-primary); }
+
+/* Settings keeps its original dark work surface in both modes: the tab bodies
+   use a lot of inline light-on-dark colours, so lightening the sheet would
+   make whole pages unreadable. */
+.settings-modal-card {
+  background: #231820;
+  color-scheme: dark;
+  border: 1px solid #5a3f4b;
+  border-radius: 26px;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.settings-modal-sidebar {
+  background: #1f151b;
+  border-right-color: #5a3f4b;
+}
+.settings-modal-content { background: #171015; }
+.settings-sidebar-title { font-family: var(--font-display); font-weight: 400; font-size: 22px; }
+.settings-search-wrap {
+  background: #231820;
+  border-color: #5a3f4b;
+  border-radius: 12px;
+}
+.settings-tab-btn { border-radius: 12px; }
+.settings-tab-btn:hover { background: rgba(221, 170, 204, .1); color: #ffffff; }
+.settings-tab-btn.active {
+  background: linear-gradient(90deg, rgba(221, 170, 204, .24), rgba(221, 170, 204, .08));
+  color: #ffd9e7;
+  box-shadow: inset 3px 0 0 #ddaacc;
+}
+.settings-tab-btn.active svg { stroke: #ddaacc; }
+.settings-section-label {
+  color: #ddaacc;
+  font-family: var(--font-label);
+  font-size: 10.5px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.settings-content-header { border-bottom-color: #5a3f4b; }
+.settings-content-header h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; }
+.settings-group-heading { font-family: var(--font-display); font-weight: 400; font-size: 17px; color: #f7e7ef; }
+.settings-subtext { color: #b69aa7; }
+.settings-back-btn:hover, .settings-close-btn:hover { background: rgba(255, 255, 255, .07); }
+.segmented { border-radius: 999px; background: #171015; border-color: #5a3f4b; padding: 3px; }
+.segmented button { border-right: none; border-radius: 999px; background: transparent; color: #d9bdcb; }
+.segmented button.active { background: #ddaacc; color: #35111f; }
+.swatch { text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.swatch.active { border-color: var(--app-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 24%, transparent); }
+
+/* ---------- Task editor and date picker ---------- */
+.task-edit-panel {
+  background: var(--app-card);
+  border-left: 1px solid var(--app-border-soft);
+  border-radius: 24px 0 0 24px;
+  box-shadow: -18px 0 60px rgba(0, 0, 0, .5);
+}
+.task-edit-header, .task-edit-footer { border-color: var(--app-border-soft); background: transparent; }
+.task-edit-title-input { font-family: var(--font-body); font-weight: 600; font-size: 18px; }
+.task-edit-notes:focus { border-color: var(--app-primary); background: var(--app-bg); }
+.task-edit-input, .task-edit-select {
+  background: var(--app-bg);
+  border-color: var(--app-border-soft);
+  border-radius: 10px;
+}
+.task-edit-input:focus, .task-edit-select:focus { border-color: var(--app-primary); }
+.btn-danger-ghost { color: var(--md-error, #ffb4ab); }
+.notif-warning-icon, .reporting-avatar, .todoist-red-box {
+  background: var(--app-primary);
+  color: var(--md-on-primary, #35111f);
+}
+.todoist-red-box { border-color: var(--app-primary); }
+.todoist-red-box.unchecked { background: none; border-color: var(--app-border-soft); color: transparent; }
+.date-picker {
+  background: var(--app-card);
+  border-color: var(--app-border-soft);
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.dp-day.is-selected { background: var(--app-primary); color: var(--md-on-primary, #35111f); }
+.dp-day.is-today { box-shadow: inset 0 0 0 1.5px var(--app-primary); }
+.dp-time-input { background: var(--app-bg); border-color: var(--app-border-soft); }
+
+/* ---------- Auth ---------- */
+.auth-screen {
+  background:
+    radial-gradient(700px 500px at 50% 0%, color-mix(in srgb, var(--app-primary) 18%, transparent), transparent 68%),
+    radial-gradient(600px 500px at 100% 100%, color-mix(in srgb, #7fb8bd 7%, transparent), transparent 64%),
+    var(--app-bg);
+}
+.auth-card {
+  background: color-mix(in srgb, var(--app-card) 90%, transparent);
+  border-color: var(--app-border-soft);
+  border-radius: 28px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
+  backdrop-filter: blur(18px);
+}
+.auth-mark {
+  background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+  border-radius: 14px;
+  box-shadow: 0 0 24px color-mix(in srgb, var(--app-primary) 35%, transparent);
+}
+.auth-mark::after { border-color: var(--md-on-primary, #35111f); }
+.auth-card h1 { font-family: var(--font-display); font-weight: 400; font-size: 32px; }
+.auth-sub { color: var(--app-text-secondary); }
+#authForm input {
+  background: color-mix(in srgb, var(--app-bg) 70%, transparent);
+  border-color: var(--app-border-soft);
+  border-radius: 12px;
+}
+#authForm input:focus {
+  border-color: var(--app-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary) 14%, transparent);
+}
+.google-auth-btn { border-radius: 999px; }
+
+/* ---------- Mobile ---------- */
+.mobile-bottom-nav {
+  background: color-mix(in srgb, var(--app-sidebar) 90%, transparent);
+  border-top-color: var(--app-border-soft);
+  backdrop-filter: blur(16px);
+}
+.mobile-nav-item.active { color: var(--app-primary); }
+.mobile-nav-dot { background: var(--app-primary); }
+.mobile-fab {
+  background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+  color: var(--md-on-primary, #35111f);
+  border-radius: 18px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--app-primary) 25%, rgba(0, 0, 0, .45)), inset 0 1px 0 rgba(255, 255, 255, .3);
+}
+.mobile-fab:hover { background: var(--app-primary-hover); }
+
+/* ---------- Scrollbars and reduced motion ---------- */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--app-primary) 28%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--app-primary) 28%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .task-row, .nav-item { transition: none; }
+  .task-row:hover { transform: none; }
+}
+
+@media (max-width: 780px) {
+  /* Keep the drawer fixed and the settings sheet edge-to-edge, as the app expects. */
+  .sidebar { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--app-primary) 80%, transparent), 2px 0 24px rgba(0, 0, 0, .55); }
+  .settings-modal-card { border-radius: 0; }
+  .task-edit-panel { border-radius: 0; }
+  .task-row { padding: 13px 12px; }
+  :is(.view-main-title, .reporting-title) { font-size: 25px; }
 }

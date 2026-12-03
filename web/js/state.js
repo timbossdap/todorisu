@@ -3,11 +3,11 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null;
 let tasks = [];
-let currentView = "upcoming"; // Default to Upcoming view like the screenshot!
+let currentView = "inbox"; // Opening Todorisu always starts in the Inbox.
 let currentProject = null;
 let currentTag = null;
 let currentFilter = null;
-let recentViews = ["Upcoming", "Inbox", "Today"];
+let recentViews = ["Inbox", "Today", "Upcoming"];
 let customLabels = ["read", "Exams/Tests", "Homework", "Hobby"];
 let isMyFiltersCollapsed = false;
 let isLabelsCollapsed = false;
