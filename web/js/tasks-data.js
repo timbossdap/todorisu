@@ -241,7 +241,7 @@ function queueTaskDelete(id) {
 // win, pending updates are applied on top, and pending inserts are appended.
 const MUTABLE_TASK_FIELDS = [
   "title", "notes", "project", "priority", "due_at", "has_time", "tags",
-  "recurrence_rule", "completed", "completed_at", "reminder_minutes_before",
+  "recurrence_rule", "completed", "completed_at", "reminder_minutes_before", "reminder_at",
 ];
 
 function mutableTaskPatch(task) {
@@ -305,58 +305,55 @@ async function findTaskById(id) {
   );
 }
 
-function fallbackInsertPayload(payload) {
-  const core = {
-    user_id: payload.user_id,
-    title: payload.title,
-    project: payload.project,
-    due_at: payload.due_at,
-    priority: payload.priority,
-    notes: payload.notes,
-    completed: payload.completed,
-  };
-  if (payload.id) core.id = payload.id;
-  return core;
+/**
+ * PostgREST reports an unknown column on older schemas. Strip only the
+ * column that is actually missing and retry instead of throwing the whole
+ * optional patch away (which used to silently drop tags, recurrence and
+ * reminder fields on databases created before those migrations).
+ */
+function missingColumnName(error) {
+  const message = `${(error && error.message) || ""}`;
+  const match = message.match(/Could not find the '([^']+)' column/i)
+    || message.match(/column "?([A-Za-z0-9_]+)"? does not exist/i);
+  return match ? match[1] : null;
 }
 
 async function insertToSupabase(payload) {
-  let { data, error } = await runQuery(sb.from("tasks").insert(payload).select());
+  const attemptPayload = { ...payload };
 
-  if (error && error.code === "23505" && payload.id) {
-    const existing = await findTaskById(payload.id);
-    if (!existing.error && existing.data && existing.data[0]) {
-      return { data: existing.data, error: null };
-    }
-  }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { data, error } = await runQuery(sb.from("tasks").insert(attemptPayload).select());
+    if (!error) return { data, error: null };
 
-  if (error && /column|schema cache/i.test(error.message || "")) {
-    const core = fallbackInsertPayload(payload);
-    ({ data, error } = await runQuery(sb.from("tasks").insert(core).select()));
-    if (error && error.code === "23505" && payload.id) {
+    if (error.code === "23505" && payload.id) {
       const existing = await findTaskById(payload.id);
       if (!existing.error && existing.data && existing.data[0]) {
         return { data: existing.data, error: null };
       }
     }
+
+    const column = missingColumnName(error);
+    if (!column || !(column in attemptPayload)) return { data, error };
+    delete attemptPayload[column];
   }
 
-  return { data, error };
+  return { data: null, error: new Error("Could not save task: database schema mismatch") };
 }
 
 async function updateToSupabase(id, patch) {
-  let { error } = await runQuery(sb.from("tasks").update(patch).eq("id", id));
-  if (error && /column|schema cache/i.test(error.message || "")) {
-    const fallback = { ...patch };
-    delete fallback.completed_at;
-    delete fallback.reminder_minutes_before;
-    delete fallback.reminder_at;
-    if (Object.keys(fallback).length) {
-      ({ error } = await runQuery(sb.from("tasks").update(fallback).eq("id", id)));
-    } else {
-      error = null;
-    }
+  const attemptPatch = { ...patch };
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (!Object.keys(attemptPatch).length) return { error: null };
+    const { error } = await runQuery(sb.from("tasks").update(attemptPatch).eq("id", id));
+    if (!error) return { error: null };
+
+    const column = missingColumnName(error);
+    if (!column || !(column in attemptPatch)) return { error };
+    delete attemptPatch[column];
   }
-  return { error };
+
+  return { error: new Error("Could not update task: database schema mismatch") };
 }
 
 async function deleteFromSupabase(id) {
@@ -401,9 +398,12 @@ async function loadTasks(options = {}) {
     if (token !== tasksLoadToken) return;
     if (error) throw error;
 
-    tasks = applyPendingOps(data || []);
+    const nextTasks = applyPendingOps(data || []);
+    const remoteChanged = JSON.stringify(nextTasks) !== JSON.stringify(tasks);
+    tasks = nextTasks;
     persistTasks();
     render();
+    if (remoteChanged) requestNativeSync();
     updateSyncStatus("Just now");
     if (loadRetryTimer) {
       clearTimeout(loadRetryTimer);
@@ -456,7 +456,6 @@ async function syncPass() {
 
     const payload = { ...pending, user_id: currentUser.id };
     delete payload.created_at;
-    delete payload.reminder_at;
     if (!isUuid(payload.id)) delete payload.id;
 
     let result;
@@ -557,6 +556,7 @@ function syncPendingTasks() {
     if (changed) {
       persistTasks();
       render();
+      requestNativeSync();
     }
 
     if (hasPendingOps()) {
@@ -591,6 +591,10 @@ async function addTask({ title, project, due_at, has_time, priority, recurrence_
     recurrence_rule: recurrence_rule || null,
     tags: taskTags || [],
     completed: false,
+    reminder_minutes_before: due_at && typeof defaultReminderMinutes === "function"
+      ? defaultReminderMinutes()
+      : null,
+    reminder_at: null,
     created_at: new Date().toISOString(),
   };
 
@@ -599,6 +603,7 @@ async function addTask({ title, project, due_at, has_time, priority, recurrence_
   persistTasks();
   render();
   if (typeof scheduleWebNotification === "function") scheduleWebNotification(tempTask);
+  requestNativeSync();
 
   if (!currentUser) {
     showSyncToast("Sign in to sync this task", "warning");
@@ -641,6 +646,7 @@ async function toggleTask(id) {
     persistTasks();
     if (typeof scheduleWebNotification === "function") scheduleWebNotification(t);
     render();
+    requestNativeSync();
 
     await ensureCurrentUser();
     if (currentUser) await syncPendingTasks();
@@ -653,6 +659,7 @@ async function toggleTask(id) {
   persistTasks();
   if (typeof scheduleWebNotification === "function") scheduleWebNotification(t);
   render();
+  requestNativeSync();
 
   await ensureCurrentUser();
   if (currentUser) await syncPendingTasks();
@@ -664,6 +671,7 @@ async function deleteTask(id) {
   tasks = tasks.filter(task => task.id !== id);
   persistTasks();
   render();
+  requestNativeSync();
 
   await ensureCurrentUser();
   if (currentUser) await syncPendingTasks();
@@ -751,9 +759,30 @@ function toLocalDatetimeString(date, hasTime) {
   return `${y}-${m}-${d}T${hh}:${mm}`;
 }
 
+// Keep other clients in view. Without this, a task added on desktop would
+// stay invisible in an already-open Android WebView until the app restarts.
 if (typeof window !== "undefined") {
-  window.addEventListener("online", () => {
+  let lastForegroundRefresh = 0;
+  let foregroundRefreshInFlight = false;
+
+  const refreshFromServer = () => {
     if (!currentUser) return;
-    loadTasks({ showErrors: false }).catch(() => {});
+    if (typeof document !== "undefined" && document.visibilityState && document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (foregroundRefreshInFlight || now - lastForegroundRefresh < 10000) return;
+    foregroundRefreshInFlight = true;
+    lastForegroundRefresh = now;
+    loadTasks({ showErrors: false })
+      .catch(() => {})
+      .finally(() => { foregroundRefreshInFlight = false; });
+  };
+
+  window.addEventListener("online", refreshFromServer);
+  window.addEventListener("focus", refreshFromServer);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshFromServer();
   });
+  setInterval(() => {
+    if (document.visibilityState === "visible") refreshFromServer();
+  }, 60000);
 }

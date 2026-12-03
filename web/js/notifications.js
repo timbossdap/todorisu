@@ -2,12 +2,75 @@
 // WEB NOTIFICATIONS & REMINDERS
 // ============================================================
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js?v=10", { updateViaCache: "none" })
+  navigator.serviceWorker.register("sw.js?v=11", { updateViaCache: "none" })
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }
 
+const NOTIFICATIONS_ENABLED_KEY = "tasks_notifications_enabled";
+const DEFAULT_REMINDER_KEY = "tasks_default_reminder";
 const activeNotificationTimers = new Map();
+
+function isNativeAndroid() {
+  return typeof window !== "undefined" && !!window.AndroidBridge;
+}
+
+function notificationsEnabled() {
+  try {
+    return localStorage.getItem(NOTIFICATIONS_ENABLED_KEY) !== "false";
+  } catch (_) {
+    return true;
+  }
+}
+
+function setNotificationsEnabled(enabled) {
+  try {
+    localStorage.setItem(NOTIFICATIONS_ENABLED_KEY, enabled ? "true" : "false");
+  } catch (_) {}
+
+  if (isNativeAndroid() && typeof window.AndroidBridge.setNotificationsEnabled === "function") {
+    try { window.AndroidBridge.setNotificationsEnabled(!!enabled); } catch (_) {}
+  }
+
+  if (!enabled) {
+    activeNotificationTimers.forEach((timerId) => clearTimeout(timerId));
+    activeNotificationTimers.clear();
+  } else {
+    scheduleAllWebNotifications();
+  }
+}
+
+function defaultReminderMinutes() {
+  let raw = null;
+  try { raw = localStorage.getItem(DEFAULT_REMINDER_KEY); } catch (_) {}
+  if (raw === null) return 0; // Existing behaviour: remind at the due time.
+  const value = parseInt(raw, 10);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function setDefaultReminderMinutes(minutes) {
+  const parsed = parseInt(minutes, 10);
+  const value = Number.isFinite(parsed) ? parsed : 0;
+  try { localStorage.setItem(DEFAULT_REMINDER_KEY, String(value)); } catch (_) {}
+}
+
+function getNativeNotificationStatus() {
+  if (!isNativeAndroid() || typeof window.AndroidBridge.getNotificationStatus !== "function") return null;
+  try {
+    const raw = window.AndroidBridge.getNotificationStatus();
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function requestNativeSync() {
+  if (!isNativeAndroid() || typeof window.AndroidBridge.requestSync !== "function") return;
+  clearTimeout(requestNativeSync._timer);
+  requestNativeSync._timer = setTimeout(() => {
+    try { window.AndroidBridge.requestSync(); } catch (_) {}
+  }, 750);
+}
 
 function cancelWebNotification(taskId) {
   if (activeNotificationTimers.has(taskId)) {
@@ -20,6 +83,11 @@ function scheduleWebNotification(task) {
   if (!task || !task.id) return;
   cancelWebNotification(task.id);
 
+  // Android uses native AlarmManager notifications through the companion
+  // app. The WebView's JavaScript timers are suspended when the app is
+  // backgrounded, so scheduling here would only duplicate/lose reminders.
+  if (isNativeAndroid()) return;
+  if (!notificationsEnabled()) return;
   if (task.completed) return;
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
 
@@ -33,6 +101,7 @@ function scheduleWebNotification(task) {
   } else if (task.reminder_minutes_before !== null && task.reminder_minutes_before !== undefined && task.reminder_minutes_before !== -1 && task.reminder_minutes_before !== "none") {
     if (!task.due_at) return;
     const mins = parseInt(task.reminder_minutes_before, 10);
+    if (!Number.isFinite(mins) || mins < 0) return;
     targetTimeMs = new Date(task.due_at).getTime() - (mins * 60 * 1000);
     if (mins === 0) {
       bodyText = "Due now";
@@ -80,7 +149,28 @@ function scheduleWebNotification(task) {
 }
 
 function scheduleAllWebNotifications() {
+  if (isNativeAndroid()) return;
+  if (!notificationsEnabled()) return;
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   if (!Array.isArray(tasks)) return;
   tasks.filter(t => !t.completed).forEach(scheduleWebNotification);
+}
+
+async function showTestNotification() {
+  if (isNativeAndroid() && typeof window.AndroidBridge.testNotification === "function") {
+    try {
+      return window.AndroidBridge.testNotification() !== false;
+    } catch (_) {}
+  }
+
+  if (typeof Notification === "undefined") return false;
+  let permission = Notification.permission;
+  if (permission === "default") permission = await Notification.requestPermission();
+  if (permission !== "granted") return false;
+
+  new Notification("Todorisu reminders are working", {
+    body: "This is what a task reminder will look like.",
+    tag: "todorisu-test",
+  });
+  return true;
 }

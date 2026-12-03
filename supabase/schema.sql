@@ -9,6 +9,7 @@ create table if not exists tasks (
   priority int default 4,              -- 1 = highest (red) ... 4 = lowest (no flag)
   due_at timestamptz,                  -- null = no due date
   reminder_minutes_before int default 0,
+  reminder_at timestamptz,             -- optional custom reminder timestamp
   has_time boolean default false,      -- whether due_at carries a meaningful time or is just a date
   tags text[] default '{}',
   recurrence_rule text,                -- e.g. 'daily' | 'weekday' | 'weekly' | 'monthly' | 'every:3:days'

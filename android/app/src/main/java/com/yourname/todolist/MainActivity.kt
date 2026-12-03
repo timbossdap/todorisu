@@ -2,9 +2,15 @@ package com.yourname.todolist
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -12,8 +18,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import androidx.core.app.ActivityCompat
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
@@ -63,10 +71,28 @@ class MainActivity : Activity() {
         // is up to date as soon as the app is opened, not just every 15 min.
         if (TokenStore.accessToken(this) != null) {
             schedulePeriodicSync()
-            WorkManager.getInstance(applicationContext).enqueue(
-                androidx.work.OneTimeWorkRequestBuilder<SyncWorker>().build()
-            )
+            requestImmediateSync()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        TokenStore.setForeground(this, true)
+        if (TokenStore.accessToken(this) != null) {
+            requestImmediateSync()
+        }
+        // Ask the web app to pull remote changes as soon as the app comes
+        // back to the foreground, even if the WebView missed visibilitychange.
+        if (::webView.isInitialized) {
+            webView.postDelayed({
+                webView.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null)
+            }, 500)
+        }
+    }
+
+    override fun onPause() {
+        TokenStore.setForeground(this, false)
+        super.onPause()
     }
 
     @Suppress("DEPRECATION")
@@ -88,6 +114,19 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1001) {
+            requestImmediateSync()
+        }
+    }
+
+    private fun requestImmediateSync() {
+        WorkManager.getInstance(applicationContext).enqueue(
+            OneTimeWorkRequestBuilder<SyncWorker>().build()
+        )
+    }
+
     private fun schedulePeriodicSync() {
         // 15 minutes is the shortest interval WorkManager allows for periodic work.
         val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build()
@@ -102,12 +141,28 @@ class MainActivity : Activity() {
     inner class JsBridge {
         @JavascriptInterface
         fun onAuth(accessToken: String, refreshToken: String, userId: String) {
-            TokenStore.save(applicationContext, accessToken, refreshToken, userId)
+            onAuthSession(accessToken, refreshToken, userId, "0")
+        }
+
+        @JavascriptInterface
+        fun onAuthSession(accessToken: String, refreshToken: String, userId: String, expiresAt: String) {
+            val expiryMillis = expiresAt.toLongOrNull()?.let { seconds ->
+                if (seconds > 10_000_000_000L) seconds else seconds * 1000L
+            } ?: 0L
+            TokenStore.save(applicationContext, accessToken, refreshToken, userId, expiryMillis)
             schedulePeriodicSync()
-            // Run an immediate sync too, not just on the next 15-minute tick.
-            WorkManager.getInstance(applicationContext).enqueue(
-                androidx.work.OneTimeWorkRequestBuilder<SyncWorker>().build()
-            )
+            requestImmediateSync()
+        }
+
+        /** Returns the native copy of the session, including tokens refreshed in the background. */
+        @JavascriptInterface
+        fun getSession(): String = TokenStore.sessionJson(applicationContext)
+
+        @JavascriptInterface
+        fun requestSync() {
+            if (TokenStore.accessToken(applicationContext) != null) {
+                requestImmediateSync()
+            }
         }
 
         @JavascriptInterface
@@ -116,6 +171,86 @@ class MainActivity : Activity() {
             TokenStore.clear(applicationContext)
             WorkManager.getInstance(applicationContext).cancelUniqueWork(Constants.SYNC_WORK_NAME)
             NotificationHelper.cancelSummaryNotification(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun getNotificationStatus(): String {
+            val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+            val notifications = NotificationHelper.hasNotificationPermission(this@MainActivity)
+            return JSONObject()
+                .put("appNotificationsEnabled", notifications)
+                .put("exactAlarmsAllowed", exact)
+                .put("channelEnabled", NotificationHelper.isChannelEnabled(this@MainActivity, Constants.NOTIF_CHANNEL_ID))
+                .put("notificationsEnabled", TokenStore.notificationsEnabled(this@MainActivity))
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread { requestNotificationPermissionIfNeeded() }
+        }
+
+        @JavascriptInterface
+        fun setNotificationsEnabled(enabled: Boolean) {
+            TokenStore.setNotificationsEnabled(applicationContext, enabled)
+            if (enabled) {
+                requestImmediateSync()
+            } else {
+                SyncWorker.cancelAllScheduledAlarms(applicationContext)
+                NotificationHelper.cancelSummaryNotification(applicationContext)
+            }
+        }
+
+        @JavascriptInterface
+        fun testNotification(): Boolean {
+            return NotificationHelper.showTestNotification(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        }
+                    )
+                } catch (_: Exception) {
+                    openAppDetails()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openExactAlarmSettings() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                        return@runOnUiThread
+                    } catch (_: Exception) {
+                    }
+                }
+                openAppDetails()
+            }
+        }
+
+        private fun openAppDetails() {
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 }

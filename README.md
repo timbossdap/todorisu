@@ -13,8 +13,7 @@ Three parts, in this order: **Supabase** (free database + login) → **Web app**
    - Optional: Authentication → Settings → turn OFF "Confirm email" if you don't want to click a confirmation link the first time you sign up.
 
 ### Already set up Supabase before? Run the migration
-If you ran the original `schema.sql` before tags/repeating tasks/themes were added, open SQL Editor and run `supabase/migration_v2.sql` (adds `tags`, `recurrence_rule`, `has_time` columns).
-If you want server-side completed timestamp tracking for the **Reporting** view, also run `supabase/migration_v3.sql` (adds `completed_at` timestamptz column). Fresh setups can skip these — the updated `schema.sql` already includes all columns.
+Open SQL Editor and run `supabase/migration_v4.sql`. It safely adds any missing columns from v2/v3 plus `reminder_at` (used by custom reminders). Fresh setups can skip this — the updated `schema.sql` already includes all columns.
 
 ## 2. Web app (free hosting via GitHub Pages)
 
@@ -46,16 +45,19 @@ You can stop here and just use it as a website/PWA (Android: open the site in Ch
 Every push to `main` builds a fresh debug APK and uploads it to the **Android debug APK** workflow. Open the repository's **Actions** tab → **Android debug APK** → the latest run → **Artifacts**, download `todorisu-debug-apk`, unzip it, and install `app-debug.apk`. You can also start a build manually with **Run workflow**. Debug APKs are signed with the standard debug key, so they can't update a release-signed install — uninstall the old app first if Android refuses the install.
 
 ### How the reminders actually work
-The Android app doesn't just show the website in a window — it also talks to Supabase directly in the background (via Android's WorkManager, checking every 15 minutes, plus right after you sign in and right after a reboot) and schedules native Android alarms for upcoming due dates. Those alarms use `AlarmManager`, the same mechanism native alarm-clock apps use, so they fire even if the app is closed or the phone was restarted. This is meaningfully more reliable than browser notifications, though Android's battery optimization can still occasionally delay a notification by a few minutes on some phones — if that happens, go to Settings → Apps → Tasks → Battery → set to "Unrestricted".
+The Android app doesn't just show the website in a window — it also talks to Supabase directly in the background (via Android's WorkManager, checking every 15 minutes, plus right after you sign in, after a task change, and right after a reboot) and schedules native Android alarms for upcoming due dates and custom reminder times. Those alarms use `AlarmManager`, the same mechanism native alarm-clock apps use, so they fire even if the app is closed or the phone was restarted. This is meaningfully more reliable than browser notifications, though Android's battery optimization can still occasionally delay a notification by a few minutes on some phones — if that happens, go to Settings → Apps → Tasks → Battery → set to "Unrestricted".
+
+Android 14+ also requires the "Alarms & reminders" special access for exact timing. If reminders are late, open Todorisu → Settings → Notifications and tap **Allow exact alarms**. The same screen has a **Send test notification** button and the live permission status.
 
 ### A note on limits
-This is a solid personal-use setup, not a polished commercial app — e.g. there's no password reset flow yet, and the reminder time is exactly the due time (no "remind me 30 min before" UI yet, though the database column `reminder_minutes_before` already supports it if you want to add that control later). Happy to extend either piece if you run into something you want changed.
+This is a solid personal-use setup, not a polished commercial app — e.g. there's no password reset flow yet. Per-task reminders support "at due time", relative times, and a custom date/time; Settings → Reminders also has a default for new tasks.
 
 ## What's new: themes, smart dates, tags, repeating tasks
 
 - **Settings page** (sidebar → Settings): light/dark/system mode, plus 7 Material You–style color schemes. Preference is saved per-device (localStorage), applied instantly, and works the same inside the Android WebView.
 - **Smart quick-add**: type naturally, e.g. `Pay rent tomorrow 5pm every month @bills #Home`. It detects the due date/time (via the chrono-node library), recurrence (`every day`, `every weekday`, `every week`, `every month`, `every 3 days`), tags (`@word`), project (`#word`), and priority (`p1`–`p4`) — stripping them from the title and showing a live chip preview. The dropdowns below stay there as a manual fallback/override.
 - **Tags**: shown as `@tag` chips on tasks, filterable from the sidebar.
-- **Repeating tasks**: checking one off advances it to its next due date instead of completing it for good — the Android sync worker picks up the new date automatically on its next check.
+- **Repeating tasks**: checking one off advances it to its next due date instead of completing it for good — the Android sync worker picks up the new date on its next check, and task changes trigger an immediate sync.
+- **Cross-client sync**: changes are written to Supabase through an offline outbox. Open clients refresh when they regain focus and every minute while visible, so Android and desktop stay in step.
 
 Since the web app now loads two more CDN scripts (chrono-node, and it already used supabase-js), it needs an internet connection to load initially — after that the service worker caches the app shell for offline use.

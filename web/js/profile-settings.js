@@ -62,6 +62,11 @@ if (menuItemSettings) {
   });
 }
 
+const notifIconBtnEl = $("notifIconBtn");
+if (notifIconBtnEl) {
+  notifIconBtnEl.addEventListener("click", () => openSettings("notifications"));
+}
+
 const menuItemAddTeam = $("menuItemAddTeam");
 if (menuItemAddTeam) {
   menuItemAddTeam.addEventListener("click", () => {
@@ -130,6 +135,7 @@ function updateThemeTabSubtitle() {
 
 function openSettings(tab = "notifications") {
   closeProfileDropdown();
+  $("sidebar")?.classList.remove("open");
   const modal = $("settingsModal");
   if (modal) modal.classList.remove("hidden");
   updateThemeTabSubtitle();
@@ -140,6 +146,7 @@ function openSettings(tab = "notifications") {
 // LIST first, like the Android app, instead of jumping straight into a tab.
 function openSettingsList() {
   closeProfileDropdown();
+  $("sidebar")?.classList.remove("open");
   const modal = $("settingsModal");
   if (modal) {
     modal.classList.remove("hidden");
@@ -274,6 +281,132 @@ if (settingsAddTeamBtn) {
   });
 }
 
+function notificationStatusSnapshot() {
+  const native = getNativeNotificationStatus();
+  const webSupported = typeof Notification !== "undefined";
+  const webGranted = webSupported && Notification.permission === "granted";
+  return {
+    native,
+    webSupported,
+    allowed: native
+      ? !!native.appNotificationsEnabled && native.channelEnabled !== false
+      : webGranted,
+    exact: native ? !!native.exactAlarmsAllowed : true,
+    enabled: notificationsEnabled(),
+  };
+}
+
+function renderReminderSettings(container, mode) {
+  const status = notificationStatusSnapshot();
+  const isRemindersTab = mode === "reminders";
+  const title = isRemindersTab ? "Reminders" : "Notifications";
+  const subtitle = isRemindersTab
+    ? "Choose when new tasks remind you. Individual tasks can override this in the task editor."
+    : "Todorisu schedules real Android alarms, so reminders fire even when the app is closed.";
+  const statusText = status.allowed
+    ? (isNativeAndroid() ? "Android notifications are allowed." : "Browser notifications are allowed.")
+    : (isNativeAndroid()
+      ? "Notifications are blocked for Todorisu in Android settings."
+      : "Browser notifications are blocked. Allow them to get reminders.");
+  const exactText = isNativeAndroid()
+    ? (status.exact
+      ? "Exact alarm timing is allowed."
+      : "Exact alarms are off, so reminders may arrive late.")
+    : "";
+  const selected = String(defaultReminderMinutes());
+
+  container.innerHTML = `
+    <div class="settings-group-heading" style="margin-top: 0;">${title}</div>
+    <div class="settings-subtext">${subtitle}</div>
+
+    <div class="notif-warning-banner" style="align-items: flex-start;">
+      <div class="notif-warning-left">
+        <div class="notif-warning-icon">${status.allowed ? "✓" : "!"}</div>
+        <div class="notif-warning-text">
+          <strong style="display:block; color:#fff; margin-bottom:3px;">${statusText}</strong>
+          ${exactText ? `<span style="color:${status.exact ? "#9ad5a8" : "#e0b36a"};">${exactText}</span>` : ""}
+          ${!status.allowed ? `<div style="margin-top:8px;"><button id="notificationAllowBtn" class="btn-primary" style="font-size:12px; padding:6px 12px;">Allow notifications</button></div>` : ""}
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-switch-row">
+      <div>
+        <div class="setting-switch-label">Reminder notifications</div>
+        <div class="settings-subtext" style="margin: 4px 0 0;">Turn task reminders and the persistent upcoming-task notification on or off.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="notificationsEnabledToggle" ${status.enabled ? "checked" : ""}>
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-switch-row">
+      <div>
+        <div class="setting-switch-label">Default reminder</div>
+        <div class="settings-subtext" style="margin: 4px 0 0;">Used when you add a task with a due date but don't pick a reminder.</div>
+      </div>
+      <select id="defaultReminderSelect" style="background:#262626; border:1px solid #383838; border-radius:6px; padding:8px 10px; color:#fff; font-size:13px;">
+        <option value="-1" ${selected === "-1" ? "selected" : ""}>Off</option>
+        <option value="0" ${selected === "0" ? "selected" : ""}>At due time</option>
+        <option value="10" ${selected === "10" ? "selected" : ""}>10 minutes before</option>
+        <option value="30" ${selected === "30" ? "selected" : ""}>30 minutes before</option>
+        <option value="60" ${selected === "60" ? "selected" : ""}>1 hour before</option>
+        <option value="1440" ${selected === "1440" ? "selected" : ""}>1 day before</option>
+      </select>
+    </div>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px;">
+      <button id="notificationTestBtn" class="btn-primary">Send test notification</button>
+      ${isNativeAndroid() ? `<button id="notificationSystemBtn" class="btn-secondary">Open notification settings</button>` : ""}
+      ${isNativeAndroid() && !status.exact ? `<button id="exactAlarmBtn" class="btn-secondary">Allow exact alarms</button>` : ""}
+    </div>
+
+    <div class="settings-subtext" style="margin-top:18px;">
+      ${isNativeAndroid()
+        ? "If reminders are still delayed, set Android Settings → Apps → Tasks → Battery to \u201cUnrestricted\u201d."
+        : "Keep this tab open for browser reminders. On Android, alarms are scheduled natively so the app can be closed."}
+    </div>
+  `;
+
+  $("notificationsEnabledToggle")?.addEventListener("change", (e) => {
+    setNotificationsEnabled(e.target.checked);
+    renderReminderSettings(container, mode);
+  });
+
+  $("defaultReminderSelect")?.addEventListener("change", (e) => {
+    setDefaultReminderMinutes(e.target.value);
+  });
+
+  $("notificationAllowBtn")?.addEventListener("click", async () => {
+    if (isNativeAndroid() && typeof window.AndroidBridge.requestNotificationPermission === "function") {
+      try { window.AndroidBridge.requestNotificationPermission(); } catch (_) {}
+    } else if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
+      await Notification.requestPermission();
+    }
+    renderReminderSettings(container, mode);
+  });
+
+  $("notificationTestBtn")?.addEventListener("click", async () => {
+    const shown = await showTestNotification();
+    if (!shown) {
+      alert("Notifications are not allowed yet. Allow them in system settings, then try again.");
+    }
+  });
+
+  $("notificationSystemBtn")?.addEventListener("click", () => {
+    if (typeof window.AndroidBridge.openNotificationSettings === "function") {
+      try { window.AndroidBridge.openNotificationSettings(); } catch (_) {}
+    }
+  });
+
+  $("exactAlarmBtn")?.addEventListener("click", () => {
+    if (typeof window.AndroidBridge.openExactAlarmSettings === "function") {
+      try { window.AndroidBridge.openExactAlarmSettings(); } catch (_) {}
+    }
+  });
+}
+
 // Content renderer for Settings modal tabs
 function renderSettingsTabContent(tab) {
   const container = $("settingsContentBody");
@@ -281,107 +414,9 @@ function renderSettingsTabContent(tab) {
   container.innerHTML = "";
 
   if (tab === "notifications") {
-    // Matching Todoist Screenshot 1
-    const notifGranted = typeof Notification !== "undefined" && Notification.permission === "granted";
-    const bannerHtml = `
-      <div class="notif-warning-banner">
-        <div class="notif-warning-left">
-          <div class="notif-warning-icon">!</div>
-          <div class="notif-warning-text">
-            Desktop and web notifications are currently ${notifGranted ? "enabled" : "disabled"}. Enable to receive notifications about shared projects and updates.
-          </div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="desktopNotifToggle" ${notifGranted ? "checked" : ""}>
-          <span class="slider"></span>
-        </label>
-      </div>
-    `;
-
-    const projectActions = [
-      { id: "assigned", title: "Task assigned to me" },
-      { id: "completed", title: "Task completed" },
-      { id: "comment", title: "Comment added to task I'm collaborating on" },
-      { id: "joined", title: "Collaborator joined project" },
-      { id: "left", title: "Collaborator left project" },
-      { id: "declined", title: "Collaborator declined invitation" },
-      { id: "removed", title: "Collaborator removed from project" }
-    ];
-
-    const projectRowsHtml = projectActions.map(action => `
-      <div class="notif-table-row">
-        <div class="notif-row-info">
-          <span class="notif-row-title">${action.title}</span>
-        </div>
-        <div class="notif-row-checks">
-          <div class="todoist-red-box unchecked" data-action="${action.id}" data-type="email" title="Toggle email notification"></div>
-          <div class="todoist-red-box" data-action="${action.id}" data-type="mobile" title="Toggle mobile notification">✓</div>
-        </div>
-      </div>
-    `).join("");
-
-    const emailItems = [
-      { id: "digest", title: "Daily digest", desc: "A summary of tasks due today and upcoming deadlines." },
-      { id: "whatsnew", title: "What's new", desc: "Product updates, feature announcements, and improvements." },
-      { id: "tips", title: "Tips and tricks", desc: "Productivity advice, workflow guides, and expert tutorials." }
-    ];
-
-    const emailRowsHtml = emailItems.map(item => `
-      <div class="notif-email-row">
-        <div class="notif-email-info">
-          <div class="notif-email-title">${item.title}</div>
-          <div class="notif-email-desc">${item.desc}</div>
-        </div>
-        <label class="switch">
-          <input type="checkbox" checked id="emailSwitch_${item.id}">
-          <span class="slider"></span>
-        </label>
-      </div>
-    `).join("");
-
-    container.innerHTML = `
-      ${bannerHtml}
-
-      <div class="settings-group-heading">Project notifications</div>
-      <div class="settings-subtext">Choose which actions within shared projects you'd like to be notified about.</div>
-
-      <div class="notif-table-header">
-        <div class="notif-header-item">Email</div>
-        <div class="notif-header-item">Mobile</div>
-      </div>
-
-      <div class="notif-table-body">
-        ${projectRowsHtml}
-      </div>
-
-      <div class="settings-group-heading" style="margin-top: 36px;">Account & update emails</div>
-      <div class="settings-subtext">Choose the emails you would like to receive from Todoist.</div>
-
-      <div class="notif-emails-body">
-        ${emailRowsHtml}
-      </div>
-    `;
-
-    // Interactive red checkboxes
-    container.querySelectorAll(".todoist-red-box").forEach(box => {
-      box.addEventListener("click", () => {
-        const isUnchecked = box.classList.toggle("unchecked");
-        box.textContent = isUnchecked ? "" : "✓";
-      });
-    });
-
-    // Desktop notification switch
-    const notifToggle = $("desktopNotifToggle");
-    if (notifToggle) {
-      notifToggle.addEventListener("change", async (e) => {
-        if (e.target.checked && typeof Notification !== "undefined" && Notification.permission !== "granted") {
-          const perm = await Notification.requestPermission();
-          if (perm !== "granted") {
-            e.target.checked = false;
-          }
-        }
-      });
-    }
+    renderReminderSettings(container, "notifications");
+  } else if (tab === "reminders") {
+    renderReminderSettings(container, "reminders");
   } else if (tab === "theme") {
     const prefs = ThemeManager.getPrefs();
     container.innerHTML = `

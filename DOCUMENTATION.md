@@ -17,7 +17,8 @@ todorisu/
 ├── supabase/
 │   ├── schema.sql             # Full tasks table schema, RLS policies, and index
 │   ├── migration_v2.sql       # Migration adding tags, recurrence_rule, has_time
-│   └── migration_v3.sql       # Migration adding completed_at for Reporting
+│   ├── migration_v3.sql       # Migration adding completed_at for Reporting
+│   └── migration_v4.sql       # Migration adding reminder_at + idempotent catch-up
 ├── web/
 │   ├── index.html             # Main app shell (auth screen, sidebar, views, modals)
 │   ├── style.css              # Application styles & Material 3 CSS variable bindings
@@ -76,7 +77,8 @@ All tasks live in a single `tasks` table with Row Level Security enabled (`auth.
 | `project` | `text` | `'Inbox'` | Project name |
 | `priority` | `int` | `4` | `1` (highest / red) to `4` (lowest) |
 | `due_at` | `timestamptz` | `null` | Due date/time |
-| `reminder_minutes_before` | `int` | `0` | Minutes before `due_at` to notify |
+| `reminder_minutes_before` | `int` | `0` | Minutes before `due_at` to notify (`-1` = off) |
+| `reminder_at` | `timestamptz` | `null` | Optional custom reminder timestamp |
 | `has_time` | `boolean` | `false` | Distinguishes date-only tasks from timed tasks |
 | `tags` | `text[]` | `'{}'` | Array of tag strings (without `@`) |
 | `recurrence_rule` | `text` | `null` | e.g. `daily`, `weekday`, `weekly`, `biweekly`, `monthly`, `bimonthly`, `yearly`, `every:<N>:<unit>` |
@@ -93,6 +95,8 @@ Index: `tasks_due_at_idx` on `(user_id, due_at) where completed = false`.
 
 ### Views (`render-core.js`)
 - **Startup (`state.js`)**: The app opens in **Inbox** on every launch; Upcoming, Today, projects and filters are reached from the sidebar or shortcuts.
+- **Cross-client refresh (`tasks-data.js`)**: Local-first cache plus an outbox; the app reloads remote changes on focus, visibility change, reconnect, and every minute while visible. Android also requests an immediate native sync after task mutations.
+- **Notifications (`notifications.js` / Android)**: Web timers handle browser notifications; Android schedules native `AlarmManager` reminders from Supabase (due time, relative reminder, or custom `reminder_at`). Settings shows live permission/exact-alarm status and a test notification.
 - **Upcoming (`view-upcoming.js`)**: 7-day horizontal week strip, collapsible Overdue section with bulk reschedule (`Today`, `Tomorrow`, `Next Week`), per-day calendar event cards, task lists, and inline `+ Add task`.
 - **Today / Inbox / Projects / Tags / Filters (`view-standard.js`)**: Standard list view with optional Today calendar card, sorted uncompleted tasks, and toggleable completed tasks section.
 - **Filters & Labels (`view-filters.js`)**: Built-in filters (`Assigned to me`, `Priority 1`) and custom/task-derived `@label` rows with active task counts.
@@ -139,6 +143,6 @@ Parses natural-language input before saving:
 
 ## 4. Configuration & Deployment
 
-1. **Supabase**: Run `supabase/schema.sql` in the Supabase SQL Editor. Enable Email (and optionally Google OAuth) under Authentication → Providers.
+1. **Supabase**: Run `supabase/schema.sql` in the Supabase SQL Editor (or `supabase/migration_v4.sql` on an existing project). Enable Email (and optionally Google OAuth) under Authentication → Providers.
 2. **Web App**: Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `web/config.js`, then host `web/` on any static host (e.g., GitHub Pages).
 3. **Android App**: Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `WEB_APP_URL` in `android/app/src/main/java/com/yourname/todolist/Constants.kt`, then build/run from Android Studio.

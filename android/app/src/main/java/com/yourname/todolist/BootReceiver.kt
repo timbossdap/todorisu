@@ -8,7 +8,8 @@ import androidx.work.WorkManager
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        val action = intent.action
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             if (TokenStore.accessToken(context) != null) {
                 val request = OneTimeWorkRequestBuilder<SyncWorker>().build()
                 WorkManager.getInstance(context).enqueue(request)

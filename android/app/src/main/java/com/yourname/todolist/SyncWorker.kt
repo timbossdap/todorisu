@@ -12,40 +12,86 @@ import java.time.OffsetDateTime
 
 /**
  * Runs periodically (via WorkManager) and right after boot / sign-in.
- * Pulls tasks with due dates from Supabase directly (independent of the
- * WebView) and schedules exact native alarms for the ones coming up soon.
+ * Pulls tasks with due dates or custom reminders from Supabase directly
+ * (independent of the WebView) and schedules exact native alarms.
  * This is what makes reminders survive the browser/app being closed.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    // Only schedule alarms for tasks due within this window, to avoid piling
-    // up thousands of far-future exact alarms (Android limits these).
-    private val LOOKAHEAD_MS = 48L * 60 * 60 * 1000
+    // Schedule up to a week ahead. WorkManager keeps refreshing this list and
+    // cancels alarms that are no longer relevant.
+    private val LOOKAHEAD_MS = 7L * 24 * 60 * 60 * 1000
 
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+
+        if (!TokenStore.notificationsEnabled(ctx)) {
+            cancelAllScheduledAlarms(ctx)
+            NotificationHelper.cancelSummaryNotification(ctx)
+            return Result.success()
+        }
+
         var accessToken = TokenStore.accessToken(ctx) ?: return Result.success()
         val refreshToken = TokenStore.refreshToken(ctx) ?: return Result.success()
         val userId = TokenStore.userId(ctx) ?: return Result.success()
 
-        // Access tokens expire (default ~1h) - refresh first.
-        val refreshed = SupabaseApi.refreshAccessToken(refreshToken)
-        if (refreshed != null) {
-            accessToken = refreshed.accessToken
-            TokenStore.updateAccessToken(ctx, refreshed.accessToken, refreshed.refreshToken)
+        val now = System.currentTimeMillis()
+        val expiresAt = TokenStore.expiresAt(ctx)
+        val expiringSoon = expiresAt <= 0L || expiresAt - now < 2 * 60 * 1000L
+
+        if (expiringSoon) {
+            // While the WebView is in front it owns the Supabase session and
+            // pushes fresh tokens through AndroidBridge. Refreshing here at
+            // the same time would rotate the refresh token out from under it.
+            if (!TokenStore.isForeground(ctx)) {
+                val refreshed = SupabaseApi.refreshAccessToken(refreshToken)
+                if (refreshed != null) {
+                    accessToken = refreshed.accessToken
+                    TokenStore.updateAccessToken(
+                        ctx,
+                        refreshed.accessToken,
+                        refreshed.refreshToken,
+                        refreshed.expiresAt
+                    )
+                } else if (expiresAt <= now) {
+                    return Result.success()
+                }
+            } else if (expiresAt <= now) {
+                return Result.success()
+            }
         }
 
-        val tasks = SupabaseApi.fetchDueTasks(accessToken, userId)
-        val now = System.currentTimeMillis()
+        // A failed request must not look like "no tasks": that would cancel
+        // alarms and overwrite the summary with an empty state.
+        val tasks = SupabaseApi.fetchDueTasks(accessToken, userId) ?: return Result.retry()
         val previouslyScheduled = TokenStore.scheduledTaskIds(ctx).toMutableSet()
         val nowScheduled = mutableSetOf<String>()
 
         for (task in tasks) {
-            val dueMillis = parseIso(task.dueAt) ?: continue
-            val triggerAt = dueMillis - task.reminderMinutesBefore * 60_000L
-            if (triggerAt < now || triggerAt - now > LOOKAHEAD_MS) continue
+            val dueMillis = parseIso(task.dueAt)
+            val reminderMillis = parseIso(task.reminderAt)
+            val minutes = task.reminderMinutesBefore
 
-            scheduleAlarm(ctx, task.id, task.title, triggerAt)
+            // -1 means the user explicitly turned reminders off for this task.
+            if (reminderMillis == null && minutes < 0) continue
+
+            val triggerAt = when {
+                reminderMillis != null -> reminderMillis
+                dueMillis != null -> dueMillis - minutes * 60_000L
+                else -> null
+            } ?: continue
+
+            var notifyAt = triggerAt
+            if (notifyAt < now) {
+                // Missed the reminder while the app was closed. If the task is
+                // still due in the future, fall back to the due time;
+                // otherwise there is nothing useful left to send.
+                if (dueMillis != null && dueMillis > now) notifyAt = dueMillis
+                else continue
+            }
+            if (notifyAt - now > LOOKAHEAD_MS) continue
+
+            scheduleAlarm(ctx, task.id, task.title, notifyAt)
             nowScheduled.add(task.id)
         }
 
@@ -60,7 +106,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // Refresh the persistent "next few tasks" notification every time we
         // sync, so it never goes stale even if the app is closed for days.
         val upcoming = SupabaseApi.fetchUpcomingTasks(accessToken, userId)
-        NotificationHelper.updateSummaryNotification(ctx, upcoming)
+        if (upcoming != null) NotificationHelper.updateSummaryNotification(ctx, upcoming)
 
         return Result.success()
     }
@@ -120,6 +166,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 )
                 am.cancel(pendingIntent)
             }
+            TokenStore.saveScheduledTaskIds(context, emptySet())
         }
     }
 }

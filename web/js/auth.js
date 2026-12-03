@@ -25,9 +25,69 @@ $("authForm").addEventListener("submit", async (e) => {
 });
 
 let authInitializedUserId = null;
+let androidSessionReady = false;
+
+function pushSessionToAndroid(session) {
+  if (!androidSessionReady) return;
+  if (!session || !session.access_token || !window.AndroidBridge) return;
+  try {
+    const expiresAt = session.expires_at
+      || (Math.floor(Date.now() / 1000) + (session.expires_in || 3600));
+    if (typeof window.AndroidBridge.onAuthSession === "function") {
+      window.AndroidBridge.onAuthSession(
+        session.access_token,
+        session.refresh_token,
+        session.user.id,
+        String(expiresAt)
+      );
+    } else if (typeof window.AndroidBridge.onAuth === "function") {
+      window.AndroidBridge.onAuth(session.access_token, session.refresh_token, session.user.id);
+    }
+  } catch (_) {}
+}
+
+/**
+ * The native sync worker may have refreshed the session while the app was
+ * closed. Adopt those tokens before supabase-js restores its older copy,
+ * otherwise the two clients keep invalidating each other's refresh tokens.
+ */
+async function adoptNativeSession() {
+  if (!window.AndroidBridge || typeof window.AndroidBridge.getSession !== "function") return;
+  try {
+    const raw = window.AndroidBridge.getSession();
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.accessToken || !saved.refreshToken) return;
+
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const savedExpirySeconds = Math.floor(Number(saved.expiresAt || 0) / 1000);
+    if (!savedExpirySeconds || savedExpirySeconds <= nowSeconds + 30) return;
+
+    const { data } = await sb.auth.getSession();
+    const existing = data && data.session;
+    if (existing && existing.access_token === saved.accessToken) return;
+    // Keep the WebView's session only when it expires later than the native
+    // copy. The worker refreshes in the background, so a later expiry means
+    // native has the newer refresh token.
+    if (existing && existing.expires_at && savedExpirySeconds <= existing.expires_at + 30) return;
+
+    const { data: adopted } = await sb.auth.setSession({
+      access_token: saved.accessToken,
+      refresh_token: saved.refreshToken,
+    });
+    if (adopted && adopted.session && authInitializedUserId === adopted.session.user.id) {
+      loadTasks().catch((error) => console.warn("Task reload after session handoff failed:", error));
+    }
+  } catch (_) {}
+}
 
 sb.auth.onAuthStateChange((event, session) => {
-  if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+  if (!session) return;
+  if (event === "TOKEN_REFRESHED") {
+    pushSessionToAndroid(session);
+    return;
+  }
+  if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
     onSignedIn(session);
   }
 });
@@ -42,9 +102,7 @@ async function onSignedIn(session) {
     applyAvatarDisplay(currentUser);
   }
 
-  if (window.AndroidBridge && window.AndroidBridge.onAuth) {
-    window.AndroidBridge.onAuth(session.access_token, session.refresh_token, session.user.id);
-  }
+  pushSessionToAndroid(session);
 
   if (isSameUser) return;
   authInitializedUserId = session.user.id;
@@ -95,9 +153,27 @@ if (authGoogleBtn) {
   });
 }
 
+// The worker can refresh tokens while the WebView is suspended. Re-check on
+// every resume so supabase-js adopts the native copy instead of trying to
+// refresh with a rotated-out token.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && androidSessionReady) {
+    adoptNativeSession().catch(() => {});
+  }
+});
+window.addEventListener("focus", () => {
+  if (androidSessionReady) adoptNativeSession().catch(() => {});
+});
+
 (async () => {
+  try {
+    await adoptNativeSession();
+  } finally {
+    androidSessionReady = true;
+  }
   const { data } = await sb.auth.getSession();
   if (data?.session) {
+    pushSessionToAndroid(data.session);
     onSignedIn(data.session);
   }
 

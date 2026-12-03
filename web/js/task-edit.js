@@ -67,7 +67,8 @@ function openTaskEdit(id) {
 
     if (notifWarn) {
       const hasReminder = remSel.value !== "none";
-      const notGranted = typeof Notification !== "undefined" && Notification.permission !== "granted";
+      const notGranted = !isNativeAndroid()
+        && (typeof Notification === "undefined" || Notification.permission !== "granted");
       notifWarn.classList.toggle("hidden", !(hasReminder && notGranted));
     }
   }
@@ -141,12 +142,19 @@ async function saveTaskEdit() {
   if (remSel) {
     const val = remSel.value;
     if (val === "custom") {
-      t.reminder_minutes_before = null;
       if (window.DatePicker) {
         const pv = DatePicker.parsePickerValue(remCustom && remCustom.value ? remCustom.value : "");
         t.reminder_at = pv.date ? pv.date.toISOString() : null;
       } else {
         t.reminder_at = remCustom && remCustom.value ? new Date(remCustom.value).toISOString() : null;
+      }
+      // Also keep a relative fallback so databases created before
+      // migration_v4 can still sync and fire this reminder.
+      if (t.reminder_at && t.due_at) {
+        const diff = Math.round((new Date(t.due_at).getTime() - new Date(t.reminder_at).getTime()) / 60000);
+        t.reminder_minutes_before = diff >= 0 ? diff : null;
+      } else {
+        t.reminder_minutes_before = null;
       }
     } else if (val === "none") {
       t.reminder_minutes_before = null;
@@ -171,6 +179,7 @@ async function saveTaskEdit() {
     due_at: t.due_at,
     has_time: t.has_time,
     reminder_minutes_before: t.reminder_minutes_before,
+    reminder_at: t.reminder_at,
   });
   persistTasks();
 
@@ -295,7 +304,7 @@ if (remSelEl) {
       }
     }
 
-    if (remSelEl.value !== "none" && typeof Notification !== "undefined") {
+    if (!isNativeAndroid() && remSelEl.value !== "none" && typeof Notification !== "undefined") {
       if (Notification.permission === "default") {
         const res = await Notification.requestPermission();
         if (notifWarnEl) notifWarnEl.classList.toggle("hidden", res === "granted");
@@ -313,6 +322,11 @@ if (remSelEl) {
 if (enableNotifBtnEl) {
   enableNotifBtnEl.addEventListener("click", async (e) => {
     e.preventDefault();
+    if (isNativeAndroid() && typeof window.AndroidBridge.requestNotificationPermission === "function") {
+      try { window.AndroidBridge.requestNotificationPermission(); } catch (_) {}
+      if (notifWarnEl) notifWarnEl.classList.add("hidden");
+      return;
+    }
     if (typeof Notification !== "undefined") {
       const res = await Notification.requestPermission();
       if (notifWarnEl) notifWarnEl.classList.toggle("hidden", res === "granted");

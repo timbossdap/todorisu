@@ -19,10 +19,12 @@ import java.util.Locale
 
 object NotificationHelper {
     fun hasNotificationPermission(context: Context): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        val runtimeGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
+        return runtimeGranted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -32,7 +34,7 @@ object NotificationHelper {
                 "Task reminders",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Reminders for tasks with a due date"
+                description = "Reminders for tasks with a due date or custom reminder"
             }
             manager.createNotificationChannel(reminderChannel)
 
@@ -51,6 +53,13 @@ object NotificationHelper {
         }
     }
 
+    fun isChannelEnabled(context: Context, channelId: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val channel = context.getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(channelId) ?: return true
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     /**
      * Posts (or refreshes) a persistent, ongoing notification listing the
      * next few upcoming tasks. `setOngoing(true)` is what makes it
@@ -62,7 +71,9 @@ object NotificationHelper {
      * "all caught up" state - the notification itself stays put either way.
      */
     fun updateSummaryNotification(context: Context, tasks: List<TaskDto>, maxItems: Int = 5) {
+        if (!TokenStore.notificationsEnabled(context) || !hasNotificationPermission(context)) return
         ensureChannel(context)
+        if (!isChannelEnabled(context, Constants.NOTIF_SUMMARY_CHANNEL_ID)) return
 
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val contentIntent = launchIntent?.let {
@@ -73,12 +84,13 @@ object NotificationHelper {
         }
 
         val builder = NotificationCompat.Builder(context, Constants.NOTIF_SUMMARY_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setShowWhen(false)
 
         contentIntent?.let { builder.setContentIntent(it) }
@@ -108,8 +120,74 @@ object NotificationHelper {
                 .setStyle(inbox)
         }
 
-        if (!hasNotificationPermission(context)) return
-        NotificationManagerCompat.from(context).notify(Constants.SUMMARY_NOTIFICATION_ID, builder.build())
+        try {
+            NotificationManagerCompat.from(context)
+                .notify(Constants.SUMMARY_NOTIFICATION_ID, builder.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun showTaskNotification(context: Context, taskId: String, title: String) {
+        if (!TokenStore.notificationsEnabled(context) || !hasNotificationPermission(context)) return
+        ensureChannel(context)
+        if (!isChannelEnabled(context, Constants.NOTIF_CHANNEL_ID)) return
+
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context, taskId.hashCode(), it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val builder = NotificationCompat.Builder(context, Constants.NOTIF_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText("Due now")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+
+        contentIntent?.let { builder.setContentIntent(it) }
+
+        try {
+            NotificationManagerCompat.from(context).notify(taskId.hashCode(), builder.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun showTestNotification(context: Context): Boolean {
+        if (!TokenStore.notificationsEnabled(context)) return false
+        ensureChannel(context)
+        if (!hasNotificationPermission(context)) return false
+        if (!isChannelEnabled(context, Constants.NOTIF_CHANNEL_ID)) return false
+
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context, 99, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val builder = NotificationCompat.Builder(context, Constants.NOTIF_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Todorisu reminders are working")
+            .setContentText("This is what a task reminder will look like.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+
+        contentIntent?.let { builder.setContentIntent(it) }
+
+        return try {
+            NotificationManagerCompat.from(context).notify(99, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     /** Called on sign-out - there's nothing to show once there's no logged-in user. */
