@@ -99,13 +99,8 @@ if (menuItemWhatsNew) {
 const menuItemSync = $("menuItemSync");
 if (menuItemSync) {
   menuItemSync.addEventListener("click", async () => {
-    const syncText = $("syncStatusText");
-    if (syncText) syncText.textContent = "Syncing...";
     await loadTasks();
     render();
-    setTimeout(() => {
-      if (syncText) syncText.textContent = "Just now";
-    }, 400);
   });
 }
 

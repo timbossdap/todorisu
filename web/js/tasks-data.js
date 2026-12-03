@@ -1,20 +1,94 @@
 // ============================================================
-// DATA & TASK OPERATIONS
+// DATA & TASK OPERATIONS (local-first)
 // ============================================================
-const PENDING_TASKS_KEY = "tasks_pending_inserts";
+// Tasks are rendered from a per-user localStorage cache before Supabase is
+// contacted. Inserts, edits, completions and deletes go through a small
+// outbox so an offline reload never loses work.
+const TASKS_CACHE_PREFIX = "tasks_cache_v1:";
+const PENDING_INSERTS_PREFIX = "tasks_pending_inserts:";
+const PENDING_UPDATES_PREFIX = "tasks_pending_updates:";
+const PENDING_DELETES_PREFIX = "tasks_pending_deletes:";
+const LEGACY_PENDING_TASKS_KEY = "tasks_pending_inserts";
+const TASK_FETCH_TIMEOUT_MS = 10000;
+const REQUEST_TIMEOUT_MS = 12000;
+const SYNC_RETRY_MS = 15000;
 
-function getPendingTasks() {
+let tasksLoadToken = 0;
+let syncInFlight = null;
+let syncRetryTimer = null;
+let loadRetryTimer = null;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function taskScope() {
+  return currentUser && currentUser.id ? currentUser.id : "guest";
+}
+
+function scopedKey(prefix) {
+  return prefix + taskScope();
+}
+
+function storageGet(key) {
   try {
-    return JSON.parse(localStorage.getItem(PENDING_TASKS_KEY)) || [];
-  } catch {
-    return [];
+    return localStorage.getItem(key);
+  } catch (_) {
+    return null;
   }
 }
 
-function savePendingTasks(list) {
+function storageSet(key, value) {
   try {
-    localStorage.setItem(PENDING_TASKS_KEY, JSON.stringify(list));
-  } catch {}
+    localStorage.setItem(key, value);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function storageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (_) {}
+}
+
+function readJson(key, fallback) {
+  const raw = storageGet(key);
+  if (raw === null) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function readArray(key) {
+  const value = readJson(key, []);
+  return Array.isArray(value) ? value : [];
+}
+
+function readObject(key) {
+  const value = readJson(key, {});
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+function getCachedTasks() {
+  return readArray(scopedKey(TASKS_CACHE_PREFIX));
+}
+
+function cacheExists() {
+  return storageGet(scopedKey(TASKS_CACHE_PREFIX)) !== null;
+}
+
+function persistTasks() {
+  storageSet(scopedKey(TASKS_CACHE_PREFIX), JSON.stringify(tasks));
+}
+
+function getPendingTasks() {
+  return readArray(scopedKey(PENDING_INSERTS_PREFIX));
+}
+
+function savePendingTasks(list) {
+  storageSet(scopedKey(PENDING_INSERTS_PREFIX), JSON.stringify(list));
 }
 
 function addPendingTask(task) {
@@ -24,68 +98,63 @@ function addPendingTask(task) {
 }
 
 function removePendingTask(id) {
-  const list = getPendingTasks().filter(t => t.id !== id);
-  savePendingTasks(list);
+  savePendingTasks(getPendingTasks().filter(t => t.id !== id));
 }
 
-async function insertToSupabase(payload) {
-  let { data, error } = await sb.from("tasks").insert(payload).select();
-  if (error && /column|schema cache/i.test(error.message || "")) {
-    const corePayload = {
-      user_id: payload.user_id,
-      title: payload.title,
-      project: payload.project,
-      due_at: payload.due_at,
-      priority: payload.priority,
-    };
-    ({ data, error } = await sb.from("tasks").insert(corePayload).select());
-  }
-  return { data, error };
+function getPendingUpdates() {
+  return readObject(scopedKey(PENDING_UPDATES_PREFIX));
 }
 
-async function syncPendingTasks() {
-  const pending = getPendingTasks();
-  if (!pending.length || !currentUser) return;
-  for (const pt of pending) {
-    try {
-      const { data, error } = await insertToSupabase({
-        user_id: currentUser.id,
-        title: pt.title,
-        project: pt.project || "Inbox",
-        due_at: pt.due_at || null,
-        has_time: !!pt.has_time,
-        priority: pt.priority || 4,
-        recurrence_rule: pt.recurrence_rule || null,
-        tags: pt.tags || [],
-      });
-      if (!error && data && data[0]) {
-        removePendingTask(pt.id);
-        const idx = tasks.findIndex(t => t.id === pt.id);
-        if (idx !== -1) tasks[idx] = data[0];
-        else tasks.push(data[0]);
-        render();
-      }
-    } catch (_) {}
-  }
+function savePendingUpdates(map) {
+  storageSet(scopedKey(PENDING_UPDATES_PREFIX), JSON.stringify(map));
 }
 
-async function loadTasks() {
-  const { data, error } = await sb.from("tasks").select("*").order("created_at", { ascending: true });
-  if (error) {
-    console.warn("Supabase loadTasks failed:", error.message || error);
-    showSyncToast("Could not load tasks: " + (error.message || error));
-    tasks = getPendingTasks();
-    return;
-  }
-  if (data) {
-    const pending = getPendingTasks();
-    tasks = [...data, ...pending];
-    if (typeof scheduleAllWebNotifications === "function") scheduleAllWebNotifications();
-    if (pending.length) syncPendingTasks();
-  }
+function removePendingUpdate(id) {
+  const updates = getPendingUpdates();
+  if (!(id in updates)) return;
+  delete updates[id];
+  savePendingUpdates(updates);
 }
 
-function showSyncToast(msg) {
+function getPendingDeletes() {
+  return readArray(scopedKey(PENDING_DELETES_PREFIX));
+}
+
+function savePendingDeletes(list) {
+  storageSet(scopedKey(PENDING_DELETES_PREFIX), JSON.stringify(list));
+}
+
+function removePendingDelete(id) {
+  savePendingDeletes(getPendingDeletes().filter(existing => existing !== id));
+}
+
+function hasPendingOps() {
+  return getPendingTasks().length > 0
+    || getPendingDeletes().length > 0
+    || Object.keys(getPendingUpdates()).length > 0;
+}
+
+function isUuid(value) {
+  return typeof value === "string" && UUID_RE.test(value);
+}
+
+function newTaskId() {
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function updateSyncStatus(text) {
+  const el = document.getElementById("syncStatusText");
+  if (el) el.textContent = text;
+}
+
+function showSyncToast(msg, tone = "error") {
   let toast = document.getElementById("syncErrorToast");
   if (!toast) {
     toast = document.createElement("div");
@@ -93,16 +162,427 @@ function showSyncToast(msg) {
     toast.style.cssText = "position:fixed;bottom:20px;right:20px;z-index:9999;background:#dc4c3e;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,0.35);max-width:340px;";
     document.body.appendChild(toast);
   }
-  toast.textContent = msg;
+  const colors = { error: "#dc4c3e", warning: "#b7791f", success: "#2f855a" };
+  toast.style.background = colors[tone] || colors.error;
+  if (toast.textContent !== msg) toast.textContent = msg;
   toast.style.display = "block";
   clearTimeout(toast._hideTimer);
-  toast._hideTimer = setTimeout(() => { toast.style.display = "none"; }, 6000);
+  toast._hideTimer = setTimeout(() => {
+    toast.style.display = "none";
+  }, tone === "warning" ? 4000 : 6000);
+}
+
+function migrateLegacyPendingTasks() {
+  if (!currentUser) return;
+  const legacy = readArray(LEGACY_PENDING_TASKS_KEY);
+  if (!legacy.length) return;
+  const merged = new Map(getPendingTasks().map(task => [task.id, task]));
+  legacy.forEach(task => {
+    if (task && task.id) merged.set(task.id, task);
+  });
+  savePendingTasks([...merged.values()]);
+  storageRemove(LEGACY_PENDING_TASKS_KEY);
+}
+
+function migrateGuestPendingTasks() {
+  if (!currentUser) return;
+  const guestKey = PENDING_INSERTS_PREFIX + "guest";
+  const guest = readArray(guestKey);
+  if (!guest.length) return;
+  const merged = new Map(getPendingTasks().map(task => [task.id, task]));
+  guest.forEach(task => {
+    if (task && task.id) merged.set(task.id, task);
+  });
+  savePendingTasks([...merged.values()]);
+  storageRemove(guestKey);
+}
+
+async function ensureCurrentUser() {
+  if (currentUser) return currentUser;
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data?.session?.user) currentUser = data.session.user;
+  } catch (_) {}
+  if (currentUser) {
+    migrateLegacyPendingTasks();
+    migrateGuestPendingTasks();
+  }
+  return currentUser;
+}
+
+function queueTaskUpdate(task, patch) {
+  if (!task || !task.id || !patch) return;
+  if (getPendingDeletes().includes(task.id)) return;
+
+  // A task that has not reached the server yet is edited in the insert queue.
+  if (getPendingTasks().some(pending => pending.id === task.id)) {
+    const list = getPendingTasks().map(pending =>
+      pending.id === task.id ? { ...pending, ...patch } : pending
+    );
+    savePendingTasks(list);
+    return;
+  }
+
+  const updates = getPendingUpdates();
+  updates[task.id] = { ...(updates[task.id] || {}), ...patch };
+  savePendingUpdates(updates);
+}
+
+function queueTaskDelete(id) {
+  removePendingTask(id);
+  removePendingUpdate(id);
+  if (!isUuid(id)) return;
+  const deletes = new Set(getPendingDeletes());
+  deletes.add(id);
+  savePendingDeletes([...deletes]);
+}
+
+// Server data + everything still waiting in the local outbox. Pending deletes
+// win, pending updates are applied on top, and pending inserts are appended.
+const MUTABLE_TASK_FIELDS = [
+  "title", "notes", "project", "priority", "due_at", "has_time", "tags",
+  "recurrence_rule", "completed", "completed_at", "reminder_minutes_before",
+];
+
+function mutableTaskPatch(task) {
+  const patch = {};
+  for (const key of MUTABLE_TASK_FIELDS) {
+    if (task && Object.prototype.hasOwnProperty.call(task, key)) patch[key] = task[key];
+  }
+  return patch;
+}
+
+function sameMutableTask(a, b) {
+  return JSON.stringify(mutableTaskPatch(a)) === JSON.stringify(mutableTaskPatch(b));
+}
+
+function applyPendingOps(serverTasks) {
+  const deletes = new Set(getPendingDeletes());
+  const updates = getPendingUpdates();
+  const merged = new Map();
+
+  (serverTasks || []).forEach(task => {
+    if (!task || !task.id || deletes.has(task.id)) return;
+    merged.set(task.id, { ...task, ...(updates[task.id] || {}) });
+  });
+
+  getPendingTasks().forEach(task => {
+    if (!task || !task.id || deletes.has(task.id) || merged.has(task.id)) return;
+    merged.set(task.id, { ...task, ...(updates[task.id] || {}) });
+  });
+
+  return [...merged.values()];
+}
+
+function withTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message || "Request timed out")), ms);
+  });
+  return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(timer));
+}
+
+function runQuery(query, ms = REQUEST_TIMEOUT_MS) {
+  return withTimeout(query, ms, "Supabase request timed out");
+}
+
+function isNetworkError(error) {
+  const message = `${(error && error.message) || error || ""}`;
+  return /network|failed to fetch|fetch failed|load failed|timed out|timeout|offline|err_internet/i.test(message);
+}
+
+function syncFailure(error) {
+  if (isNetworkError(error)) {
+    showSyncToast("Offline — changes saved locally", "warning");
+  } else {
+    showSyncToast("Cloud sync failed: " + ((error && error.message) || error || "unknown error"), "error");
+  }
+}
+
+async function findTaskById(id) {
+  return runQuery(
+    sb.from("tasks").select("*").eq("id", id).limit(1)
+  );
+}
+
+function fallbackInsertPayload(payload) {
+  const core = {
+    user_id: payload.user_id,
+    title: payload.title,
+    project: payload.project,
+    due_at: payload.due_at,
+    priority: payload.priority,
+    notes: payload.notes,
+    completed: payload.completed,
+  };
+  if (payload.id) core.id = payload.id;
+  return core;
+}
+
+async function insertToSupabase(payload) {
+  let { data, error } = await runQuery(sb.from("tasks").insert(payload).select());
+
+  if (error && error.code === "23505" && payload.id) {
+    const existing = await findTaskById(payload.id);
+    if (!existing.error && existing.data && existing.data[0]) {
+      return { data: existing.data, error: null };
+    }
+  }
+
+  if (error && /column|schema cache/i.test(error.message || "")) {
+    const core = fallbackInsertPayload(payload);
+    ({ data, error } = await runQuery(sb.from("tasks").insert(core).select()));
+    if (error && error.code === "23505" && payload.id) {
+      const existing = await findTaskById(payload.id);
+      if (!existing.error && existing.data && existing.data[0]) {
+        return { data: existing.data, error: null };
+      }
+    }
+  }
+
+  return { data, error };
+}
+
+async function updateToSupabase(id, patch) {
+  let { error } = await runQuery(sb.from("tasks").update(patch).eq("id", id));
+  if (error && /column|schema cache/i.test(error.message || "")) {
+    const fallback = { ...patch };
+    delete fallback.completed_at;
+    delete fallback.reminder_minutes_before;
+    delete fallback.reminder_at;
+    if (Object.keys(fallback).length) {
+      ({ error } = await runQuery(sb.from("tasks").update(fallback).eq("id", id)));
+    } else {
+      error = null;
+    }
+  }
+  return { error };
+}
+
+async function deleteFromSupabase(id) {
+  return runQuery(sb.from("tasks").delete().eq("id", id));
+}
+
+function scheduleLoadRetry() {
+  if (loadRetryTimer || !currentUser) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  loadRetryTimer = setTimeout(() => {
+    loadRetryTimer = null;
+    if (currentUser) loadTasks({ showErrors: false });
+  }, 30000);
+}
+
+async function loadTasks(options = {}) {
+  const showErrors = options.showErrors !== false;
+  if (loadRetryTimer) {
+    clearTimeout(loadRetryTimer);
+    loadRetryTimer = null;
+  }
+  if (currentUser) {
+    migrateLegacyPendingTasks();
+    migrateGuestPendingTasks();
+  }
+
+  // Paint the last known state immediately, before touching the network.
+  const cached = getCachedTasks();
+  if (cached.length || getPendingTasks().length) {
+    tasks = applyPendingOps(cached);
+    render();
+    if (typeof scheduleAllWebNotifications === "function") scheduleAllWebNotifications();
+  }
+
+  const token = ++tasksLoadToken;
+  updateSyncStatus("Syncing...");
+  try {
+    const { data, error } = await runQuery(
+      sb.from("tasks").select("*").order("created_at", { ascending: true }),
+      TASK_FETCH_TIMEOUT_MS
+    );
+    if (token !== tasksLoadToken) return;
+    if (error) throw error;
+
+    tasks = applyPendingOps(data || []);
+    persistTasks();
+    render();
+    updateSyncStatus("Just now");
+    if (loadRetryTimer) {
+      clearTimeout(loadRetryTimer);
+      loadRetryTimer = null;
+    }
+    if (typeof scheduleAllWebNotifications === "function") scheduleAllWebNotifications();
+    if (hasPendingOps()) await syncPendingTasks();
+  } catch (error) {
+    if (token !== tasksLoadToken) return;
+    if (!tasks.length) {
+      tasks = applyPendingOps([]);
+      render();
+    }
+    updateSyncStatus("Offline");
+    console.warn("Task sync failed; using local cache:", (error && error.message) || error);
+    scheduleLoadRetry();
+    if (showErrors) {
+      const hadLocal = cacheExists() || hasPendingOps();
+      showSyncToast(
+        hadLocal
+          ? "Offline — showing saved tasks"
+          : "Could not load tasks: " + ((error && error.message) || error),
+        hadLocal ? "warning" : "error"
+      );
+    }
+  }
+}
+
+async function syncPass() {
+  let changed = false;
+
+  for (const id of [...getPendingDeletes()]) {
+    try {
+      const { error } = await deleteFromSupabase(id);
+      if (error) {
+        syncFailure(error);
+        return { changed, continue: false };
+      }
+    } catch (error) {
+      syncFailure(error);
+      return { changed, continue: false };
+    }
+    removePendingDelete(id);
+    tasks = tasks.filter(task => task.id !== id);
+    changed = true;
+  }
+
+  for (const pending of getPendingTasks()) {
+    if (!getPendingTasks().some(task => task.id === pending.id)) continue;
+
+    const payload = { ...pending, user_id: currentUser.id };
+    delete payload.created_at;
+    delete payload.reminder_at;
+    if (!isUuid(payload.id)) delete payload.id;
+
+    let result;
+    try {
+      result = await insertToSupabase(payload);
+    } catch (error) {
+      syncFailure(error);
+      return { changed, continue: false };
+    }
+
+    if (result.error) {
+      syncFailure(result.error);
+      return { changed, continue: false };
+    }
+    if (!result.data || !result.data[0]) {
+      showSyncToast("Supabase did not save the task; it will retry", "error");
+      return { changed, continue: false };
+    }
+
+    const latestPending = getPendingTasks().find(task => task.id === pending.id);
+    const deleted = getPendingDeletes().includes(pending.id);
+    removePendingTask(pending.id);
+    changed = true;
+
+    // The user may have edited or deleted this task while the insert was in
+    // flight. Never resurrect it or discard the newer local fields.
+    if (deleted || !latestPending) {
+      const serverId = result.data[0] && result.data[0].id;
+      if (serverId) {
+        const deletes = new Set(getPendingDeletes());
+        deletes.add(serverId);
+        savePendingDeletes([...deletes]);
+      }
+      continue;
+    }
+
+    let serverRow = result.data[0];
+    if (!sameMutableTask(latestPending, pending)) {
+      serverRow = { ...serverRow, ...mutableTaskPatch(latestPending) };
+      queueTaskUpdate(serverRow, mutableTaskPatch(latestPending));
+    }
+
+    const index = tasks.findIndex(task => task.id === pending.id);
+    if (index !== -1) tasks[index] = serverRow;
+    else tasks.push(serverRow);
+  }
+
+  const updates = getPendingUpdates();
+  for (const id of Object.keys(updates)) {
+    if (getPendingTasks().some(task => task.id === id)) {
+      removePendingUpdate(id);
+      changed = true;
+      continue;
+    }
+
+    try {
+      const { error } = await updateToSupabase(id, updates[id]);
+      if (error) {
+        syncFailure(error);
+        return { changed, continue: false };
+      }
+    } catch (error) {
+      syncFailure(error);
+      return { changed, continue: false };
+    }
+    // Keep a patch that arrived while this update was in flight; the next
+    // pass will send the newer version.
+    const latestUpdate = getPendingUpdates()[id];
+    if (!latestUpdate || JSON.stringify(latestUpdate) === JSON.stringify(updates[id])) {
+      removePendingUpdate(id);
+    }
+    changed = true;
+  }
+
+  return { changed, continue: true };
+}
+
+function scheduleSyncRetry() {
+  if (syncRetryTimer || !currentUser) return;
+  syncRetryTimer = setTimeout(() => {
+    syncRetryTimer = null;
+    if (currentUser && hasPendingOps()) syncPendingTasks();
+  }, SYNC_RETRY_MS);
+}
+
+function syncPendingTasks() {
+  if (!currentUser || !hasPendingOps()) return Promise.resolve();
+  if (syncInFlight) return syncInFlight;
+
+  syncInFlight = (async () => {
+    let changed = false;
+    for (let pass = 0; pass < 3; pass++) {
+      const result = await syncPass();
+      changed = changed || result.changed;
+      if (!result.continue || !result.changed || !hasPendingOps()) break;
+    }
+
+    if (changed) {
+      persistTasks();
+      render();
+    }
+
+    if (hasPendingOps()) {
+      scheduleSyncRetry();
+    } else {
+      updateSyncStatus("Just now");
+      if (syncRetryTimer) {
+        clearTimeout(syncRetryTimer);
+        syncRetryTimer = null;
+      }
+    }
+  })().catch((error) => {
+    console.warn("Pending task sync failed:", (error && error.message) || error);
+    scheduleSyncRetry();
+  }).finally(() => {
+    syncInFlight = null;
+  });
+
+  return syncInFlight;
 }
 
 async function addTask({ title, project, due_at, has_time, priority, recurrence_rule, tags: taskTags }) {
-  const tempId = "task_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  await ensureCurrentUser();
+
   const tempTask = {
-    id: tempId,
+    id: newTaskId(),
     title,
     project: project || "Inbox",
     due_at: due_at || null,
@@ -111,56 +591,24 @@ async function addTask({ title, project, due_at, has_time, priority, recurrence_
     recurrence_rule: recurrence_rule || null,
     tags: taskTags || [],
     completed: false,
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
   };
 
-  // Render optimistically right away and persist locally until cloud insert succeeds
   tasks.push(tempTask);
   addPendingTask(tempTask);
+  persistTasks();
   render();
+  if (typeof scheduleWebNotification === "function") scheduleWebNotification(tempTask);
 
   if (!currentUser) {
-    try {
-      const { data: sess } = await sb.auth.getSession();
-      if (sess?.session?.user) currentUser = sess.session.user;
-    } catch (_) {}
+    showSyncToast("Sign in to sync this task", "warning");
+    return;
   }
-
-  const payload = {
-    user_id: currentUser ? currentUser.id : null,
-    title,
-    project: tempTask.project,
-    due_at: tempTask.due_at,
-    has_time: tempTask.has_time,
-    priority: tempTask.priority,
-    recurrence_rule: tempTask.recurrence_rule,
-    tags: tempTask.tags,
-  };
-
-  let data = null;
-  let error = null;
-  try {
-    ({ data, error } = await insertToSupabase(payload));
-  } catch (err) {
-    error = err;
-  }
-
-  if (!error && data && data[0]) {
-    removePendingTask(tempId);
-    const idx = tasks.findIndex(t => t.id === tempId);
-    if (idx !== -1) tasks[idx] = data[0];
-    else tasks.push(data[0]);
-    render();
-    scheduleWebNotification(data[0]);
-  } else {
-    const msg = error ? (error.message || String(error)) : "No row returned from server (check RLS policies)";
-    console.warn("Supabase insert failed, keeping local task:", msg);
-    showSyncToast("Saved locally (cloud sync failed): " + msg);
-  }
+  await syncPendingTasks();
 }
 
 async function toggleTask(id) {
-  const t = tasks.find(t => t.id === id);
+  const t = tasks.find(task => task.id === id);
   if (!t) return;
 
   // If completing a recurring task, record a completed occurrence for Reporting,
@@ -168,81 +616,73 @@ async function toggleTask(id) {
   if (!t.completed && t.recurrence_rule) {
     const fromIso = t.due_at || new Date().toISOString();
     const next = nextOccurrence(t.recurrence_rule, fromIso);
+    const now = new Date().toISOString();
 
     const completionInstance = {
-      user_id: currentUser ? currentUser.id : "guest",
+      id: newTaskId(),
+      user_id: currentUser ? currentUser.id : null,
       title: t.title,
       notes: t.notes || "",
       project: t.project || "Inbox",
       priority: t.priority || 4,
       has_time: !!t.has_time,
-      due_at: t.due_at || new Date().toISOString(),
+      due_at: t.due_at || now,
       tags: t.tags || [],
       recurrence_rule: null,
       completed: true,
-      completed_at: new Date().toISOString()
+      completed_at: now,
+      created_at: now,
     };
 
     t.due_at = next.toISOString();
+    tasks.push(completionInstance);
+    addPendingTask(completionInstance);
+    queueTaskUpdate(t, { due_at: t.due_at });
+    persistTasks();
     if (typeof scheduleWebNotification === "function") scheduleWebNotification(t);
     render();
 
-    try {
-      let { data, error } = await sb.from("tasks").insert(completionInstance).select();
-      if (error) {
-        const fallbackInstance = { ...completionInstance };
-        delete fallbackInstance.completed_at;
-        ({ data } = await sb.from("tasks").insert(fallbackInstance).select());
-      }
-      if (data && data[0]) {
-        tasks.push(data[0]);
-      } else {
-        tasks.push({ ...completionInstance, id: "task_" + Date.now() });
-      }
-      await sb.from("tasks").update({ due_at: t.due_at }).eq("id", id);
-    } catch (_) {
-      tasks.push({ ...completionInstance, id: "task_" + Date.now() });
-      await sb.from("tasks").update({ due_at: t.due_at }).eq("id", id);
-    }
-    render();
+    await ensureCurrentUser();
+    if (currentUser) await syncPendingTasks();
     return;
   }
 
   t.completed = !t.completed;
   t.completed_at = t.completed ? new Date().toISOString() : null;
+  queueTaskUpdate(t, { completed: t.completed, completed_at: t.completed_at });
+  persistTasks();
   if (typeof scheduleWebNotification === "function") scheduleWebNotification(t);
   render();
-  try {
-    const res = await sb.from("tasks").update({ completed: t.completed, completed_at: t.completed_at }).eq("id", id);
-    if (res.error) {
-      await sb.from("tasks").update({ completed: t.completed }).eq("id", id);
-    }
-  } catch (_) {
-    await sb.from("tasks").update({ completed: t.completed }).eq("id", id);
-  }
+
+  await ensureCurrentUser();
+  if (currentUser) await syncPendingTasks();
 }
 
 async function deleteTask(id) {
   if (typeof cancelWebNotification === "function") cancelWebNotification(id);
-  removePendingTask(id);
-  tasks = tasks.filter(t => t.id !== id);
+  queueTaskDelete(id);
+  tasks = tasks.filter(task => task.id !== id);
+  persistTasks();
   render();
-  if (!String(id).startsWith("task_")) {
-    await sb.from("tasks").delete().eq("id", id);
-  }
+
+  await ensureCurrentUser();
+  if (currentUser) await syncPendingTasks();
 }
 
 // Delete only the current occurrence of a repeating task (advances to next occurrence)
 async function deleteTaskOccurrence(id) {
-  const t = tasks.find(t => t.id === id);
+  const t = tasks.find(task => task.id === id);
   if (!t) return;
   if (t.recurrence_rule) {
     const fromIso = t.due_at || new Date().toISOString();
     const next = nextOccurrence(t.recurrence_rule, fromIso);
     t.due_at = next.toISOString();
+    queueTaskUpdate(t, { due_at: t.due_at });
+    persistTasks();
     if (typeof scheduleWebNotification === "function") scheduleWebNotification(t);
     render();
-    await sb.from("tasks").update({ due_at: t.due_at }).eq("id", id);
+    await ensureCurrentUser();
+    if (currentUser) await syncPendingTasks();
   } else {
     await deleteTask(id);
   }
@@ -309,4 +749,11 @@ function toLocalDatetimeString(date, hasTime) {
   const hh = hasTime ? pad(date.getHours()) : "09";
   const mm = hasTime ? pad(date.getMinutes()) : "00";
   return `${y}-${m}-${d}T${hh}:${mm}`;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    if (!currentUser) return;
+    loadTasks({ showErrors: false }).catch(() => {});
+  });
 }

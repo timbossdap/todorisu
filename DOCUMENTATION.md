@@ -24,7 +24,7 @@ todorisu/
 │   ├── theme.js               # Material 3 light/dark/system mode & 7 color schemes
 │   ├── config.js              # SUPABASE_URL and SUPABASE_ANON_KEY
 │   ├── manifest.json          # PWA manifest
-│   ├── sw.js                  # Service worker (cache: tasks-v8)
+│   ├── sw.js                  # Service worker (cache: tasks-v11)
 │   ├── outlook-addin.html     # Outlook taskpane add-in UI
 │   ├── manifest.xml           # Static Outlook OfficeApp manifest
 │   ├── idle-game.html         # Standalone idle game popout ("Browse templates")
@@ -33,7 +33,7 @@ todorisu/
 │       ├── calendar-manager.js# Outlook & custom iCal/Webcal ICS parser and sync
 │       ├── date-utils.js      # Date predicates, tag colors, escapeHtml(), calendar grid helper
 │       ├── notifications.js   # Service worker registration & Notification API timers
-│       ├── tasks-data.js      # CRUD against Supabase, recurrence advancement, nextOccurrence()
+│       ├── tasks-data.js      # Local-first task cache, offline outbox, Supabase CRUD, recurrence
 │       ├── date-picker.js     # Custom Todoist-style date/time picker popover
 │       ├── smart-input.js     # Natural-language parser (chrono-node + tags/projects/priority/recurrence)
 │       ├── task-edit.js       # Task edit drawer, recurring delete modal, taskRow() renderer

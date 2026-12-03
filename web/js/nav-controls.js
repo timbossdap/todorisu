@@ -46,10 +46,14 @@ document.querySelectorAll(".reschedule-option").forEach(btn => {
     const overdueTasks = tasks.filter(t => !t.completed && isOverdue(t.due_at));
     for (const t of overdueTasks) {
       t.due_at = newDate.toISOString();
-      await sb.from("tasks").update({ due_at: t.due_at }).eq("id", t.id);
+      queueTaskUpdate(t, { due_at: t.due_at });
     }
+    persistTasks();
     $("rescheduleModal").classList.add("hidden");
     render();
+    if (currentUser) {
+      syncPendingTasks().catch((error) => console.warn("Failed to sync reschedule:", error));
+    }
   });
 });
 

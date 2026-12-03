@@ -161,28 +161,24 @@ async function saveTaskEdit() {
     scheduleWebNotification(t);
   }
 
+  queueTaskUpdate(t, {
+    title: t.title,
+    notes: t.notes,
+    priority: t.priority,
+    recurrence_rule: t.recurrence_rule,
+    project: t.project,
+    tags: t.tags,
+    due_at: t.due_at,
+    has_time: t.has_time,
+    reminder_minutes_before: t.reminder_minutes_before,
+  });
+  persistTasks();
+
   closeTaskEdit();
   render();
 
-  try {
-    const payload = {
-      title: t.title,
-      notes: t.notes,
-      priority: t.priority,
-      recurrence_rule: t.recurrence_rule,
-      project: t.project,
-      tags: t.tags,
-      due_at: t.due_at,
-      has_time: t.has_time,
-      reminder_minutes_before: t.reminder_minutes_before,
-    };
-    const res = await sb.from("tasks").update(payload).eq("id", t.id);
-    if (res && res.error) {
-      delete payload.reminder_minutes_before;
-      await sb.from("tasks").update(payload).eq("id", t.id);
-    }
-  } catch (err) {
-    console.warn("Failed to update task in Supabase:", err);
+  if (currentUser) {
+    syncPendingTasks().catch((err) => console.warn("Failed to sync task edit:", err));
   }
 }
 

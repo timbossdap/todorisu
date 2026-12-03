@@ -48,8 +48,11 @@ async function onSignedIn(session) {
 
   if (isSameUser) return;
   authInitializedUserId = session.user.id;
+  tasks = [];
 
-  await loadTasks();
+  // loadTasks() paints the local cache synchronously, then refreshes in the
+  // background. Do not block the first render on the network.
+  loadTasks().catch((error) => console.warn("Initial task load failed:", error));
   render();
 }
 
