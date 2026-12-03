@@ -293,6 +293,10 @@ function notificationStatusSnapshot() {
       : webGranted,
     exact: native ? !!native.exactAlarmsAllowed : true,
     enabled: notificationsEnabled(),
+    bypassSilent: native && native.bypassSilentEnabled !== undefined
+      ? !!native.bypassSilentEnabled
+      : bypassSilentEnabled(),
+    silencedNow: native ? !!native.silencedNow : false,
   };
 }
 
@@ -341,6 +345,18 @@ function renderReminderSettings(container, mode) {
       </label>
     </div>
 
+    ${isNativeAndroid() ? `
+    <div class="setting-switch-row">
+      <div>
+        <div class="setting-switch-label">Ring through silent mode</div>
+        <div class="settings-subtext" style="margin: 4px 0 0;">Play reminders on the alarm stream so they still sound when Android is on silent or vibrate. Uses your alarm volume.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="bypassSilentToggle" ${status.bypassSilent ? "checked" : ""}>
+        <span class="slider"></span>
+      </label>
+    </div>` : ""}
+
     <div class="setting-switch-row">
       <div>
         <div class="setting-switch-label">Default reminder</div>
@@ -371,6 +387,11 @@ function renderReminderSettings(container, mode) {
 
   $("notificationsEnabledToggle")?.addEventListener("change", (e) => {
     setNotificationsEnabled(e.target.checked);
+    renderReminderSettings(container, mode);
+  });
+
+  $("bypassSilentToggle")?.addEventListener("change", (e) => {
+    setBypassSilentEnabled(e.target.checked);
     renderReminderSettings(container, mode);
   });
 

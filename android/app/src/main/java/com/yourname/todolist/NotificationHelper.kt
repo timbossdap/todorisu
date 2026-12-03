@@ -6,7 +6,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -18,6 +24,10 @@ import java.util.Date
 import java.util.Locale
 
 object NotificationHelper {
+    private val toneHandler = Handler(Looper.getMainLooper())
+    private var activeTone: Ringtone? = null
+    private val stopToneRunnable = Runnable { stopTone() }
+
     fun hasNotificationPermission(context: Context): Boolean {
         val runtimeGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -58,6 +68,75 @@ object NotificationHelper {
         val channel = context.getSystemService(NotificationManager::class.java)
             .getNotificationChannel(channelId) ?: return true
         return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** True when notifications would normally be muted: silent/vibrate or DND. */
+    fun isSilenced(context: Context): Boolean {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return true
+        val manager = context.getSystemService(NotificationManager::class.java)
+        return manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    }
+
+    /**
+     * Plays the default alarm tone on the alarm audio stream. Android mutes
+     * the notification stream in silent/vibrate and Do Not Disturb, but the
+     * alarm stream keeps ringing unless the user has muted alarms or told
+     * Do Not Disturb to silence alarms. Returns true when a tone started.
+     */
+    @Synchronized
+    fun playBypassTone(context: Context): Boolean {
+        if (!TokenStore.bypassSilentEnabled(context)) return false
+        if (!isSilenced(context)) return false
+
+        // Ringtone creates a MediaPlayer, which needs a thread with a Looper.
+        // Callers include the WebView bridge and WorkManager threads, so
+        // always start playback on the main thread.
+        val appContext = context.applicationContext
+        toneHandler.post { startTone(appContext) }
+        return true
+    }
+
+    @Synchronized
+    private fun startTone(context: Context) {
+        // The setting or ringer mode may have changed between posting and
+        // running this on the main thread.
+        if (!TokenStore.notificationsEnabled(context)) return
+        if (!TokenStore.bypassSilentEnabled(context)) return
+        if (!isSilenced(context)) return
+
+        stopToneNow()
+        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: return
+        val ringtone = RingtoneManager.getRingtone(context, alarmUri) ?: return
+        ringtone.audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        try {
+            ringtone.play()
+            activeTone = ringtone
+            toneHandler.removeCallbacks(stopToneRunnable)
+            toneHandler.postDelayed(stopToneRunnable, 6_000)
+        } catch (_: Exception) {
+            activeTone = null
+        }
+    }
+
+    fun stopTone() {
+        toneHandler.removeCallbacks(stopToneRunnable)
+        stopToneNow()
+    }
+
+    @Synchronized
+    private fun stopToneNow() {
+        try {
+            activeTone?.stop()
+        } catch (_: Exception) {
+        }
+        activeTone = null
     }
 
     /**
@@ -127,10 +206,10 @@ object NotificationHelper {
         }
     }
 
-    fun showTaskNotification(context: Context, taskId: String, title: String) {
-        if (!TokenStore.notificationsEnabled(context) || !hasNotificationPermission(context)) return
+    fun showTaskNotification(context: Context, taskId: String, title: String): Boolean {
+        if (!TokenStore.notificationsEnabled(context) || !hasNotificationPermission(context)) return false
         ensureChannel(context)
-        if (!isChannelEnabled(context, Constants.NOTIF_CHANNEL_ID)) return
+        if (!isChannelEnabled(context, Constants.NOTIF_CHANNEL_ID)) return false
 
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val contentIntent = launchIntent?.let {
@@ -151,9 +230,11 @@ object NotificationHelper {
 
         contentIntent?.let { builder.setContentIntent(it) }
 
-        try {
+        return try {
             NotificationManagerCompat.from(context).notify(taskId.hashCode(), builder.build())
-        } catch (_: SecurityException) {
+            playBypassTone(context)
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -184,8 +265,9 @@ object NotificationHelper {
 
         return try {
             NotificationManagerCompat.from(context).notify(99, builder.build())
+            playBypassTone(context)
             true
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             false
         }
     }

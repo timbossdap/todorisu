@@ -2,13 +2,14 @@
 // WEB NOTIFICATIONS & REMINDERS
 // ============================================================
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js?v=11", { updateViaCache: "none" })
+  navigator.serviceWorker.register("sw.js?v=12", { updateViaCache: "none" })
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
 }
 
 const NOTIFICATIONS_ENABLED_KEY = "tasks_notifications_enabled";
 const DEFAULT_REMINDER_KEY = "tasks_default_reminder";
+const BYPASS_SILENT_KEY = "tasks_bypass_silent";
 const activeNotificationTimers = new Map();
 
 function isNativeAndroid() {
@@ -52,6 +53,24 @@ function setDefaultReminderMinutes(minutes) {
   const parsed = parseInt(minutes, 10);
   const value = Number.isFinite(parsed) ? parsed : 0;
   try { localStorage.setItem(DEFAULT_REMINDER_KEY, String(value)); } catch (_) {}
+}
+
+function bypassSilentEnabled() {
+  try {
+    return localStorage.getItem(BYPASS_SILENT_KEY) === "true";
+  } catch (_) {
+    return false;
+  }
+}
+
+function setBypassSilentEnabled(enabled) {
+  try {
+    localStorage.setItem(BYPASS_SILENT_KEY, enabled ? "true" : "false");
+  } catch (_) {}
+
+  if (isNativeAndroid() && typeof window.AndroidBridge.setBypassSilent === "function") {
+    try { window.AndroidBridge.setBypassSilent(!!enabled); } catch (_) {}
+  }
 }
 
 function getNativeNotificationStatus() {

@@ -183,6 +183,8 @@ class MainActivity : Activity() {
                 .put("exactAlarmsAllowed", exact)
                 .put("channelEnabled", NotificationHelper.isChannelEnabled(this@MainActivity, Constants.NOTIF_CHANNEL_ID))
                 .put("notificationsEnabled", TokenStore.notificationsEnabled(this@MainActivity))
+                .put("bypassSilentEnabled", TokenStore.bypassSilentEnabled(this@MainActivity))
+                .put("silencedNow", NotificationHelper.isSilenced(this@MainActivity))
                 .toString()
         }
 
@@ -199,7 +201,14 @@ class MainActivity : Activity() {
             } else {
                 SyncWorker.cancelAllScheduledAlarms(applicationContext)
                 NotificationHelper.cancelSummaryNotification(applicationContext)
+                NotificationHelper.stopTone()
             }
+        }
+
+        @JavascriptInterface
+        fun setBypassSilent(enabled: Boolean) {
+            TokenStore.setBypassSilentEnabled(applicationContext, enabled)
+            if (!enabled) NotificationHelper.stopTone()
         }
 
         @JavascriptInterface

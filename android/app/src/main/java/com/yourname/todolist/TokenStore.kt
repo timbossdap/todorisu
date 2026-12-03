@@ -61,6 +61,14 @@ object TokenStore {
         prefs(context).edit().putBoolean("notifications_enabled", enabled).apply()
     }
 
+    /** Ring reminders on the alarm stream even when the phone is silent. */
+    fun bypassSilentEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("bypass_silent", false)
+
+    fun setBypassSilentEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("bypass_silent", enabled).apply()
+    }
+
     /**
      * The WebView is the owner of the Supabase session while the app is in
      * front. Use a timestamp rather than a boolean so a process kill can't
