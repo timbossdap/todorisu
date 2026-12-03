@@ -16,6 +16,7 @@ const TASK_FETCH_TIMEOUT_MS = 15000;
 const TASK_FETCH_ATTEMPTS = 2;
 const TASK_FETCH_RETRY_DELAY_MS = 800;
 const REQUEST_TIMEOUT_MS = 12000;
+const WRITE_RETRY_DELAY_MS = 800;
 const SYNC_RETRY_MIN_MS = 5000;
 const SYNC_RETRY_MAX_MS = 60000;
 
@@ -476,6 +477,42 @@ async function refreshAuthSession() {
   }
 }
 
+async function callWrite(operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    return { error };
+  }
+}
+
+/**
+ * postgrest-js retries GET/HEAD after a network hiccup but never writes, so
+ * one dropped POST surfaced a toast even when the next attempt a second
+ * later would have worked. Writes here are idempotent (stable UUIDs and
+ * 23505 handling), so retry one network failure and refresh an expired
+ * session once before reporting anything.
+ */
+async function runWrite(operation) {
+  let refreshed = false;
+  let result = await callWrite(operation);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!result || !result.error) return result;
+    const error = result.error;
+
+    if (isAuthError(error) && !refreshed) {
+      refreshed = true;
+      if (!(await refreshAuthSession())) return result;
+    } else if (isNetworkError(error) && !isAuthError(error) && attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, WRITE_RETRY_DELAY_MS));
+    } else {
+      return result;
+    }
+    result = await callWrite(operation);
+  }
+  return result;
+}
+
 async function fetchAllTasks() {
   let lastError = null;
   let refreshedAuth = false;
@@ -599,13 +636,8 @@ async function syncPass() {
   let changed = false;
 
   for (const id of [...getPendingDeletes()]) {
-    try {
-      const { error } = await deleteFromSupabase(id);
-      if (error) {
-        syncFailure(error);
-        return { changed, continue: false };
-      }
-    } catch (error) {
+    const { error } = await runWrite(() => deleteFromSupabase(id));
+    if (error) {
       syncFailure(error);
       return { changed, continue: false };
     }
@@ -621,13 +653,7 @@ async function syncPass() {
     delete payload.created_at;
     if (!isUuid(payload.id)) delete payload.id;
 
-    let result;
-    try {
-      result = await insertToSupabase(payload);
-    } catch (error) {
-      syncFailure(error);
-      return { changed, continue: false };
-    }
+    const result = await runWrite(() => insertToSupabase(payload));
 
     if (result.error) {
       syncFailure(result.error);
@@ -674,13 +700,8 @@ async function syncPass() {
       continue;
     }
 
-    try {
-      const { error } = await updateToSupabase(id, updates[id]);
-      if (error) {
-        syncFailure(error);
-        return { changed, continue: false };
-      }
-    } catch (error) {
+    const { error } = await runWrite(() => updateToSupabase(id, updates[id]));
+    if (error) {
       syncFailure(error);
       return { changed, continue: false };
     }

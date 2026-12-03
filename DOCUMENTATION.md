@@ -25,7 +25,7 @@ todorisu/
 │   ├── theme.js               # Material 3 light/dark/system mode & 8 color schemes (Mizuki default)
 │   ├── config.js              # SUPABASE_URL and SUPABASE_ANON_KEY
 │   ├── manifest.json          # PWA manifest
-│   ├── sw.js                  # Service worker (cache: tasks-v18)
+│   ├── sw.js                  # Service worker (cache: tasks-v19)
 │   ├── outlook-addin.html     # Outlook taskpane add-in UI
 │   ├── manifest.xml           # Static Outlook OfficeApp manifest
 │   ├── idle-game.html         # Standalone idle game popout ("Browse templates")
@@ -95,7 +95,7 @@ Index: `tasks_due_at_idx` on `(user_id, due_at) where completed = false`.
 
 ### Views (`render-core.js`)
 - **Startup (`state.js`)**: The app opens in **Inbox** on every launch; Upcoming, Today, projects and filters are reached from the sidebar or shortcuts.
-- **Cross-client refresh (`tasks-data.js`)**: Local-first cache plus an outbox; the app reloads remote changes on focus, visibility change, reconnect, and every minute while visible. Android also requests an immediate native sync after task mutations. Supabase calls are aborted once they exceed their timeout so retries cannot stack behind a stalled request; failed outbox flushes retry with a 5s→60s backoff, and the first load is deferred out of the auth callback. The supabase-js CDN build is pinned to 2.120.0 instead of the floating `@2` alias, whose week-long browser cache could keep an older auth-lock build running.
+- **Cross-client refresh (`tasks-data.js`)**: Local-first cache plus an outbox; the app reloads remote changes on focus, visibility change, reconnect, and every minute while visible. Android also requests an immediate native sync after task mutations. Supabase calls are aborted once they exceed their timeout so retries cannot stack behind a stalled request; a failed write is retried once immediately (refreshing an expired session first when needed), failed outbox flushes retry with a 5s→60s backoff, and the first load is deferred out of the auth callback. The supabase-js CDN build is pinned to 2.120.0 instead of the floating `@2` alias, whose week-long browser cache could keep an older auth-lock build running.
 - **Notifications (`notifications.js` / Android)**: Web timers handle browser notifications; Android schedules native `AlarmManager` reminders from Supabase (due time, relative reminder, or custom `reminder_at`). Settings shows live permission/exact-alarm status and a test notification. Android also has an opt-in **Ring through silent mode** switch: when the phone is on silent/vibrate or in Do Not Disturb, reminders play on the alarm stream. The **Alarm sound** row opens Android's system alarm-tone picker (with Silent and Preview options), and the chosen tone is stored natively for both the silent-mode bypass and the test sound. Alarm volume must be audible and Do Not Disturb must allow alarms; otherwise Android mutes the tone too.
 - **Upcoming (`view-upcoming.js`)**: 7-day horizontal week strip, collapsible Overdue section with bulk reschedule (`Today`, `Tomorrow`, `Next Week`), per-day calendar event cards, task lists, and inline `+ Add task`.
 - **Today / Inbox / Projects / Tags / Filters (`view-standard.js`)**: Standard list view with optional Today calendar card, sorted uncompleted tasks, and toggleable completed tasks section.
