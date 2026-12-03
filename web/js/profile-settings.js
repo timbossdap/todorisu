@@ -58,7 +58,7 @@ const menuItemSettings = $("menuItemSettings");
 if (menuItemSettings) {
   menuItemSettings.addEventListener("click", () => {
     closeProfileDropdown();
-    openSettings("notifications");
+    openSettingsList();
   });
 }
 
@@ -133,6 +133,16 @@ function updateThemeTabSubtitle() {
   sub.textContent = mode.charAt(0).toUpperCase() + mode.slice(1);
 }
 
+// The settings sheet has two pages: a row list and one detail page per row.
+// This returns from a detail page to the list without closing the sheet.
+function showSettingsList() {
+  const modal = $("settingsModal");
+  if (!modal) return;
+  modal.querySelector(".settings-modal-card")?.classList.remove("detail-open");
+  $("settingsBackBtn")?.classList.add("hidden");
+  updateThemeTabSubtitle();
+}
+
 function openSettings(tab = "notifications") {
   closeProfileDropdown();
   $("sidebar")?.classList.remove("open");
@@ -142,18 +152,13 @@ function openSettings(tab = "notifications") {
   switchSettingsTab(tab);
 }
 
-// Mobile entry point (gear icon in the Browse drawer): show the settings
-// LIST first, like the Android app, instead of jumping straight into a tab.
+// Entry point from the profile menu and mobile gear icon: always start on
+// the settings list, like the Android app.
 function openSettingsList() {
   closeProfileDropdown();
   $("sidebar")?.classList.remove("open");
-  const modal = $("settingsModal");
-  if (modal) {
-    modal.classList.remove("hidden");
-    modal.querySelector(".settings-modal-card")?.classList.remove("detail-open");
-  }
-  $("settingsBackBtn")?.classList.add("hidden");
-  updateThemeTabSubtitle();
+  $("settingsModal")?.classList.remove("hidden");
+  showSettingsList();
 }
 
 function closeSettings() {
@@ -175,12 +180,10 @@ function switchSettingsTab(tab) {
   const titleEl = $("settingsHeaderTitle");
   if (titleEl) titleEl.textContent = title;
 
-  // On mobile, picking a tab slides from the list into the full-screen
-  // detail view; the back arrow returns to the list.
-  if (window.innerWidth <= 780) {
-    $("settingsModal")?.querySelector(".settings-modal-card")?.classList.add("detail-open");
-    $("settingsBackBtn")?.classList.remove("hidden");
-  }
+  // Picking a row slides from the list into its full detail page; the back
+  // arrow (and Android back gesture) returns to the list.
+  $("settingsModal")?.querySelector(".settings-modal-card")?.classList.add("detail-open");
+  $("settingsBackBtn")?.classList.remove("hidden");
 
   renderSettingsTabContent(tab);
 }
@@ -194,11 +197,14 @@ document.querySelectorAll(".settings-tab-btn").forEach(btn => {
 
 const settingsBackBtnEl = $("settingsBackBtn");
 if (settingsBackBtnEl) {
-  settingsBackBtnEl.addEventListener("click", () => {
-    $("settingsModal")?.querySelector(".settings-modal-card")?.classList.remove("detail-open");
-    settingsBackBtnEl.classList.add("hidden");
-  });
+  settingsBackBtnEl.addEventListener("click", showSettingsList);
 }
+
+const settingsListBackBtnEl = $("settingsListBackBtn");
+if (settingsListBackBtnEl) settingsListBackBtnEl.addEventListener("click", closeSettings);
+
+const closeSettingsListBtn = $("closeSettingsList");
+if (closeSettingsListBtn) closeSettingsListBtn.addEventListener("click", closeSettings);
 
 const closeSettingsModalBtn = $("closeSettingsModal");
 if (closeSettingsModalBtn) {
@@ -297,6 +303,9 @@ function notificationStatusSnapshot() {
       ? !!native.bypassSilentEnabled
       : bypassSilentEnabled(),
     silencedNow: native ? !!native.silencedNow : false,
+    alarmSoundLabel: native && native.alarmSoundLabel
+      ? String(native.alarmSoundLabel)
+      : "System default",
   };
 }
 
@@ -355,6 +364,16 @@ function renderReminderSettings(container, mode) {
         <input type="checkbox" id="bypassSilentToggle" ${status.bypassSilent ? "checked" : ""}>
         <span class="slider"></span>
       </label>
+    </div>
+    <div class="setting-switch-row">
+      <div>
+        <div class="setting-switch-label">Alarm sound</div>
+        <div class="settings-subtext" style="margin: 4px 0 0;">${escapeHtml(status.alarmSoundLabel)} &middot; used for reminders that ring through silent mode.</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-shrink:0;">
+        <button id="alarmSoundPreviewBtn" class="btn-secondary" style="padding:7px 10px; font-size:12px;">Preview</button>
+        <button id="alarmSoundPickBtn" class="btn-secondary" style="padding:7px 10px; font-size:12px;">Change</button>
+      </div>
     </div>` : ""}
 
     <div class="setting-switch-row">
@@ -393,6 +412,16 @@ function renderReminderSettings(container, mode) {
   $("bypassSilentToggle")?.addEventListener("change", (e) => {
     setBypassSilentEnabled(e.target.checked);
     renderReminderSettings(container, mode);
+  });
+
+  $("alarmSoundPickBtn")?.addEventListener("click", () => {
+    pickAlarmSound();
+  });
+
+  $("alarmSoundPreviewBtn")?.addEventListener("click", () => {
+    if (!previewAlarmSound()) {
+      alert("This alarm sound is set to silent. Choose another sound first.");
+    }
   });
 
   $("defaultReminderSelect")?.addEventListener("change", (e) => {
@@ -873,6 +902,63 @@ function renderSettingsTabContent(tab) {
     `;
   }
 }
+
+// Native Android ringtone picker callback: refresh the visible detail page
+// with the newly selected sound title.
+window.onNativeAlarmSoundChanged = function () {
+  const modal = $("settingsModal");
+  if (modal && !modal.classList.contains("hidden")) {
+    renderSettingsTabContent(currentSettingsTab);
+  }
+};
+
+// Android system back should unwind the app one page at a time instead of
+// closing the activity while a sheet or detail page is still open.
+function isOpenOverlay(id) {
+  const el = $(id);
+  return !!el && !el.classList.contains("hidden");
+}
+
+window.handleAndroidBack = function () {
+  const settings = $("settingsModal");
+  if (settings && !settings.classList.contains("hidden")) {
+    const card = settings.querySelector(".settings-modal-card");
+    if (card && card.classList.contains("detail-open")) showSettingsList();
+    else closeSettings();
+    return true;
+  }
+  if (isOpenOverlay("taskEditPanel") && typeof closeTaskEdit === "function") {
+    closeTaskEdit();
+    return true;
+  }
+  if (isOpenOverlay("searchModal") && typeof closeSearch === "function") {
+    closeSearch();
+    return true;
+  }
+  if (isOpenOverlay("calendarModal")) {
+    $("calendarModal").classList.add("hidden");
+    return true;
+  }
+  if (isOpenOverlay("rescheduleModal")) {
+    $("rescheduleModal").classList.add("hidden");
+    return true;
+  }
+  if (isOpenOverlay("quickAdd")) {
+    $("quickAdd").classList.add("hidden");
+    return true;
+  }
+  if (isOpenOverlay("profileDropdownMenu")) {
+    closeProfileDropdown();
+    return true;
+  }
+  const sidebar = $("sidebar");
+  if (sidebar && sidebar.classList.contains("open")) {
+    sidebar.classList.remove("open");
+    return true;
+  }
+  if (typeof goBackInApp === "function" && goBackInApp()) return true;
+  return false;
+};
 
 // ============================================================
 // ACCOUNT TAB (matches Todoist "Account" settings screen)

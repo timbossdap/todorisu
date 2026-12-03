@@ -73,6 +73,27 @@ function setBypassSilentEnabled(enabled) {
   }
 }
 
+// Opens Android's system alarm-sound picker. The result is stored natively
+// and announced back through window.onNativeAlarmSoundChanged().
+function pickAlarmSound() {
+  if (!isNativeAndroid() || typeof window.AndroidBridge.pickAlarmSound !== "function") return false;
+  try {
+    window.AndroidBridge.pickAlarmSound();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function previewAlarmSound() {
+  if (!isNativeAndroid() || typeof window.AndroidBridge.previewAlarmSound !== "function") return false;
+  try {
+    return window.AndroidBridge.previewAlarmSound() !== false;
+  } catch (_) {
+    return false;
+  }
+}
+
 function getNativeNotificationStatus() {
   if (!isNativeAndroid() || typeof window.AndroidBridge.getNotificationStatus !== "function") return null;
   try {

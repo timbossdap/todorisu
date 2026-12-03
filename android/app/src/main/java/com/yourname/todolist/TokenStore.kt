@@ -70,6 +70,17 @@ object TokenStore {
     }
 
     /**
+     * Selected alarm sound. Null means the system default alarm, an empty
+     * string means deliberately silent, anything else is a ringtone URI.
+     */
+    fun alarmSoundUri(context: Context): String? =
+        prefs(context).getString("alarm_sound_uri", null)
+
+    fun setAlarmSoundUri(context: Context, uri: String) {
+        prefs(context).edit().putString("alarm_sound_uri", uri).apply()
+    }
+
+    /**
      * The WebView is the owner of the Supabase session while the app is in
      * front. Use a timestamp rather than a boolean so a process kill can't
      * leave the worker thinking the app is still open.

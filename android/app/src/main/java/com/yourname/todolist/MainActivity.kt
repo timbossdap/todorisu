@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +18,7 @@ import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import androidx.core.app.ActivityCompat
+import androidx.core.content.IntentCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -27,6 +29,8 @@ import java.util.concurrent.TimeUnit
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private var backRequestInFlight = false
+    private val pickAlarmSoundRequest = 2002
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,13 +99,47 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    @Suppress("DEPRECATION")
+    /**
+     * Let the web app unwind its own pages first (settings detail -> settings
+     * list, open sheets, drawer, previous view). Only exit when it reports
+     * that there is nothing left to go back to.
+     */
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+        if (!::webView.isInitialized || backRequestInFlight) {
+            return
         }
+        backRequestInFlight = true
+        webView.evaluateJavascript(
+            "(function(){try{return !!(window.handleAndroidBack && window.handleAndroidBack());}catch(e){return false;}})()"
+        ) { result ->
+            backRequestInFlight = false
+            if (result == "true") return@evaluateJavascript
+            if (webView.canGoBack()) webView.goBack() else finish()
+        }
+    }
+
+    @Deprecated("Deprecated in Android, but this activity hosts the system ringtone picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != pickAlarmSoundRequest || resultCode != RESULT_OK) return
+
+        val picked = data?.let {
+            IntentCompat.getParcelableExtra(it, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        }
+        // null is the picker's "Silent" choice; "" stores that explicitly
+        // instead of changing it back to the system default.
+        TokenStore.setAlarmSoundUri(applicationContext, picked?.toString() ?: "")
+        notifyAlarmSoundChanged()
+    }
+
+    private fun notifyAlarmSoundChanged() {
+        if (!::webView.isInitialized) return
+        val label = NotificationHelper.alarmSoundLabel(this)
+        webView.evaluateJavascript(
+            "window.onNativeAlarmSoundChanged && window.onNativeAlarmSoundChanged(${JSONObject.quote(label)});",
+            null
+        )
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -185,6 +223,7 @@ class MainActivity : Activity() {
                 .put("notificationsEnabled", TokenStore.notificationsEnabled(this@MainActivity))
                 .put("bypassSilentEnabled", TokenStore.bypassSilentEnabled(this@MainActivity))
                 .put("silencedNow", NotificationHelper.isSilenced(this@MainActivity))
+                .put("alarmSoundLabel", NotificationHelper.alarmSoundLabel(this@MainActivity))
                 .toString()
         }
 
@@ -214,6 +253,41 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun testNotification(): Boolean {
             return NotificationHelper.showTestNotification(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun pickAlarmSound() {
+            runOnUiThread {
+                try {
+                    val stored = TokenStore.alarmSoundUri(this@MainActivity)
+                    val existing = when {
+                        stored == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        stored.isEmpty() -> null
+                        else -> Uri.parse(stored)
+                    }
+                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder sound")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                        putExtra(
+                            RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI,
+                            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        )
+                        if (existing != null) {
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                        }
+                    }
+                    startActivityForResult(intent, pickAlarmSoundRequest)
+                } catch (_: Exception) {
+                    openAppDetails()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun previewAlarmSound(): Boolean {
+            return NotificationHelper.previewTone(this@MainActivity)
         }
 
         @JavascriptInterface

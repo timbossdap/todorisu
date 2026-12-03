@@ -2358,38 +2358,45 @@ input:checked + .slider:before {
   text-decoration: underline;
 }
 
-/* ========== SETTINGS MODAL (Matching Todoist Screenshot 1) ========== */
+/* ========== SETTINGS MODAL: list page + detail page ========== */
 .settings-modal-card {
-  width: 940px;
-  max-width: 95vw;
-  height: 680px;
+  width: 560px;
+  max-width: 94vw;
+  height: 760px;
   max-height: 92vh;
   background: #1f1f1f;
   border: 1px solid #333333;
-  border-radius: 12px;
+  border-radius: 16px;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
 }
 .settings-modal-sidebar {
-  width: 240px;
+  width: 100%;
+  height: 100%;
   flex-shrink: 0;
   background: #191919;
-  border-right: 1px solid #2e2e2e;
   display: flex;
   flex-direction: column;
-  padding: 18px 0 12px;
+  padding: 0;
+  overflow: hidden;
 }
 .settings-sidebar-top {
-  padding: 0 14px;
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  margin: 0;
+  border-bottom: 1px solid #2e2e2e;
 }
 .settings-sidebar-title {
-  font-size: 18px;
+  flex: 1;
+  font-size: 22px;
   font-weight: 700;
   color: #ffffff;
-  margin: 0 0 14px;
-  padding: 0 4px;
+  margin: 0;
+  padding: 0;
 }
 .settings-search-wrap {
   display: flex;
@@ -2417,43 +2424,46 @@ input:checked + .slider:before {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 8px;
+  gap: 0;
+  padding: 8px 10px 28px;
 }
 .settings-tab-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
   width: 100%;
-  padding: 8px 12px;
+  min-height: 60px;
+  padding: 14px 16px;
   background: none;
   border: none;
-  border-radius: 6px;
-  color: #b5b5b5;
-  font-size: 13px;
+  border-radius: 10px;
+  color: #d6c2cc;
+  font-size: 15.5px;
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: all 0.1s;
+  transition: background 0.12s, color 0.12s;
 }
 .settings-tab-btn svg {
-  stroke: #888888;
+  width: 23px;
+  height: 23px;
+  stroke: #b895a6;
   flex-shrink: 0;
 }
 .settings-tab-btn:hover {
-  background: #262626;
+  background: rgba(221, 170, 204, 0.09);
   color: #ffffff;
 }
 .settings-tab-btn:hover svg {
-  stroke: #ffffff;
+  stroke: #ddaacc;
 }
 .settings-tab-btn.active {
-  background: #382323;
-  color: #dc4c3e;
+  background: rgba(221, 170, 204, 0.14);
+  color: #ffd9e7;
   font-weight: 600;
 }
 .settings-tab-btn.active svg {
-  stroke: #dc4c3e;
+  stroke: #ddaacc;
 }
 .settings-tab-text {
   display: flex;
@@ -2463,28 +2473,33 @@ input:checked + .slider:before {
   line-height: 1.3;
   text-align: left;
 }
+.settings-tab-text > span {
+  overflow-wrap: anywhere;
+}
 .settings-tab-text small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 400;
-  color: #888888;
+  color: #a9909c;
+  margin-top: 3px;
 }
 .settings-section-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #dc4c3e;
-  padding: 16px 12px 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ddaacc;
+  padding: 22px 16px 6px;
 }
 .settings-back-btn {
   background: none;
   border: none;
   cursor: pointer;
-  color: #888888;
-  padding: 4px 8px;
-  border-radius: 4px;
+  color: #c9a9b8;
+  padding: 6px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
-.settings-back-btn:hover { color: #ffffff; background: #2d2d2d; }
+.settings-back-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.07); }
 .settings-sidebar-bottom {
   padding: 12px 14px 0;
   border-top: 1px solid #2e2e2e;
@@ -2506,23 +2521,28 @@ input:checked + .slider:before {
 }
 .settings-modal-content {
   flex: 1;
-  display: flex;
+  display: none;
   flex-direction: column;
   background: #1f1f1f;
   overflow: hidden;
+  min-width: 0;
 }
+.settings-modal-card.detail-open .settings-modal-sidebar { display: none; }
+.settings-modal-card.detail-open .settings-modal-content { display: flex; }
 .settings-content-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 22px 32px 18px;
+  gap: 10px;
+  padding: 18px 24px 16px;
   border-bottom: 1px solid #2e2e2e;
 }
 .settings-content-header h2 {
+  flex: 1;
   font-size: 20px;
   font-weight: 700;
   color: #ffffff;
   margin: 0;
+  min-width: 0;
 }
 .settings-close-btn {
   background: none;
@@ -3153,32 +3173,40 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 }
 .settings-modal-sidebar {
   background: #1f151b;
-  border-right-color: #5a3f4b;
 }
+.settings-sidebar-top { border-bottom-color: #5a3f4b; }
 .settings-modal-content { background: #171015; }
-.settings-sidebar-title { font-family: var(--font-display); font-weight: 400; font-size: 22px; }
+.settings-sidebar-title { font-family: var(--font-display); font-weight: 400; font-size: 26px; }
 .settings-search-wrap {
   background: #231820;
   border-color: #5a3f4b;
   border-radius: 12px;
 }
-.settings-tab-btn { border-radius: 12px; }
+.settings-tab-btn {
+  border-radius: 12px;
+  color: #e2ccd7;
+  font-size: 16px;
+}
+.settings-tab-btn svg { stroke: #c9a9b8; width: 23px; height: 23px; }
 .settings-tab-btn:hover { background: rgba(221, 170, 204, .1); color: #ffffff; }
+.settings-tab-btn:hover svg { stroke: #ddaacc; }
 .settings-tab-btn.active {
   background: linear-gradient(90deg, rgba(221, 170, 204, .24), rgba(221, 170, 204, .08));
   color: #ffd9e7;
   box-shadow: inset 3px 0 0 #ddaacc;
 }
 .settings-tab-btn.active svg { stroke: #ddaacc; }
+.settings-tab-text small { color: #b69aa7; }
 .settings-section-label {
   color: #ddaacc;
   font-family: var(--font-label);
-  font-size: 10.5px;
+  font-size: 11.5px;
   letter-spacing: .1em;
   text-transform: uppercase;
+  padding: 24px 16px 6px;
 }
-.settings-content-header { border-bottom-color: #5a3f4b; }
-.settings-content-header h2 { font-family: var(--font-display); font-weight: 400; font-size: 24px; }
+.settings-content-header { border-bottom-color: #5a3f4b; padding: 18px 22px 16px; }
+.settings-content-header h2 { font-family: var(--font-display); font-weight: 400; font-size: 26px; }
 .settings-group-heading { font-family: var(--font-display); font-weight: 400; font-size: 17px; color: #f7e7ef; }
 .settings-subtext { color: #b69aa7; }
 .settings-back-btn:hover, .settings-close-btn:hover { background: rgba(255, 255, 255, .07); }
@@ -3306,6 +3334,10 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
     border-radius: 0;
   }
   .settings-modal-content { min-width: 0; }
+  .settings-sidebar-top { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
+  .settings-content-header { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
+  .settings-content-body { padding: 20px 20px calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .settings-tab-btn { min-height: 62px; }
   .task-edit-panel { border-radius: 0; }
   .task-row { padding: 13px 12px; }
   :is(.view-main-title, .reporting-title) { font-size: 25px; }

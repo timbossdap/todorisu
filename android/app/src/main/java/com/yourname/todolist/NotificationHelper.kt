@@ -10,6 +10,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -97,19 +98,50 @@ object NotificationHelper {
         return true
     }
 
+    /** Resolves the user's chosen alarm sound; null when they picked Silent. */
+    fun alarmSoundUri(context: Context): Uri? {
+        val stored = TokenStore.alarmSoundUri(context)
+        if (stored != null && stored.isEmpty()) return null
+        val preferred = stored?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        return preferred
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
+    fun alarmSoundLabel(context: Context): String {
+        if (TokenStore.alarmSoundUri(context) == "") return "Silent"
+        val uri = alarmSoundUri(context) ?: return "System default"
+        return try {
+            RingtoneManager.getRingtone(context, uri)
+                ?.getTitle(context)
+                ?.takeIf { it.isNotBlank() }
+                ?: "System default"
+        } catch (_: Exception) {
+            "System default"
+        }
+    }
+
+    /** Plays the selected sound once, even when the phone is not silenced. */
+    fun previewTone(context: Context): Boolean {
+        if (TokenStore.alarmSoundUri(context) == "") return false
+        val appContext = context.applicationContext
+        toneHandler.post { startTone(appContext, force = true, durationMs = 4_000L) }
+        return true
+    }
+
     @Synchronized
-    private fun startTone(context: Context) {
+    private fun startTone(context: Context, force: Boolean = false, durationMs: Long = 6_000L) {
         // The setting or ringer mode may have changed between posting and
         // running this on the main thread.
-        if (!TokenStore.notificationsEnabled(context)) return
-        if (!TokenStore.bypassSilentEnabled(context)) return
-        if (!isSilenced(context)) return
+        if (!force) {
+            if (!TokenStore.notificationsEnabled(context)) return
+            if (!TokenStore.bypassSilentEnabled(context)) return
+            if (!isSilenced(context)) return
+        }
 
         stopToneNow()
         try {
-            val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                ?: return
+            val alarmUri = alarmSoundUri(context) ?: return
             val ringtone = RingtoneManager.getRingtone(context, alarmUri) ?: return
             ringtone.audioAttributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
@@ -119,7 +151,7 @@ object NotificationHelper {
             ringtone.play()
             activeTone = ringtone
             toneHandler.removeCallbacks(stopToneRunnable)
-            toneHandler.postDelayed(stopToneRunnable, 6_000)
+            toneHandler.postDelayed(stopToneRunnable, durationMs)
         } catch (_: Exception) {
             activeTone = null
         }
