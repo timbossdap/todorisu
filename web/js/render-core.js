@@ -4,6 +4,8 @@
 function render() {
   document.querySelectorAll(".nav-item[data-view]").forEach(b =>
     b.classList.toggle("active", b.dataset.view === currentView && !currentProject && !currentTag && !currentFilter));
+  document.querySelectorAll(".nav-item[data-favorite]").forEach(b =>
+    b.classList.toggle("active", currentView === "tag" && !!currentTag && sameTag(currentTag, b.dataset.favorite)));
   if (typeof updateMobileNavActive === "function") updateMobileNavActive();
 
   // Today & Inbox count badges
@@ -28,12 +30,22 @@ function render() {
     projectList.appendChild(btn);
   });
 
-  // Populate tags list
+  // Populate tags list. Custom labels are shown even before a task uses them,
+  // so every label in Filters & Labels has a working sidebar shortcut.
   const tagList = $("tagList");
   tagList.innerHTML = "";
-  getTags().forEach(tag => {
+  const sidebarTags = [];
+  const seenTags = new Set();
+  [...customLabels, ...getTags()].forEach(tag => {
+    const key = String(tag || "").toLowerCase();
+    if (!key || seenTags.has(key)) return;
+    seenTags.add(key);
+    sidebarTags.push(tag);
+  });
+  sidebarTags.sort((a, b) => a.localeCompare(b));
+  sidebarTags.forEach(tag => {
     const btn = document.createElement("button");
-    btn.className = "nav-item project-item" + (currentTag === tag ? " active" : "");
+    btn.className = "nav-item project-item" + (sameTag(currentTag, tag) ? " active" : "");
     btn.innerHTML = `<span class="nav-label">@${escapeHtml(tag)}</span>`;
     btn.addEventListener("click", () => {
       switchToView("tag", { tag, label: "@" + tag });

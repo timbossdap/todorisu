@@ -10,13 +10,20 @@ function renderFiltersView() {
   const container = $("labelsContainer");
   container.innerHTML = "";
 
-  const allTags = [...new Set([...customLabels, ...getTags()])];
+  const allTags = [];
+  const seenTags = new Set();
+  [...customLabels, ...getTags()].forEach((tag) => {
+    const key = String(tag || "").toLowerCase();
+    if (!key || seenTags.has(key)) return;
+    seenTags.add(key);
+    allTags.push(tag);
+  });
 
   allTags.forEach((tag) => {
     const row = document.createElement("button");
     row.className = "filter-row-item";
     const color = getTagColor(tag);
-    const count = tasks.filter(t => !t.completed && (t.tags || []).includes(tag)).length;
+    const count = tasks.filter(t => !t.completed && taskHasTag(t, tag)).length;
 
     row.innerHTML = `
       <div class="filter-row-left">

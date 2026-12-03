@@ -5,7 +5,7 @@ function visibleTasks() {
   let list = tasks.filter(t => showCompletedTasks || !t.completed);
   if (currentFilter === "assigned") return list;
   if (currentFilter === "priority1") return list.filter(t => t.priority === 1);
-  if (currentTag) return list.filter(t => (t.tags || []).includes(currentTag));
+  if (currentTag) return list.filter(t => taskHasTag(t, currentTag));
   if (currentProject) return list.filter(t => (t.project || "Inbox") === currentProject);
   if (currentView === "today") return list.filter(t => isToday(t.due_at) || isOverdue(t.due_at));
   if (currentView === "inbox") return list.filter(t => (t.project || "Inbox") === "Inbox");

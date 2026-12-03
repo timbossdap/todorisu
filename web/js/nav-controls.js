@@ -232,6 +232,15 @@ document.querySelectorAll(".nav-item[data-view]").forEach(btn => {
   });
 });
 
+// Static favorites (currently Hobby) are tag shortcuts in the sidebar.
+document.querySelectorAll(".nav-item[data-favorite]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const tag = btn.dataset.favorite;
+    switchToView("tag", { tag, label: "@" + tag });
+    if (window.innerWidth <= 780) $("sidebar").classList.remove("open");
+  });
+});
+
 document.querySelectorAll(".mobile-nav-item[data-mobile-view]").forEach(btn => {
   btn.addEventListener("click", () => {
     switchToView(btn.dataset.mobileView);

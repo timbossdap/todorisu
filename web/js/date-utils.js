@@ -48,6 +48,12 @@ const TAG_COLOR_MAP = {
   "hobby": "#e0a458",
 };
 const TAG_COLOR_FALLBACKS = ["#2196f3", "#9c27b0", "#009688", "#e91e63", "#ff5722"];
+function sameTag(a, b) {
+  return String(a || "").toLowerCase() === String(b || "").toLowerCase();
+}
+function taskHasTag(task, tag) {
+  return (task.tags || []).some(taskTag => sameTag(taskTag, tag));
+}
 function getTagColor(tag) {
   const key = (tag || "").toLowerCase();
   if (TAG_COLOR_MAP[key]) return TAG_COLOR_MAP[key];
