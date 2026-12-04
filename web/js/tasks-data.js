@@ -1019,6 +1019,10 @@ async function loadTasksFromServer() {
     render();
     if (remoteChanged) requestNativeSync();
     updateSyncStatus("Just now");
+    // A failed load used to leave "Sync failed" behind after the next load
+    // worked; a healthy read must not hide a write that is still stuck.
+    const lastFailure = readLastSyncError();
+    if (!lastFailure || !lastFailure.op || lastFailure.op === "load") clearSyncError();
     loadRetryAttempts = 0;
     supabaseUnreachable = false;
     if (loadRetryTimer) {
@@ -1034,6 +1038,9 @@ async function loadTasksFromServer() {
       render();
     }
     const message = syncErrorMessage(error);
+    // A blocked load is a sync failure: without this, Settings kept saying
+    // "Everything is synced" while no read had reached Supabase for days.
+    recordSyncError(error, "load");
     if (isNetworkError(error) && !isAuthError(error) && !isOffline()) {
       // Both the SDK request and the minimal-header fallback failed, so the
       // host itself is unreachable from this device. Hold the outbox until a
@@ -1597,7 +1604,38 @@ async function probeSignedInShapes(token) {
       }
     ),
   ]);
-  return { authRead, authWriteSmall, authWriteLarge, authPost, minimalPost };
+
+  // All five probes above fail together, so they cannot say whether the
+  // Authorization header is being dropped or the token itself is at fault.
+  // A tiny well-formed JWT answers 401 whenever the header may be sent at
+  // all, and the real token cut short answers the same way when only its
+  // size is the problem.
+  const probeUrl = `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`;
+  const dummyToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkdW1teSIsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.c2lnbmF0dXJlc2hvcnQ";
+  const shortToken = token.length > 340 ? token.slice(0, 300) : null;
+  const dummyRead = await probeEndpoint(
+    "10. Read tasks — 79-char dummy token",
+    probeUrl,
+    { headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + dummyToken } }
+  );
+  const shortRead = shortToken
+    ? await probeEndpoint(
+        `11. Read tasks — real token cut to ${shortToken.length} chars`,
+        probeUrl,
+        { headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + shortToken } }
+      )
+    : null;
+
+  return {
+    authRead,
+    authWriteSmall,
+    authWriteLarge,
+    authPost,
+    minimalPost,
+    dummyRead,
+    shortRead,
+    shortTokenLength: shortToken ? shortToken.length : 0,
+  };
 }
 
 async function runNetworkDiagnosis() {
@@ -1653,6 +1691,9 @@ async function runNetworkDiagnosis() {
     authWriteLarge: signed ? signed.authWriteLarge.responded : null,
     authPost: signed ? signed.authPost.responded : null,
     minimalPost: signed ? signed.minimalPost.responded : null,
+    dummyRead: signed && signed.dummyRead ? signed.dummyRead.responded : null,
+    shortRead: signed && signed.shortRead ? signed.shortRead.responded : null,
+    shortTokenLength: signed ? signed.shortTokenLength : 0,
     tokenLength,
     clockSkewMs: skew,
     blockedAt: null,
@@ -1683,6 +1724,17 @@ async function runNetworkDiagnosis() {
     diagnosis.remedy = "Turn off VPNs, data saving/Lite mode, ad blockers and any proxy, then retry." +
       " If it keeps failing, use Settings > Copy unsynced changes and sync from another device.";
     diagnosis.toast = "Cloud sync failed: this phone can read Supabase but not write to it — changes saved locally";
+  } else if (signed && signed.dummyRead && !signed.dummyRead.responded) {
+    diagnosis.blockedAt = "auth-header";
+    diagnosis.verdict = "The same request answers with only the apikey header, but not with a 79-char dummy Authorization header (" +
+      `${signed.dummyRead.detail}) — something between this browser and Supabase drops signed-in requests.`;
+    diagnosis.remedy = "Open Todorisu in a private window with extensions off, or in another browser. If sync works there, disable the extension or antivirus web shield that blocks supabase.co.";
+    diagnosis.toast = "Cloud sync failed: this browser drops signed-in requests to Supabase — changes saved locally";
+  } else if (signed && !signed.authRead.responded && signed.shortRead && signed.shortRead.responded) {
+    diagnosis.blockedAt = "auth-token";
+    diagnosis.verdict = `Your ${tokenLength}-char access token got no reply, while the first ${signed.shortTokenLength} chars of the same token did (HTTP ${signed.shortRead.status}) — the token is too large for this path.`;
+    diagnosis.remedy = "The token carries your profile photo: open the Supabase dashboard, Authentication > Users, edit your user and delete avatar_url from the metadata, then sign out and back in here.";
+    diagnosis.toast = "Cloud sync failed: your sign-in token is too large — changes saved locally";
   } else if (signed && !signed.authRead.responded) {
     diagnosis.blockedAt = "auth-read";
     diagnosis.verdict = `Anonymous requests reach Supabase, but signed-in reads (${tokenLength}-char token) failed: ${signed.authRead.detail}.`;
@@ -1738,6 +1790,7 @@ function refreshSyncDiagnosis(options = {}) {
   const last = readLastDiagnosis();
   // A verdict cached before the write probes existed must not answer for this build.
   const usable = !!last && typeof last.write === "boolean"
+    && ("dummyRead" in last) && ("shortTokenLength" in last)
     && (!currentUser || typeof last.authPost === "boolean");
   const maxAge = options.live ? DIAGNOSIS_LIVE_REUSE_MS : DIAGNOSIS_TTL_MS;
   if (usable && Date.now() - last.at < maxAge) {
@@ -1787,6 +1840,8 @@ async function testSupabaseConnection() {
   const steps = [internet, health, readAnon, writeAnon];
   if (signed) {
     steps.push(signed.authRead, signed.authWriteSmall, signed.authWriteLarge, signed.authPost, signed.minimalPost);
+    steps.push(signed.dummyRead);
+    if (signed.shortRead) steps.push(signed.shortRead);
   }
 
   let verdict;
@@ -1798,6 +1853,10 @@ async function testSupabaseConnection() {
     verdict = "Supabase is reachable but its REST API did not answer — a proxy or request filter is blocking /rest/v1/.";
   } else if (!writeAnon.responded) {
     verdict = "Reads work but even anonymous writes never get a reply — usually a VPN/proxy, HTTP/3, or a request filter blocking PATCH/POST.";
+  } else if (signed && !signed.dummyRead.responded) {
+    verdict = "The same GET answers with only the apikey header, but a dummy 79-char Authorization header gets no reply — an extension, antivirus web shield, proxy or network filter is dropping requests that carry credentials on this device.";
+  } else if (signed && !signed.authRead.responded && signed.shortRead && signed.shortRead.responded) {
+    verdict = `The first ${signed.shortTokenLength} chars of your token answered (HTTP ${signed.shortRead.status}) but the full ${tokenLength}-char token did not — the token is too large for this path.`;
   } else if (signed && !signed.authRead.responded) {
     verdict = `Anonymous requests work, but signed-in GET (${tokenLength}-char token) failed — check VPN/proxy or oversized profile metadata.`;
   } else if (signed && !signed.authWriteSmall.responded) {
@@ -1837,6 +1896,7 @@ async function testSupabaseConnection() {
       email: (currentUser && currentUser.email) || (session && session.user && session.user.email) || null,
       expiresAt: session && session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
       tokenLength,
+      shortTokenLength: signed ? signed.shortTokenLength : 0,
     },
     pending: {
       inserts: getPendingTasks().length,
@@ -1856,7 +1916,8 @@ async function testSupabaseConnection() {
 function formatConnectionReport(report) {
   const lines = [];
   lines.push("Todorisu sync report — build " + (report.build || "unknown")
-    + " — " + new Date(report.at).toLocaleString());
+    + " — " + new Date(report.at).toLocaleString()
+    + (report.session.signedIn ? ` — token ${report.session.tokenLength || 0} chars` : ""));
   lines.push("Verdict: " + report.verdict);
   lines.push("");
   report.steps.forEach(step => {
