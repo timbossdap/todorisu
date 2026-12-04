@@ -1188,6 +1188,7 @@ function cloudSyncSummaryText() {
     parts.push(`Diagnosis: ${diagnosis.verdict}`);
     if (diagnosis.remedy) parts.push(`Fix: ${diagnosis.remedy}`);
   }
+  parts.push(`Build ${typeof APP_BUILD === "string" ? APP_BUILD : "?"}.`);
   return parts.join(" ");
 }
 

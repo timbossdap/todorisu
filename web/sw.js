@@ -1,7 +1,7 @@
-const CACHE = "tasks-v25";
+const CACHE = "tasks-v26";
 // Must match the ?v= in index.html, otherwise a phone can precache one build
 // and run another, which is how a shipped fix keeps producing the old toast.
-const V = "25";
+const V = "26";
 const FILES = [
   "./index.html",
   "./idle-game.html",

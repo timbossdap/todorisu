@@ -25,7 +25,7 @@ todorisu/
 │   ├── theme.js               # Material 3 light/dark/system mode & 8 color schemes (Mizuki default)
 │   ├── config.js              # SUPABASE_URL and SUPABASE_ANON_KEY
 │   ├── manifest.json          # PWA manifest
-│   ├── sw.js                  # Service worker (cache: tasks-v24)
+│   ├── sw.js                  # Service worker (cache: tasks-v26)
 │   ├── outlook-addin.html     # Outlook taskpane add-in UI
 │   ├── manifest.xml           # Static Outlook OfficeApp manifest
 │   ├── idle-game.html         # Standalone idle game popout ("Browse templates")

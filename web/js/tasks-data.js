@@ -1828,6 +1828,7 @@ async function testSupabaseConnection() {
 
   return {
     at: startedAt,
+    build: typeof APP_BUILD === "string" ? APP_BUILD : "unknown",
     verdict,
     steps,
     clockSkewMs: skew,
@@ -1854,7 +1855,8 @@ async function testSupabaseConnection() {
 
 function formatConnectionReport(report) {
   const lines = [];
-  lines.push("Todorisu sync report — " + new Date(report.at).toLocaleString());
+  lines.push("Todorisu sync report — build " + (report.build || "unknown")
+    + " — " + new Date(report.at).toLocaleString());
   lines.push("Verdict: " + report.verdict);
   lines.push("");
   report.steps.forEach(step => {

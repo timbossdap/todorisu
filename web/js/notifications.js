@@ -5,6 +5,19 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js?v=20", { updateViaCache: "none" })
     .then((reg) => reg.update().catch(() => {}))
     .catch(() => {});
+
+  // sw.js calls skipWaiting(), so a new build takes control of a tab that is
+  // already open. Without a reload that tab keeps running the scripts it
+  // loaded, which is how a fixed build kept producing the old sync toast.
+  // The first-ever install also fires controllerchange; only reload when the
+  // page was already controlled, so a fresh visit never reloads itself.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloadingForUpdate = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    window.location.reload();
+  });
 }
 
 const NOTIFICATIONS_ENABLED_KEY = "tasks_notifications_enabled";
