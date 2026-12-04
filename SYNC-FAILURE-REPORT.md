@@ -151,3 +151,24 @@ verification performed so far (syntax checks, a 37-case `vm` harness, live-page
 checks after each deploy) confirms the client code behaves as designed; it cannot
 confirm the transport. Until one of the captures in section 7 is available, further
 code changes are guesses.
+
+## 10. Follow-up after the diagnostic transcript (2026-12-04)
+
+The follow-up did not run on the failing phone either, so it still cannot prove
+the dropped hop. It did produce two concrete findings:
+
+1. **Schema drift.** The live project's schema cache has no `reminder_at` column
+   (`PGRST204` from PostgREST). The client strips missing columns and retries,
+   but custom reminders are not saved until `supabase/migration_v4.sql` is run.
+   Missing columns now appear in the Cloud sync summary and the copied report.
+2. **Token size.** `user_metadata` is embedded in every Supabase access token. A
+   profile photo picked before uploads were shrunk is stored as a multi-megabyte
+   data URL there. The client now re-compresses an existing oversized photo after
+   sign-in and reports the token length.
+
+The write fallback now runs after a timeout as well as an immediate fetch
+failure, and it strips every SDK-only header (`Content-Profile`,
+`Accept-Profile`, `X-Client-Info`, `Prefer`). It still sends `Authorization`,
+`apikey` and `Content-Type`, so it only fixes the failure if the drop is caused
+by those SDK headers. Deploy the build, trigger one failure, then use Settings →
+Account → Cloud sync → Test connection → Copy report, or `chrome://net-export`.

@@ -195,7 +195,7 @@ function showSyncToast(msg, tone = "error", options = {}) {
   clearTimeout(toast._hideTimer);
   toast._hideTimer = setTimeout(() => {
     toast.style.display = "none";
-  }, tone === "warning" ? 4000 : 6000);
+  }, tone === "warning" && !canRetry ? 4000 : 6000);
 }
 
 function migrateLegacyPendingTasks() {
@@ -379,11 +379,14 @@ function syncErrorMessage(error) {
 
 // Kept across reloads so Settings can explain the last failure after the
 // toast is gone.
-function recordSyncError(error, op) {
+function recordSyncError(error, op, meta = {}) {
   try {
     localStorage.setItem(LAST_SYNC_ERROR_KEY, JSON.stringify({
       at: Date.now(),
       op: op || null,
+      via: meta.via || null,
+      payloadBytes: typeof meta.payloadBytes === "number" ? meta.payloadBytes : null,
+      readBack: meta.readBack || null,
       message: syncErrorMessage(error),
       code: error && error.code ? String(error.code) : null,
       status: (error && (error.status || error.statusCode)) || null,
@@ -435,8 +438,8 @@ const SYNC_OP_LABEL = {
   delete: "deleting a task",
 };
 
-function syncFailure(error, op) {
-  recordSyncError(error, op);
+function syncFailure(error, op, meta = {}) {
+  recordSyncError(error, op, meta);
   const message = syncErrorMessage(error);
   const doing = SYNC_OP_LABEL[op] || "syncing a change";
   if (isOffline()) {
@@ -475,8 +478,15 @@ function syncFailure(error, op) {
 }
 
 async function findTaskById(id) {
-  return runQuery(
+  const result = await runQuery(
     sb.from("tasks").select("*").eq("id", id).limit(1)
+  );
+  if (!result.error || !isNetworkError(result.error) || isTimeoutError(result.error)) {
+    return result;
+  }
+  return directSupabaseRequest(
+    "GET",
+    `/rest/v1/tasks?select=*&id=eq.${encodeURIComponent(id)}&limit=1`
   );
 }
 
@@ -508,6 +518,146 @@ function patchMatchesRow(patch, row) {
   });
 }
 
+const missingTaskColumns = new Set();
+let preferDirectWrites = false;
+
+// PostgREST tells us which column does not exist, and the write loops strip
+// it. Settings/Report can then explain why an optional field (for example a
+// custom reminder) is not reaching the server.
+function getMissingTaskColumns() {
+  return [...missingTaskColumns];
+}
+
+async function getSyncAccessToken() {
+  try {
+    const { data } = await withTimeout(sb.auth.getSession(), 5000, "Session check timed out");
+    if (data && data.session && data.session.access_token) {
+      return data.session.access_token;
+    }
+  } catch (_) {}
+  return null;
+}
+
+/**
+ * Minimal REST call using raw fetch (no X-Client-Info, Content-Profile,
+ * Accept-Profile, Prefer, credentials, or response representation).
+ * Bypasses supabase-js header/wrapper interference when a middlebox or
+ * browser extension drops SDK writes.
+ */
+async function directSupabaseRequest(method, pathWithQuery, body = undefined, extraHeaders = {}) {
+  const token = await getSyncAccessToken();
+  if (!token) {
+    return {
+      data: null,
+      error: { status: 401, code: "PGRST301", message: "Session expired — sign in again" },
+    };
+  }
+  const headers = {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: "Bearer " + token,
+  };
+  // Keep this fallback to the smallest header set. The SDK-only headers
+  // (Content-Profile, X-Client-Info, Prefer) are exactly the difference
+  // between a read that works and a write that gets no reply behind some
+  // proxies, so never forward them here.
+  for (const [key, value] of Object.entries(extraHeaders || {})) {
+    const lower = key.toLowerCase();
+    if (lower === "prefer" || lower === "content-profile"
+      || lower === "x-client-info" || lower === "accept-profile") continue;
+    headers[key] = value;
+  }
+  const init = {
+    method,
+    headers,
+    cache: "no-store",
+    credentials: "omit",
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  let controller = null;
+  let ceilingTimer = null;
+  if (typeof AbortController === "function") {
+    controller = new AbortController();
+    init.signal = controller.signal;
+    ceilingTimer = setTimeout(() => {
+      try { controller.abort(); } catch (_) {}
+    }, SUPABASE_REQUEST_CEILING_MS);
+  }
+  try {
+    const response = await withTimeout(
+      fetch(`${SUPABASE_URL}${pathWithQuery}`, init),
+      WRITE_TIMEOUT_MS,
+      "Supabase request timed out"
+    );
+    const text = await response.text().catch(() => "");
+    let parsed = null;
+    if (text) {
+      try { parsed = JSON.parse(text); } catch (_) {}
+    }
+    if (!response.ok) {
+      const errObj = parsed && typeof parsed === "object" ? parsed : {};
+      return {
+        data: null,
+        error: {
+          status: response.status,
+          code: errObj.code || null,
+          message: errObj.message || response.statusText || `HTTP ${response.status}`,
+          details: errObj.details || null,
+          hint: errObj.hint || null,
+        },
+      };
+    }
+    return { data: parsed, error: null };
+  } catch (error) {
+    // withTimeout rejects before the ceiling timer fires; abort the
+    // underlying fetch so a silent socket cannot outlive the request.
+    if (controller) {
+      try { controller.abort(); } catch (_) {}
+    }
+    return { data: null, error };
+  } finally {
+    if (ceilingTimer) clearTimeout(ceilingTimer);
+  }
+}
+
+function compactInsertPayload(payload) {
+  const out = {};
+  if (payload.id) out.id = payload.id;
+  if (payload.user_id) out.user_id = payload.user_id;
+  out.title = payload.title;
+  if (payload.notes) out.notes = payload.notes;
+  if (payload.project && payload.project !== "Inbox") out.project = payload.project;
+  if (payload.priority !== undefined && payload.priority !== null && payload.priority !== 4) {
+    out.priority = payload.priority;
+  }
+  if (payload.due_at) out.due_at = payload.due_at;
+  if (payload.has_time) out.has_time = true;
+  if (Array.isArray(payload.tags) && payload.tags.length > 0) out.tags = payload.tags;
+  if (payload.recurrence_rule) out.recurrence_rule = payload.recurrence_rule;
+  if (payload.completed) out.completed = true;
+  if (payload.completed_at) out.completed_at = payload.completed_at;
+  // DB default is 0, so null ("no reminder") must be sent explicitly.
+  if (payload.reminder_minutes_before !== undefined && payload.reminder_minutes_before !== 0) {
+    out.reminder_minutes_before = payload.reminder_minutes_before;
+  }
+  if (payload.reminder_at) out.reminder_at = payload.reminder_at;
+  if (payload.position) out.position = payload.position;
+  for (const col of missingTaskColumns) {
+    delete out[col];
+  }
+  return out;
+}
+
+function compactUpdatePatch(patch) {
+  const out = {};
+  for (const [key, value] of Object.entries(patch || {})) {
+    if (value !== undefined && !missingTaskColumns.has(key)) out[key] = value;
+  }
+  return out;
+}
+
 /**
  * PostgREST reports an unknown column on older schemas. Strip only the
  * column that is actually missing and retry instead of throwing the whole
@@ -521,58 +671,200 @@ function missingColumnName(error) {
   return match ? match[1] : null;
 }
 
+async function resolveDuplicateInsert(id) {
+  if (!id) return null;
+  const existing = await findTaskById(id);
+  if (!existing.error && existing.data && existing.data[0]) {
+    return existing.data;
+  }
+  return null;
+}
+
+async function trySplitInsert(originalPayload, attemptPayload) {
+  if (!isUuid(attemptPayload.id) || !attemptPayload.user_id) return null;
+  const fullJson = JSON.stringify(attemptPayload);
+  if (fullJson.length <= 200) return null;
+
+  const fullTitle = String(attemptPayload.title || "");
+  const coreTitle = fullTitle.length > 80 ? fullTitle.slice(0, 80) : fullTitle;
+  const corePayload = {
+    id: attemptPayload.id,
+    user_id: attemptPayload.user_id,
+    title: coreTitle,
+  };
+  const remainingPatch = { ...attemptPayload };
+  delete remainingPatch.id;
+  delete remainingPatch.user_id;
+  if (coreTitle === fullTitle) delete remainingPatch.title;
+  if (!Object.keys(remainingPatch).length) return null;
+
+  const step1 = await directSupabaseRequest(
+    "POST",
+    "/rest/v1/tasks",
+    corePayload,
+    { Prefer: "return=minimal" }
+  );
+  if (step1.error) {
+    if (step1.error.code === "23505") {
+      const existing = await resolveDuplicateInsert(attemptPayload.id);
+      if (existing) {
+        const step2 = await updateToSupabase(attemptPayload.id, remainingPatch);
+        if (!step2.error) return { data: [{ ...originalPayload, ...attemptPayload }], error: null, via: "split-insert" };
+        return {
+          data: [{ ...originalPayload, ...corePayload }],
+          error: null,
+          via: "split-insert-partial",
+          pendingPatch: remainingPatch,
+          partialError: step2.error,
+        };
+      }
+    }
+    return { data: null, error: step1.error, via: "split-insert", payloadBytes: JSON.stringify(corePayload).length };
+  }
+
+  preferDirectWrites = true;
+  const step2 = await updateToSupabase(attemptPayload.id, remainingPatch);
+  if (!step2.error) {
+    return { data: [{ ...originalPayload, ...attemptPayload }], error: null, via: "split-insert" };
+  }
+  return {
+    data: [{ ...originalPayload, ...corePayload }],
+    error: null,
+    via: "split-insert-partial",
+    pendingPatch: remainingPatch,
+    partialError: step2.error,
+  };
+}
+
 async function insertToSupabase(payload) {
-  const attemptPayload = { ...payload };
+  const attemptPayload = compactInsertPayload(payload);
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    const { data, error } = await runQuery(
-      sb.from("tasks").insert(attemptPayload).select(),
-      WRITE_TIMEOUT_MS,
-      { abort: false }
-    );
-    if (!error) return { data, error: null };
+    const payloadBytes = JSON.stringify(attemptPayload).length;
+    let via = "supabase-js";
+    let result;
 
-    if (error.code === "23505" && payload.id) {
-      const existing = await findTaskById(payload.id);
-      if (!existing.error && existing.data && existing.data[0]) {
-        return { data: existing.data, error: null };
+    if (!preferDirectWrites) {
+      result = await runQuery(
+        sb.from("tasks").insert(attemptPayload).select(),
+        WRITE_TIMEOUT_MS,
+        { abort: false }
+      );
+      if (!result.error) return { data: result.data, error: null, via };
+      if (result.error.code === "23505") {
+        const existing = await resolveDuplicateInsert(payload.id);
+        if (existing) return { data: existing, error: null, via };
+      }
+      const column = missingColumnName(result.error);
+      if (column && column in attemptPayload) {
+        missingTaskColumns.add(column);
+        delete attemptPayload[column];
+        continue;
+      }
+      // A timeout is also "no reply", and the direct request below strips
+      // the headers that can cause that drop. An insert that actually
+      // committed is caught by the 23505 / read-back paths.
+      if (!isNetworkError(result.error)) {
+        return { data: result.data, error: result.error, via, payloadBytes };
       }
     }
 
-    const column = missingColumnName(error);
-    if (!column || !(column in attemptPayload)) return { data, error };
-    delete attemptPayload[column];
+    via = "direct-fetch";
+    const direct = await directSupabaseRequest(
+      "POST",
+      "/rest/v1/tasks",
+      attemptPayload,
+      { Prefer: "return=minimal" }
+    );
+    if (!direct.error) {
+      preferDirectWrites = true;
+      return { data: [{ ...payload, ...attemptPayload }], error: null, via };
+    }
+    if (direct.error.code === "23505") {
+      const existing = await resolveDuplicateInsert(payload.id);
+      if (existing) return { data: existing, error: null, via };
+    }
+    const directCol = missingColumnName(direct.error);
+    if (directCol && directCol in attemptPayload) {
+      missingTaskColumns.add(directCol);
+      delete attemptPayload[directCol];
+      continue;
+    }
+    if (!isNetworkError(direct.error) || isTimeoutError(direct.error)) {
+      return { data: null, error: direct.error, via, payloadBytes };
+    }
+
+    const split = await trySplitInsert(payload, attemptPayload);
+    if (split) return split;
+    return { data: null, error: direct.error, via, payloadBytes };
   }
 
   return { data: null, error: new Error("Could not save task: database schema mismatch") };
 }
 
 async function updateToSupabase(id, patch) {
-  const attemptPatch = { ...patch };
+  const attemptPatch = compactUpdatePatch(patch);
+  const path = `/rest/v1/tasks?id=eq.${encodeURIComponent(id)}`;
 
   for (let attempt = 0; attempt < 8; attempt++) {
     if (!Object.keys(attemptPatch).length) return { error: null };
-    const { error } = await runQuery(
-      sb.from("tasks").update(attemptPatch).eq("id", id),
-      WRITE_TIMEOUT_MS,
-      { abort: false }
-    );
-    if (!error) return { error: null };
+    const payloadBytes = JSON.stringify(attemptPatch).length;
+    let via = "supabase-js";
 
-    const column = missingColumnName(error);
-    if (!column || !(column in attemptPatch)) return { error };
-    delete attemptPatch[column];
+    if (!preferDirectWrites) {
+      const { error } = await runQuery(
+        sb.from("tasks").update(attemptPatch).eq("id", id),
+        WRITE_TIMEOUT_MS,
+        { abort: false }
+      );
+      if (!error) return { error: null, via };
+      const column = missingColumnName(error);
+      if (column && column in attemptPatch) {
+        missingTaskColumns.add(column);
+        delete attemptPatch[column];
+        continue;
+      }
+      // Same as inserts: a timed-out write may have committed, and the
+      // direct PATCH is idempotent, so it is safe to retry without the
+      // SDK-only headers instead of giving up on a timeout.
+      if (!isNetworkError(error)) {
+        return { error, via, payloadBytes };
+      }
+    }
+
+    via = "direct-fetch";
+    const direct = await directSupabaseRequest("PATCH", path, attemptPatch, { Prefer: "return=minimal" });
+    if (!direct.error) {
+      preferDirectWrites = true;
+      return { error: null, via };
+    }
+    const directCol = missingColumnName(direct.error);
+    if (directCol && directCol in attemptPatch) {
+      missingTaskColumns.add(directCol);
+      delete attemptPatch[directCol];
+      continue;
+    }
+    return { error: direct.error, via, payloadBytes };
   }
 
   return { error: new Error("Could not update task: database schema mismatch") };
 }
 
 async function deleteFromSupabase(id) {
-  return runQuery(
-    sb.from("tasks").delete().eq("id", id),
-    WRITE_TIMEOUT_MS,
-    { abort: false }
-  );
+  const path = `/rest/v1/tasks?id=eq.${encodeURIComponent(id)}`;
+  if (!preferDirectWrites) {
+    const result = await runQuery(
+      sb.from("tasks").delete().eq("id", id),
+      WRITE_TIMEOUT_MS,
+      { abort: false }
+    );
+    if (!result.error || !isNetworkError(result.error)) {
+      return { ...result, via: "supabase-js" };
+    }
+  }
+  const direct = await directSupabaseRequest("DELETE", path);
+  if (!direct.error) preferDirectWrites = true;
+  return { ...direct, via: "direct-fetch" };
 }
 
 function scheduleLoadRetry() {
@@ -633,10 +925,20 @@ async function fetchAllTasks() {
   let refreshedAuth = false;
   for (let attempt = 1; attempt <= TASK_FETCH_ATTEMPTS; attempt++) {
     try {
-      const { data, error } = await runQuery(
+      let { data, error } = await runQuery(
         sb.from("tasks").select("*").order("created_at", { ascending: true }),
         TASK_FETCH_TIMEOUT_MS
       );
+      if (error && isNetworkError(error) && !isTimeoutError(error)) {
+        const direct = await directSupabaseRequest(
+          "GET",
+          "/rest/v1/tasks?select=*&order=created_at.asc"
+        );
+        if (!direct.error) {
+          data = direct.data;
+          error = null;
+        }
+      }
       if (error) throw error;
       return data || [];
     } catch (error) {
@@ -751,13 +1053,18 @@ async function syncPass() {
   let changed = false;
 
   for (const id of [...getPendingDeletes()]) {
-    let { error } = await runWrite(() => deleteFromSupabase(id));
+    const deleteRes = await runWrite(() => deleteFromSupabase(id));
+    let error = deleteRes.error;
+    let readBack = null;
     if (isAmbiguousWriteError(error)) {
       const check = await readTaskRow(id);
+      readBack = check.error
+        ? "failed: " + syncErrorMessage(check.error)
+        : (check.row ? "ok (row still exists)" : "ok (not found)");
       if (!check.error && !check.row) error = null;
     }
     if (error) {
-      syncFailure(error, "delete");
+      syncFailure(error, "delete", { via: deleteRes.via || null, readBack });
       return { changed, continue: false };
     }
     removePendingDelete(id);
@@ -773,14 +1080,22 @@ async function syncPass() {
     if (!isUuid(payload.id)) delete payload.id;
 
     let result = await runWrite(() => insertToSupabase(payload));
+    let readBack = null;
 
     if (isAmbiguousWriteError(result.error) && payload.id) {
       const check = await readTaskRow(payload.id);
+      readBack = check.error
+        ? "failed: " + syncErrorMessage(check.error)
+        : (check.row ? "ok (row exists)" : "ok (0 rows)");
       if (check.row) result = { data: [check.row], error: null };
     }
 
     if (result.error) {
-      syncFailure(result.error, "insert");
+      syncFailure(result.error, "insert", {
+        via: result.via || null,
+        payloadBytes: result.payloadBytes || JSON.stringify(compactInsertPayload(payload)).length,
+        readBack,
+      });
       return { changed, continue: false };
     }
     if (!result.data || !result.data[0]) {
@@ -805,7 +1120,11 @@ async function syncPass() {
       continue;
     }
 
-    let serverRow = result.data[0];
+    let serverRow = { ...pending, ...result.data[0] };
+    if (result.pendingPatch && Object.keys(result.pendingPatch).length) {
+      serverRow = { ...serverRow, ...result.pendingPatch };
+      queueTaskUpdate(serverRow, result.pendingPatch);
+    }
     if (!sameMutableTask(latestPending, pending)) {
       serverRow = { ...serverRow, ...mutableTaskPatch(latestPending) };
       queueTaskUpdate(serverRow, mutableTaskPatch(latestPending));
@@ -814,6 +1133,11 @@ async function syncPass() {
     const index = tasks.findIndex(task => task.id === pending.id);
     if (index !== -1) tasks[index] = serverRow;
     else tasks.push(serverRow);
+
+    if (result.partialError) {
+      syncFailure(result.partialError, "update", { via: result.via || null });
+      return { changed, continue: false };
+    }
   }
 
   const updates = getPendingUpdates();
@@ -824,13 +1148,22 @@ async function syncPass() {
       continue;
     }
 
-    let { error } = await runWrite(() => updateToSupabase(id, updates[id]));
+    const updateRes = await runWrite(() => updateToSupabase(id, updates[id]));
+    let error = updateRes.error;
+    let readBack = null;
     if (isAmbiguousWriteError(error)) {
       const check = await readTaskRow(id);
+      readBack = check.error
+        ? "failed: " + syncErrorMessage(check.error)
+        : (check.row ? "ok (row read)" : "ok (0 rows)");
       if (check.row && patchMatchesRow(updates[id], check.row)) error = null;
     }
     if (error) {
-      syncFailure(error, "update");
+      syncFailure(error, "update", {
+        via: updateRes.via || null,
+        payloadBytes: updateRes.payloadBytes || JSON.stringify(compactUpdatePatch(updates[id])).length,
+        readBack,
+      });
       return { changed, continue: false };
     }
     // Keep a patch that arrived while this update was in flight; the next
@@ -1159,11 +1492,82 @@ function clockSkew(serverDate) {
   return Date.now() - server;
 }
 
+async function getDiagnosisSession() {
+  try {
+    const { data } = await withTimeout(sb.auth.getSession(), 5000, "Session check timed out");
+    return data && data.session ? data.session : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function probeSignedInShapes(token) {
+  if (!token) return null;
+  const authHeaders = {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: "Bearer " + token,
+  };
+  const sdkWriteHeaders = {
+    ...authHeaders,
+    "Content-Profile": "public",
+    "Content-Type": "application/json",
+    "X-Client-Info": "supabase-js/2.120.0; platform=browser",
+  };
+  const largeNotes = "x".repeat(420);
+  const [authRead, authWriteSmall, authWriteLarge, authPost, minimalPost] = await Promise.all([
+    probeEndpoint(
+      "5. Read tasks — signed in (GET + token)",
+      `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`,
+      { headers: authHeaders }
+    ),
+    probeEndpoint(
+      "6. Write probe — signed in 14 B PATCH",
+      `${SUPABASE_URL}/rest/v1/tasks?id=eq.${ZERO_UUID}`,
+      {
+        method: "PATCH",
+        headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ priority: 4 }),
+      }
+    ),
+    probeEndpoint(
+      "7. Write probe — signed in ~450 B PATCH + headers",
+      `${SUPABASE_URL}/rest/v1/tasks?id=eq.${ZERO_UUID}`,
+      {
+        method: "PATCH",
+        headers: { ...sdkWriteHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ notes: largeNotes }),
+      }
+    ),
+    probeEndpoint(
+      "8. Write probe — signed in ~480 B POST + headers",
+      `${SUPABASE_URL}/rest/v1/tasks?select=*`,
+      {
+        method: "POST",
+        headers: { ...sdkWriteHeaders, Prefer: "return=representation" },
+        body: JSON.stringify({ id: ZERO_UUID, user_id: ZERO_UUID, title: null, notes: largeNotes.slice(0, 380) }),
+      }
+    ),
+    probeEndpoint(
+      "9. Write probe — signed in ~105 B minimal POST",
+      `${SUPABASE_URL}/rest/v1/tasks`,
+      {
+        method: "POST",
+        headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({ id: ZERO_UUID, user_id: ZERO_UUID, title: null }),
+      }
+    ),
+  ]);
+  return { authRead, authWriteSmall, authWriteLarge, authPost, minimalPost };
+}
+
 async function runNetworkDiagnosis() {
+  const session = await getDiagnosisSession();
+  const token = session && session.access_token ? session.access_token : null;
   const internet = await probeInternet();
   let health = null;
   let read = null;
   let write = null;
+  let signed = null;
   if (internet.responded) {
     health = await probeEndpoint("Supabase host", `${SUPABASE_URL}/auth/v1/health`);
     if (health.responded) {
@@ -1191,18 +1595,28 @@ async function runNetworkDiagnosis() {
         }
       );
     }
+    if (write && write.responded && token) {
+      signed = await probeSignedInShapes(token);
+    }
   }
 
   const skew = health ? clockSkew(health.serverDate) : null;
+  const tokenLength = token ? token.length : 0;
   const diagnosis = {
     at: Date.now(),
     internet: internet.responded,
     health: health ? health.responded : false,
     read: read ? read.responded : false,
     write: write ? write.responded : false,
+    authRead: signed ? signed.authRead.responded : null,
+    authWriteSmall: signed ? signed.authWriteSmall.responded : null,
+    authWriteLarge: signed ? signed.authWriteLarge.responded : null,
+    authPost: signed ? signed.authPost.responded : null,
+    minimalPost: signed ? signed.minimalPost.responded : null,
+    tokenLength,
     clockSkewMs: skew,
     blockedAt: null,
-    verdict: "Supabase answers reads and writes right now, so the last failure was a dropped connection.",
+    verdict: "Supabase answers reads and authenticated writes right now, so the last failure was transient.",
     remedy: "Retry in a moment; the change sends as soon as the connection allows it.",
     toast: "Cloud sync failed — Supabase dropped the request; changes saved locally",
   };
@@ -1229,6 +1643,32 @@ async function runNetworkDiagnosis() {
     diagnosis.remedy = "Turn off VPNs, data saving/Lite mode, ad blockers and any proxy, then retry." +
       " If it keeps failing, use Settings > Copy unsynced changes and sync from another device.";
     diagnosis.toast = "Cloud sync failed: this phone can read Supabase but not write to it — changes saved locally";
+  } else if (signed && !signed.authRead.responded) {
+    diagnosis.blockedAt = "auth-read";
+    diagnosis.verdict = `Anonymous requests reach Supabase, but signed-in reads (${tokenLength}-char token) failed: ${signed.authRead.detail}.`;
+    diagnosis.remedy = "Sign out and back in; if the issue persists, disable VPNs/proxies or remove large profile photos in Account settings.";
+    diagnosis.toast = "Cloud sync failed: signed-in requests to Supabase are being dropped — changes saved locally";
+  } else if (signed && !signed.authWriteSmall.responded) {
+    diagnosis.blockedAt = "auth-write";
+    diagnosis.verdict = `Anonymous writes succeed, but signed-in writes (${tokenLength}-char token) got no reply: ${signed.authWriteSmall.detail}.`;
+    diagnosis.remedy = "Turn off VPNs/proxies/content blockers or try switching between Wi-Fi and mobile data.";
+    diagnosis.toast = "Cloud sync failed: signed-in writes to Supabase are being dropped — changes saved locally";
+  } else if (signed && !signed.authWriteLarge.responded) {
+    diagnosis.blockedAt = "mtu-write";
+    diagnosis.verdict = `Small signed-in writes succeed (14 B), but ~450 B writes failed (${signed.authWriteLarge.detail}) — likely Path-MTU, VPN, Data Saver, or HTTP/3.`;
+    diagnosis.remedy = "Turn off VPN, Data Saver/Lite mode, or switch between Wi-Fi and mobile data, then retry.";
+    diagnosis.toast = "Cloud sync failed: larger writes are being dropped on this network — changes saved locally";
+  } else if (signed && !signed.authPost.responded) {
+    diagnosis.blockedAt = "post-write";
+    diagnosis.verdict = signed.minimalPost && signed.minimalPost.responded
+      ? `Minimal POST answered (HTTP ${signed.minimalPost.status}) while SDK-header POST failed (${signed.authPost.detail}).`
+      : `PATCH writes work, but POST task-creation requests got no reply (${signed.authPost.detail}).`;
+    diagnosis.remedy = "Turn off VPN/proxy/content blockers or switch between Wi-Fi and mobile data, then retry.";
+    diagnosis.toast = "Cloud sync failed: task creation requests (POST) are being dropped — changes saved locally";
+  }
+
+  if (tokenLength > 16000) {
+    diagnosis.verdict += ` Note: access token is ${tokenLength} chars, which can trigger proxy/gateway drops.`;
   }
 
   if (skew !== null && Math.abs(skew) > CLOCK_SKEW_LIMIT_MS) {
@@ -1256,9 +1696,9 @@ function saveDiagnosis(diagnosis) {
 
 function refreshSyncDiagnosis(options = {}) {
   const last = readLastDiagnosis();
-  // A verdict cached before the write probe existed has no write result; do
-  // not let it answer for this build and hide the failing hop again.
-  const usable = !!last && typeof last.write === "boolean";
+  // A verdict cached before the write probes existed must not answer for this build.
+  const usable = !!last && typeof last.write === "boolean"
+    && (!currentUser || typeof last.authPost === "boolean");
   const maxAge = options.live ? DIAGNOSIS_LIVE_REUSE_MS : DIAGNOSIS_TTL_MS;
   if (usable && Date.now() - last.at < maxAge) {
     return Promise.resolve(last);
@@ -1276,59 +1716,68 @@ function refreshSyncDiagnosis(options = {}) {
   return diagnosisInFlight;
 }
 
-// Four stages: can this device load anything, can it reach Supabase at all,
-// do reads complete the CORS round trip, and does a write get a reply.
-// Firefox reports both a failed preflight and a blocked write as
-// "NetworkError when attempting to fetch resource", so each stage is
-// measured separately.
+// Staged probe: control host, DNS+TLS, anon GET/PATCH, and (when signed in)
+// authenticated GET, small PATCH, ~450 B PATCH, ~480 B POST, and minimal POST.
 async function testSupabaseConnection() {
   const startedAt = Date.now();
-  let session = null;
-  try {
-    const { data } = await withTimeout(sb.auth.getSession(), 5000, "Session check timed out");
-    session = data && data.session ? data.session : null;
-  } catch (_) {}
-
-  const baseHeaders = { apikey: SUPABASE_ANON_KEY };
-  const authHeaders = session && session.access_token
-    ? { ...baseHeaders, Authorization: "Bearer " + session.access_token }
-    : baseHeaders;
+  const session = await getDiagnosisSession();
+  const token = session && session.access_token ? session.access_token : null;
+  const tokenLength = token ? token.length : 0;
 
   const internet = await probeInternet();
   const health = await probeEndpoint(
     "2. Supabase host (DNS + TLS)",
     `${SUPABASE_URL}/auth/v1/health`
   );
-  const read = await probeEndpoint(
-    "3. Read tasks (CORS preflight + GET)",
+  const readAnon = await probeEndpoint(
+    "3. Read tasks — anon (CORS + GET)",
     `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`,
-    { headers: authHeaders }
+    { headers: { apikey: SUPABASE_ANON_KEY } }
   );
-  const write = await probeEndpoint(
-    "4. Write access (CORS preflight + PATCH, matches 0 rows)",
+  const writeAnon = await probeEndpoint(
+    "4. Write probe — anon 14 B PATCH (0 rows)",
     `${SUPABASE_URL}/rest/v1/tasks?id=eq.${ZERO_UUID}`,
     {
       method: "PATCH",
-      headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
+      headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({ priority: 4 }),
     }
   );
+  const signed = token ? await probeSignedInShapes(token) : null;
+  const steps = [internet, health, readAnon, writeAnon];
+  if (signed) {
+    steps.push(signed.authRead, signed.authWriteSmall, signed.authWriteLarge, signed.authPost, signed.minimalPost);
+  }
 
   let verdict;
   if (!internet.responded) {
     verdict = "This device cannot load any site right now — no internet, a VPN, or a wrong device clock. Fix that before blaming Supabase.";
   } else if (!health.responded) {
     verdict = "Other sites load, but Supabase does not: DNS, private DNS, a VPN/proxy, a content blocker or a firewall is blocking krhdqranidmepepyuxti.supabase.co on this device.";
-  } else if (write.responded && (write.status === 401 || write.status === 403)) {
+  } else if (!readAnon.responded) {
+    verdict = "Supabase is reachable but its REST API did not answer — a proxy or request filter is blocking /rest/v1/.";
+  } else if (!writeAnon.responded) {
+    verdict = "Reads work but even anonymous writes never get a reply — usually a VPN/proxy, HTTP/3, or a request filter blocking PATCH/POST.";
+  } else if (signed && !signed.authRead.responded) {
+    verdict = `Anonymous requests work, but signed-in GET (${tokenLength}-char token) failed — check VPN/proxy or oversized profile metadata.`;
+  } else if (signed && !signed.authWriteSmall.responded) {
+    verdict = `Anonymous writes work, but signed-in 14 B PATCH (${tokenLength}-char token) got no reply — Authorization on writes is being dropped.`;
+  } else if (signed && (signed.authWriteSmall.status === 401 || signed.authWriteSmall.status === 403)) {
     verdict = "Supabase rejected the write credentials. Sign out and back in, then test again.";
-  } else if (!read.responded) {
-    verdict = "Supabase is reachable but reading tasks failed — the session may have expired, or a request filter is blocking the preflight.";
-  } else if (!write.responded) {
-    verdict = "Reads work but writes never get a reply. This is what produces the 'Cloud sync failed' toast — usually a VPN/proxy, HTTP/3, or an extension rewriting POST requests.";
-  } else if (write.status >= 500) {
-    verdict = "Supabase answered the write with a server error (" + write.status + ").";
+  } else if (signed && !signed.authWriteLarge.responded) {
+    verdict = "Small signed-in writes work (14 B), but ~450 B writes never get a reply — points to Path-MTU black hole, VPN, Data Saver, or HTTP/3 upload drop.";
+  } else if (signed && !signed.authPost.responded) {
+    verdict = signed.minimalPost && signed.minimalPost.responded
+      ? `Minimal POST answered (HTTP ${signed.minimalPost.status}), while full SDK-header POST got no reply.`
+      : "PATCH writes reach Supabase, but POST requests never get a reply.";
+  } else if (signed && signed.authWriteSmall.status >= 500) {
+    verdict = "Supabase answered the write with a server error (" + signed.authWriteSmall.status + ").";
   } else {
-    verdict = "All three stages answered — writes reach Supabase from this browser, so any failure is intermittent.";
+    verdict = "All stages answered — authenticated reads and writes reach Supabase from this browser, so any failure is intermittent.";
+  }
+
+  if (tokenLength > 16000) {
+    verdict += ` Warning: access token is ${tokenLength} chars (likely an embedded profile image), which can break proxy/gateway requests.`;
   }
 
   const skew = clockSkew(health.serverDate);
@@ -1340,12 +1789,13 @@ async function testSupabaseConnection() {
   return {
     at: startedAt,
     verdict,
-    steps: [internet, health, read, write],
+    steps,
     clockSkewMs: skew,
     session: {
       signedIn: !!session,
       email: (currentUser && currentUser.email) || (session && session.user && session.user.email) || null,
       expiresAt: session && session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
+      tokenLength,
     },
     pending: {
       inserts: getPendingTasks().length,
@@ -1379,16 +1829,27 @@ function formatConnectionReport(report) {
   }
   lines.push("");
   lines.push("Signed in: " + (report.session.signedIn ? (report.session.email || "yes") : "no"));
+  if (report.session.signedIn) lines.push("Access token length: " + (report.session.tokenLength || 0) + " chars");
+  const missingColumns = typeof getMissingTaskColumns === "function" ? getMissingTaskColumns() : [];
+  if (missingColumns.length) {
+    lines.push("Database missing columns: " + missingColumns.join(", ")
+      + " — run supabase/migration_v4.sql in the Supabase SQL editor.");
+  }
   if (report.session.expiresAt) lines.push("Session expires: " + report.session.expiresAt);
   lines.push(`Pending: ${report.pending.inserts} insert(s), ${report.pending.updates} update(s), ${report.pending.deletes} delete(s)`);
   if (report.lastError) {
     const where = [
       report.lastError.op,
+      report.lastError.via,
+      report.lastError.payloadBytes ? report.lastError.payloadBytes + " B" : null,
       report.lastError.status ? "HTTP " + report.lastError.status : null,
       report.lastError.code,
     ].filter(Boolean).join(", ");
     lines.push("Last failure: " + new Date(report.lastError.at).toLocaleString()
       + (where ? ` (${where})` : "") + " — " + report.lastError.message);
+    if (report.lastError.readBack) {
+      lines.push("Follow-up read-back: " + report.lastError.readBack);
+    }
   }
   lines.push("Online: " + report.online);
   lines.push("Service worker: " + report.serviceWorker);

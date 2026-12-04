@@ -1119,6 +1119,43 @@ function applyAvatarDisplay(user) {
   if (userNameEl) userNameEl.textContent = displayName.split(" ")[0];
   const menuUserNameEl = $("menuUserName");
   if (menuUserNameEl) menuUserNameEl.textContent = displayName;
+
+  if (typeof scheduleStoredAvatarCompaction === "function") {
+    scheduleStoredAvatarCompaction(user);
+  }
+}
+
+// A photo picked before uploads were shrunk is stored in user_metadata as a
+// multi-megabyte data URL. Supabase copies user_metadata into every access
+// token, so that photo inflates the Authorization header on every request and
+// can make authenticated writes die at a proxy without a reply. New uploads
+// are shrunk; this repairs an existing one once after sign-in.
+let storedAvatarCompactionTriedFor = null;
+let storedAvatarCompactionInFlight = false;
+function scheduleStoredAvatarCompaction(user) {
+  const meta = (user && user.user_metadata) || {};
+  const avatarUrl = meta.avatar_url;
+  if (typeof avatarUrl !== "string" || !avatarUrl.startsWith("data:image/")) return;
+  if (avatarUrl.length <= 16000) return;
+  if (!user.id || storedAvatarCompactionTriedFor === user.id || storedAvatarCompactionInFlight) return;
+  storedAvatarCompactionTriedFor = user.id;
+  storedAvatarCompactionInFlight = true;
+  // Never call auth from inside the auth state-change callback: supabase-js
+  // may still hold its lock there.
+  setTimeout(async () => {
+    try {
+      const compact = await shrinkAvatarDataUrl(avatarUrl);
+      if (typeof compact !== "string" || compact.length >= avatarUrl.length) return;
+      if (compact.length > 16000) return;
+      const { data, error } = await sb.auth.updateUser({ data: { avatar_url: compact } });
+      if (error || !data || !data.user) return;
+      currentUser = data.user;
+      applyAvatarDisplay(currentUser);
+    } catch (_) {
+    } finally {
+      storedAvatarCompactionInFlight = false;
+    }
+  }, 2000);
 }
 
 // The last "Test connection" output, kept so "Copy report" can hand the user
@@ -1135,7 +1172,14 @@ function cloudSyncSummaryText() {
     ? `${count} change${count === 1 ? "" : "s"} waiting to sync.`
     : "Everything is synced.");
   if (last) {
-    parts.push(`Last failure ${new Date(last.at).toLocaleTimeString()}${last.op ? ` (${last.op})` : ""}: ${last.message}`);
+    const where = [last.op, last.via].filter(Boolean).join(", ");
+    parts.push(`Last failure ${new Date(last.at).toLocaleTimeString()}${where ? ` (${where})` : ""}: ${last.message}`);
+  }
+  if (typeof getMissingTaskColumns === "function") {
+    const missing = getMissingTaskColumns();
+    if (missing.length) {
+      parts.push(`Database missing ${missing.join(", ")} — run supabase/migration_v4.sql.`);
+    }
   }
   // Only relevant while something is stuck; a healthy sync should not keep
   // showing an old network problem.
@@ -1325,6 +1369,30 @@ function wireAccountTabEvents(container) {
   $("accountDeleteBtn")?.addEventListener("click", handleAccountDelete);
 }
 
+async function shrinkAvatarDataUrl(rawDataUrl) {
+  if (typeof Image !== "function" || typeof document === "undefined") return rawDataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 96;
+        const scale = Math.min(1, max / Math.max(img.width || max, img.height || max));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round((img.width || max) * scale));
+        canvas.height = Math.max(1, Math.round((img.height || max) * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) { resolve(rawDataUrl); return; }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      } catch (_) {
+        resolve(rawDataUrl);
+      }
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
 async function handleAccountAvatarChange(e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
@@ -1333,12 +1401,20 @@ async function handleAccountAvatarChange(e) {
     e.target.value = "";
     return;
   }
-  const dataUrl = await new Promise((resolve, reject) => {
+  const rawDataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+  // user_metadata is embedded in every Supabase JWT; large data URLs bloat
+  // Authorization headers past proxy/Cloudflare limits and break sync writes.
+  const dataUrl = await shrinkAvatarDataUrl(rawDataUrl);
+  if (typeof dataUrl !== "string" || dataUrl.length > 16000) {
+    alert("Could not compress that photo small enough for sync headers. Please choose a smaller image.");
+    e.target.value = "";
+    return;
+  }
   const { data, error } = await sb.auth.updateUser({ data: { avatar_url: dataUrl } });
   if (error) { alert(error.message); return; }
   currentUser = data.user;
