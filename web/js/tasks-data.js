@@ -24,8 +24,16 @@ const WRITE_TIMEOUT_MS = 20000;
 const WRITE_RETRY_DELAY_MS = 800;
 const SYNC_RETRY_MIN_MS = 5000;
 const SYNC_RETRY_MAX_MS = 60000;
+// A phone that cannot reach *.supabase.co at all (blocked host, VPN, filtered
+// DNS) used to retry the full load every 30s forever, and the load plus the
+// outbox each produced their own toast. Back off to five minutes and hold the
+// outbox until a load actually succeeds.
+const LOAD_RETRY_MIN_MS = 30000;
+const LOAD_RETRY_MAX_MS = 300000;
 
 let tasksLoadToken = 0;
+let loadRetryAttempts = 0;
+let supabaseUnreachable = false;
 let syncInFlight = null;
 let syncRetryTimer = null;
 let loadRetryTimer = null;
@@ -427,7 +435,10 @@ function resetSyncRetry() {
 
 function showSyncFailureToast(message, tone) {
   const now = Date.now();
-  if (message === lastSyncFailureToast.message && now - lastSyncFailureToast.at < 20000) return;
+  // One failure is one toast. The load path and the outbox retry the same
+  // unreachable host, and two stacked toasts for one dead connection made
+  // every retry look like a second, different bug.
+  if (now - lastSyncFailureToast.at < 20000) return;
   lastSyncFailureToast = { message, at: now };
   showSyncToast(message, tone, { retry: true, retrySync: true });
 }
@@ -452,11 +463,12 @@ function syncFailure(error, op, meta = {}) {
     updateSyncStatus("Sync failed", message);
     const detail = message.length > 60 ? message.slice(0, 57) + "…" : message;
     const noReply = /networkerror|failed to fetch|fetch failed|load failed/i.test(message);
+    if (noReply) supabaseUnreachable = true;
     showSyncFailureToast(
       isTimeoutError(error)
         ? `Cloud sync timed out while ${doing} — changes saved locally`
         : noReply
-          ? "Cloud sync failed: no reply from Supabase — changes saved locally"
+          ? "Can't reach Supabase — changes saved locally"
           : `Cloud sync failed while ${doing}: ${detail} — changes saved locally`,
       "warning"
     );
@@ -869,10 +881,15 @@ async function deleteFromSupabase(id) {
 
 function scheduleLoadRetry() {
   if (loadRetryTimer || !currentUser) return;
+  loadRetryAttempts = Math.min(loadRetryAttempts + 1, 5);
+  const delay = Math.min(
+    LOAD_RETRY_MIN_MS * 2 ** (loadRetryAttempts - 1),
+    LOAD_RETRY_MAX_MS
+  );
   loadRetryTimer = setTimeout(() => {
     loadRetryTimer = null;
     if (currentUser) loadTasks({ showErrors: false });
-  }, 30000);
+  }, delay);
 }
 
 async function refreshAuthSession() {
@@ -1002,6 +1019,8 @@ async function loadTasksFromServer() {
     render();
     if (remoteChanged) requestNativeSync();
     updateSyncStatus("Just now");
+    loadRetryAttempts = 0;
+    supabaseUnreachable = false;
     if (loadRetryTimer) {
       clearTimeout(loadRetryTimer);
       loadRetryTimer = null;
@@ -1015,6 +1034,12 @@ async function loadTasksFromServer() {
       render();
     }
     const message = syncErrorMessage(error);
+    if (isNetworkError(error) && !isAuthError(error) && !isOffline()) {
+      // Both the SDK request and the minimal-header fallback failed, so the
+      // host itself is unreachable from this device. Hold the outbox until a
+      // load succeeds instead of firing a second toast for every retry.
+      supabaseUnreachable = true;
+    }
     if (isOffline()) {
       updateSyncStatus("Offline", message);
     } else if (isAuthError(error)) {
@@ -1038,12 +1063,22 @@ async function loadTasksFromServer() {
         );
       } else if (isAuthError(error)) {
         showSyncToast("Session expired — sign in again to sync", "error");
+      } else if (supabaseUnreachable) {
+        showSyncToast(
+          hadLocal
+            ? "Can't reach Supabase — saved tasks stay safe"
+            : "Can't reach Supabase from this phone",
+          "warning",
+          { retry: true }
+        );
+        lastSyncFailureToast = { message, at: Date.now() };
       } else {
         showSyncToast(
           (hadLocal ? "Sync failed — showing saved tasks: " : "Could not load tasks: ") + message,
           hadLocal ? "warning" : "error",
           { retry: true }
         );
+        lastSyncFailureToast = { message, at: Date.now() };
       }
     }
   }
@@ -1188,6 +1223,10 @@ function scheduleSyncRetry() {
 
 function syncPendingTasks() {
   if (!currentUser || !hasPendingOps()) return Promise.resolve();
+  // The last load could not reach the host. A successful load flushes the
+  // outbox itself, so sending here would only add a duplicate failing
+  // request and a second toast for one dead connection.
+  if (supabaseUnreachable) return Promise.resolve();
   if (syncInFlight) return syncInFlight;
 
   syncInFlight = (async () => {
@@ -1209,6 +1248,7 @@ function syncPendingTasks() {
     } else {
       resetSyncRetry();
       clearSyncError();
+      supabaseUnreachable = false;
       updateSyncStatus("Just now");
       if (syncRetryTimer) {
         clearTimeout(syncRetryTimer);
@@ -1911,6 +1951,10 @@ if (typeof window !== "undefined") {
   // online could leave the app sitting on "Offline" until the next minute.
   window.addEventListener("online", () => {
     lastForegroundRefresh = 0;
+    // A reconnect deserves immediate attempts again, not the five-minute
+    // backoff that a blocked network had built up.
+    loadRetryAttempts = 0;
+    loadRetryTimer = null;
     if (currentUser) refreshFromServer();
   });
   window.addEventListener("offline", () => updateSyncStatus("Offline"));
