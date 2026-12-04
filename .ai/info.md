@@ -32,6 +32,7 @@ todorisu/
 │       ├── profile-settings.js  # Profile dropdown and settings modal tabs
 │       ├── render-core.js       # Main view coordinator and badge counter updater
 │       ├── search.js            # Command palette (Cmd+K) & global quick-search modal
+│       ├── word-editor.js       # Full-screen Word notes editor (Vim motions, .docx import)
 │       ├── sidebar.js           # Sidebar collapse toggle and mobile drawer
 │       ├── smart-input.js       # Natural language parser (Chrono date, priority, tags, project)
 │       ├── state.js             # Shared reactive state, DOM helper, client instances
@@ -164,6 +165,19 @@ The application logic was modularized into 19 focused JavaScript files loaded in
   - `openSearch()`, `closeSearch()`: Modal display controls.
   - `renderSearchResults(query)`: Fuzzy-searches tasks, navigation views, and commands with keyboard navigation (Up/Down/Enter).
 
+### `web/js/word-editor.js`
+- **Purpose**: Full-screen Word-style document editor opened from the draggable **Word** sidebar row (between Inbox and Upcoming) or `G then W`.
+- **Key Functions**:
+  - `wordOpenEditor()`, `wordCloseEditor()`: full-screen page lifecycle; collapses the sidebar into its own burger and restores the previous sidebar state on close.
+  - `wordSave()`, `wordScheduleSave()`, `wordOpenDoc(id)`, `wordNewDoc()`, `wordDeleteDoc(id)`: local documents in `tasks_word_docs` with autosave, pin and the File backstage document list.
+  - `wordSetTab(tab)`: File, Home, Insert, Layout, References, Review, View and Help ribbon tabs.
+  - `wordExec()`, `wordApplyBlockStyle()`, `wordApplyFontSize()`, `wordApplyColor()`: formatting through `document.execCommand`.
+  - `wordInsertTable()`, `wordInsertLink()`, `wordInsertTableOfContents()`, `wordInsertHtml()`: document blocks, tables, images and contents.
+  - `wordImportDocx(file)`: mammoth `.docx` conversion, sanitizing and oversize-image trimming.
+  - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`: `.html`, `.md`, `.txt` and print.
+  - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet.
+  - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the View/Layout controls.
+
 ### `web/js/export.js`
 - **Purpose**: CSV export functionality for completed tasks in the reporting view.
 - **Key Functions**:
@@ -180,6 +194,7 @@ The application logic was modularized into 19 focused JavaScript files loaded in
   - `G then T`: Navigate to Today.
   - `G then V`: Navigate to Filters & Labels.
   - `G then A`: Navigate to Reporting.
+  - `G then W`: Open the Word document editor.
   - `O then S`: Open Settings (Notifications).
   - `O then P`: Open Settings (Account).
 

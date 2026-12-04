@@ -4,8 +4,11 @@ let pendingKeyG = false;
 let pendingKeyO = false;
 
 document.addEventListener("keydown", (e) => {
-  const tag = document.activeElement.tagName;
-  const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
+  const active = document.activeElement;
+  const tag = active ? active.tagName : "";
+  // Contenteditable is not an INPUT, so the Word editor and any future rich
+  // text field would otherwise fire "q" (Quick Add) while the user types.
+  const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag) || !!(active && active.isContentEditable);
 
   if (e.key === "Escape") {
     $("quickAdd").classList.add("hidden");
@@ -20,6 +23,11 @@ document.addEventListener("keydown", (e) => {
   }
 
   if (inInput) return;
+
+  // The full-screen Word editor owns its own keys (Vim, Alt+Q, find). Global
+  // navigation must not fire from its toolbar buttons either.
+  const wordPage = document.getElementById("wordPage");
+  if (wordPage && !wordPage.classList.contains("hidden")) return;
 
   if (e.key === "q") {
     e.preventDefault();
@@ -78,6 +86,11 @@ document.addEventListener("keydown", (e) => {
       v: ["filters", "Filters & Labels"],
       a: ["reporting", "Reporting"],
     };
+    if (k === "w") {
+      e.preventDefault();
+      if (typeof openWordEditor === "function") openWordEditor();
+      return;
+    }
     if (goRoutes[k]) {
       e.preventDefault();
       const [view, label] = goRoutes[k];

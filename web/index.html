@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=29" />
-<script src="theme.js?v=29"></script>
+<link rel="stylesheet" href="style.css?v=30" />
+<script src="theme.js?v=30"></script>
 </head>
 <body>
 
@@ -180,28 +180,33 @@
     </div>
 
     <!-- Main Navigation Views -->
-    <nav class="views">
-      <button class="nav-item active" data-view="inbox">
+    <nav class="views" id="viewNavList">
+      <button class="nav-item active" data-view="inbox" data-nav-key="inbox" draggable="true" title="Inbox — drag to reorder">
         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
         <span class="nav-label">Inbox</span>
         <span id="countInbox" class="count-badge"></span>
       </button>
-      <button class="nav-item" data-view="today">
+      <button class="nav-item word-nav-btn" id="wordNavBtn" data-nav-key="word" draggable="true" title="Word — open the document editor (drag to reorder)">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+        <span class="nav-label">Word</span>
+        <span class="word-nav-grip" aria-hidden="true">⣿</span>
+      </button>
+      <button class="nav-item" data-view="today" data-nav-key="today" draggable="true" title="Today — drag to reorder">
         <div class="today-cal-icon">
           <span class="cal-day-num" id="todayIconDay">10</span>
         </div>
         <span class="nav-label">Today</span>
         <span id="countToday" class="count-badge red-badge"></span>
       </button>
-      <button class="nav-item" data-view="upcoming">
+      <button class="nav-item" data-view="upcoming" data-nav-key="upcoming" draggable="true" title="Upcoming — drag to reorder">
         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><line x1="9" y1="10" x2="9" y2="22"></line><line x1="15" y1="10" x2="15" y2="22"></line></svg>
         <span class="nav-label">Upcoming</span>
       </button>
-      <button class="nav-item" data-view="filters">
+      <button class="nav-item" data-view="filters" data-nav-key="filters" draggable="true" title="Filters & Labels — drag to reorder">
         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
         <span class="nav-label">Filters & Labels</span>
       </button>
-      <button class="nav-item" data-view="reporting">
+      <button class="nav-item" data-view="reporting" data-nav-key="reporting" draggable="true" title="Reporting — drag to reorder">
         <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
         <span class="nav-label">Reporting</span>
       </button>
@@ -609,6 +614,611 @@
   </button>
 </div>
 
+<!-- WORD / NOTES EDITOR (fullscreen) -->
+<div id="wordPage" class="word-page hidden" data-paper="plum" data-width="standard" data-mode="normal" role="dialog" aria-modal="true" aria-label="Word editor">
+  <div id="wordDrawerBackdrop" class="word-drawer-backdrop hidden"></div>
+
+  <!-- Title bar -->
+  <header class="word-titlebar">
+    <div class="word-titlebar-left">
+      <button id="wordMenuBtn" class="word-icon-btn" title="Open sidebar" aria-label="Open sidebar">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+      <span class="word-app-icon" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h9l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"></path><polyline points="14 4 14 9 19 9"></polyline><line x1="7" y1="14" x2="14" y2="14"></line><line x1="7" y1="17" x2="12" y2="17"></line></svg>
+      </span>
+      <input id="wordDocTitle" class="word-doc-title" type="text" value="Untitled document" aria-label="Document title" spellcheck="false" />
+      <span id="wordSaveState" class="word-save-state">Saved</span>
+      <button id="wordStarBtn" class="word-icon-btn word-star-btn" title="Pin document" aria-label="Pin document">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+      </button>
+    </div>
+
+    <div class="word-titlebar-center">
+      <div class="word-commandbar">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input id="wordPaletteInput" type="text" placeholder="Search for tools, help, and more (Alt + Q)" autocomplete="off" spellcheck="false" />
+        <span class="word-kbd-hint"><kbd>Alt</kbd><kbd>Q</kbd></span>
+      </div>
+      <div id="wordPalette" class="word-palette hidden">
+        <div id="wordPaletteList" class="word-palette-list"></div>
+      </div>
+    </div>
+
+    <div class="word-titlebar-right">
+      <button id="wordRibbonToggle" class="word-icon-btn" title="Collapse the ribbon" aria-label="Collapse ribbon">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 15 12 9 18 15"></polyline></svg>
+      </button>
+      <button id="wordSettingsBtn" class="word-icon-btn" title="Editor settings" aria-label="Editor settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      </button>
+      <button id="wordAvatar" class="word-avatar" title="Account">T</button>
+      <button id="wordCloseBtn" class="word-icon-btn word-close-btn" title="Close editor" aria-label="Close editor">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Menu bar -->
+  <div class="word-menubar">
+    <nav class="word-menu-tabs" id="wordMenuTabs" role="tablist" aria-label="Editor menu">
+      <button class="word-menu-tab" data-word-menu="file" role="tab">File</button>
+      <button class="word-menu-tab active" data-word-menu="home" role="tab" aria-selected="true">Home</button>
+      <button class="word-menu-tab" data-word-menu="insert" role="tab">Insert</button>
+      <button class="word-menu-tab" data-word-menu="layout" role="tab">Layout</button>
+      <button class="word-menu-tab" data-word-menu="references" role="tab">References</button>
+      <button class="word-menu-tab" data-word-menu="review" role="tab">Review</button>
+      <button class="word-menu-tab" data-word-menu="view" role="tab">View</button>
+      <button class="word-menu-tab" data-word-menu="help" role="tab">Help</button>
+    </nav>
+    <div class="word-menubar-right">
+      <button id="wordFindChip" class="word-chip-btn" title="Find in document (Ctrl+F)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <span>Find</span>
+      </button>
+      <button id="wordVimChip" class="word-chip-btn" title="Open the Vim cheat sheet">
+        <span class="word-mode-dot" data-mode="normal"></span>
+        <span id="wordVimChipLabel">Vim: on</span>
+      </button>
+      <button id="wordReadOnlyBtn" class="word-chip-btn" title="Toggle read-only view">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <span id="wordReadOnlyLabel">Editing</span>
+      </button>
+      <div class="word-pop-wrap">
+        <button id="wordShareBtn" class="word-share-btn" title="Share this document" aria-haspopup="menu">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          <span>Share</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="wordSharePop" class="word-pop hidden" role="menu">
+          <button class="word-pop-item" data-word-share="text">Copy as plain text</button>
+          <button class="word-pop-item" data-word-share="html">Copy as rich text</button>
+          <button class="word-pop-item" data-word-share="html-file">Download .html</button>
+          <button class="word-pop-item" data-word-share="print">Print document</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ribbon -->
+  <div class="word-ribbon" id="wordRibbon">
+    <!-- HOME -->
+    <div class="word-ribbon-panel" data-word-panel="home">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" id="wordUndoBtn" title="Undo (Ctrl+Z)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+          </button>
+          <button class="word-tool" id="wordRedoBtn" title="Redo (Ctrl+Shift+Z)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="15 14 20 9 15 4"></polyline><path d="M4 20v-7a4 4 0 0 1 4-4h12"></path></svg>
+          </button>
+        </div>
+        <span class="word-group-label">History</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" data-word-cmd="cut" title="Cut (Ctrl+X)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="copy" title="Copy (Ctrl+C)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          </button>
+          <button class="word-tool" id="wordPasteBtn" title="Paste (Ctrl+V)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+          </button>
+          <button class="word-tool" id="wordClearFormatBtn" title="Clear formatting">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 20H8l-4-4a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-7 7"></path><line x1="9" y1="15" x2="15" y2="9"></line></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Clipboard</span>
+      </div>
+
+      <div class="word-group word-group-font">
+        <div class="word-group-row">
+          <select id="wordFontFamily" class="word-select word-font-family" title="Font">
+            <option value="">Mizuki Sans</option>
+            <option value="Google Sans Flex, Noto Sans, sans-serif">Sans</option>
+            <option value="Georgia, Times New Roman, serif">Serif</option>
+            <option value="Maple Mono, ui-monospace, monospace">Mono</option>
+            <option value="Cherry Bomb One, Google Sans Flex, sans-serif">Display</option>
+          </select>
+          <select id="wordFontSize" class="word-select word-font-size" title="Font size">
+            <option>11</option><option>12</option><option>13</option><option>14</option>
+            <option selected>16</option><option>18</option><option>20</option><option>24</option>
+            <option>28</option><option>36</option><option>48</option>
+          </select>
+          <button class="word-tool" id="wordGrowFontBtn" title="Grow font">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="5 8 9 4 13 8"></polyline><line x1="9" y1="4" x2="9" y2="20"></line><line x1="16" y1="9" x2="21" y2="9"></line><line x1="16" y1="14" x2="21" y2="14"></line></svg>
+          </button>
+          <button class="word-tool" id="wordShrinkFontBtn" title="Shrink font">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="5 16 9 20 13 16"></polyline><line x1="9" y1="20" x2="9" y2="4"></line><line x1="16" y1="9" x2="21" y2="9"></line><line x1="16" y1="14" x2="21" y2="14"></line></svg>
+          </button>
+          <span class="word-divider"></span>
+          <button class="word-tool word-tool-text" data-word-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="word-tool word-tool-text" data-word-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="word-tool word-tool-text" data-word-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+          <button class="word-tool word-tool-text" data-word-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+          <span class="word-divider"></span>
+          <button class="word-tool word-color-tool" id="wordTextColorBtn" title="Text color">
+            <span class="word-letter-a">A</span><i class="word-color-bar" id="wordTextColorBar"></i>
+          </button>
+          <button class="word-tool word-color-tool" id="wordHighlightBtn" title="Highlight color">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>
+            <i class="word-color-bar" id="wordHighlightBar"></i>
+          </button>
+        </div>
+        <span class="word-group-label">Font</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" data-word-cmd="insertUnorderedList" title="Bulleted list">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="9" y1="6" x2="20" y2="6"></line><line x1="9" y1="12" x2="20" y2="12"></line><line x1="9" y1="18" x2="20" y2="18"></line><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"></circle></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="insertOrderedList" title="Numbered list">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="10" y1="6" x2="20" y2="6"></line><line x1="10" y1="12" x2="20" y2="12"></line><line x1="10" y1="18" x2="20" y2="18"></line><path d="M4 5h1.5v3M4 8h2"></path><path d="M4 15.5A1.5 1.5 0 0 1 5.5 14h.5a1.5 1.5 0 0 1 0 3H4l2.5 3H4"></path></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="outdent" title="Decrease indent">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="11" y1="12" x2="21" y2="12"></line><line x1="11" y1="18" x2="21" y2="18"></line><polyline points="3 9 7 12 3 15"></polyline></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="indent" title="Increase indent">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="11" y1="12" x2="21" y2="12"></line><line x1="11" y1="18" x2="21" y2="18"></line><polyline points="7 9 3 12 7 15"></polyline></svg>
+          </button>
+          <span class="word-divider"></span>
+          <button class="word-tool" data-word-align="justifyLeft" title="Align left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="10" x2="15" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="3" y1="18" x2="13" y2="18"></line></svg>
+          </button>
+          <button class="word-tool" data-word-align="justifyCenter" title="Align center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="7" y1="10" x2="17" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="8" y1="18" x2="16" y2="18"></line></svg>
+          </button>
+          <button class="word-tool" data-word-align="justifyRight" title="Align right">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="9" y1="10" x2="21" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="11" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <button class="word-tool" data-word-align="justifyFull" title="Justify">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <select id="wordLineHeight" class="word-select word-line-height" title="Line spacing">
+            <option value="">Spacing</option>
+            <option value="1">1.0</option>
+            <option value="1.15">1.15</option>
+            <option value="1.5">1.5</option>
+            <option value="1.75">1.75</option>
+            <option value="2">2.0</option>
+          </select>
+        </div>
+        <span class="word-group-label">Paragraph</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <select id="wordBlockStyle" class="word-select word-block-style" title="Styles">
+            <option value="p">Normal</option>
+            <option value="h1">Title</option>
+            <option value="h2">Heading 1</option>
+            <option value="h3">Heading 2</option>
+            <option value="blockquote">Quote</option>
+            <option value="pre">Code</option>
+          </select>
+        </div>
+        <span class="word-group-label">Styles</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordFindBtn" title="Find in document (Ctrl+F)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <span>Find</span>
+          </button>
+        </div>
+        <span class="word-group-label">Editing</span>
+      </div>
+    </div>
+
+    <!-- INSERT -->
+    <div class="word-ribbon-panel hidden" data-word-panel="insert">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordInsertTableBtn" title="Insert a table">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+            <span>Table</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordInsertImageBtn" title="Insert an image from a URL or file">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            <span>Image</span>
+          </button>
+        </div>
+        <span class="word-group-label">Tables &amp; media</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordInsertLinkBtn" title="Insert a link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            <span>Link</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordInsertDateBtn" title="Insert today's date">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <span>Date</span>
+          </button>
+        </div>
+        <span class="word-group-label">Insert</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" id="wordInsertRuleBtn" title="Horizontal line">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="12" x2="21" y2="12"></line></svg>
+          </button>
+          <button class="word-tool" id="wordInsertPageBreakBtn" title="Page break">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="12" x2="8" y2="12" stroke-dasharray="2 2"></line><line x1="16" y1="12" x2="21" y2="12" stroke-dasharray="2 2"></line><path d="M10 7l4 10"></path></svg>
+          </button>
+          <button class="word-tool" id="wordInsertQuoteBtn" title="Quote block">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7h4v6H7z"></path><path d="M13 7h4v6h-4z"></path><path d="M7 13c0 2-1 3-3 3"></path><path d="M13 13c0 2-1 3-3 3"></path></svg>
+          </button>
+          <button class="word-tool" id="wordInsertCodeBtn" title="Code block">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="9 8 5 12 9 16"></polyline><polyline points="15 8 19 12 15 16"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Blocks</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordImportDocxBtn2" title="Import a .docx file">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Import .docx</span>
+          </button>
+        </div>
+        <span class="word-group-label">Document</span>
+      </div>
+    </div>
+
+    <!-- LAYOUT -->
+    <div class="word-ribbon-panel hidden" data-word-panel="layout">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-width="narrow" title="Narrow page">Narrow</button>
+          <button class="word-tool word-tool-wide" data-word-width="standard" title="Standard page">Standard</button>
+          <button class="word-tool word-tool-wide" data-word-width="wide" title="Wide page">Wide</button>
+        </div>
+        <span class="word-group-label">Page width</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <select id="wordPagePaper" class="word-select" title="Page color">
+            <option value="plum">Plum</option>
+            <option value="midnight">Midnight</option>
+            <option value="snow">Snow</option>
+            <option value="cream">Cream</option>
+            <option value="rose">Rose</option>
+          </select>
+          <button class="word-tool word-tool-wide" id="wordRulerToggle" title="Show or hide the ruler">Ruler</button>
+        </div>
+        <span class="word-group-label">Page</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordFocusModeBtn" title="Hide everything but the page">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M16 3h3a2 2 0 0 1 2 2v3"></path><path d="M8 21H5a2 2 0 0 1-2-2v-3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+            <span>Focus mode</span>
+          </button>
+        </div>
+        <span class="word-group-label">View</span>
+      </div>
+    </div>
+
+    <!-- REFERENCES -->
+    <div class="word-ribbon-panel hidden" data-word-panel="references">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordTocBtn" title="Insert a table of contents from your headings">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="8" y1="12" x2="20" y2="12"></line><line x1="8" y1="18" x2="20" y2="18"></line><circle cx="5" cy="12" r="1" fill="currentColor"></circle><circle cx="5" cy="18" r="1" fill="currentColor"></circle></svg>
+            <span>Contents</span>
+          </button>
+        </div>
+        <span class="word-group-label">Table of contents</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordLinkRefBtn" title="Insert a link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            <span>Link</span>
+          </button>
+        </div>
+        <span class="word-group-label">Cross-reference</span>
+      </div>
+    </div>
+
+    <!-- REVIEW -->
+    <div class="word-ribbon-panel hidden" data-word-panel="review">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordStatsBtn" title="Word, character and paragraph counts">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="20" x2="4" y2="12"></line><line x1="10" y1="20" x2="10" y2="6"></line><line x1="16" y1="20" x2="16" y2="9"></line><line x1="21" y1="20" x2="21" y2="4"></line></svg>
+            <span>Word count</span>
+          </button>
+        </div>
+        <span class="word-group-label">Proofing</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordSpellcheckBtn" title="Toggle spellcheck">Spellcheck</button>
+          <button class="word-tool word-tool-wide" id="wordReadOnlyBtn2" title="Toggle read-only view">Read-only</button>
+        </div>
+        <span class="word-group-label">Editing</span>
+      </div>
+    </div>
+
+    <!-- VIEW -->
+    <div class="word-ribbon-panel hidden" data-word-panel="view">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordFocusModeBtn2" title="Hide everything but the page">Focus mode</button>
+          <button class="word-tool word-tool-wide" id="wordRulerToggle2" title="Show or hide the ruler">Ruler</button>
+        </div>
+        <span class="word-group-label">Modes</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" id="wordZoomOut2" title="Zoom out">−</button>
+          <span id="wordZoomValue" class="word-zoom-value">100%</span>
+          <button class="word-tool" id="wordZoomIn2" title="Zoom in">+</button>
+        </div>
+        <span class="word-group-label">Zoom</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordVimToggle" title="Enable or disable Vim motions">Vim motions</button>
+          <button class="word-tool word-tool-wide" id="wordVimHelpBtn2" title="Open the Vim cheat sheet">Cheat sheet</button>
+        </div>
+        <span class="word-group-label">Vim</span>
+      </div>
+    </div>
+
+    <!-- HELP -->
+    <div class="word-ribbon-panel hidden" data-word-panel="help">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordVimHelpBtn3" title="Open the Vim cheat sheet">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            <span>Vim cheat sheet</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordShortcutsBtn" title="Keyboard shortcuts">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"></rect><line x1="6" y1="10" x2="6" y2="10"></line><line x1="10" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="14" y2="10"></line><line x1="18" y1="10" x2="18" y2="10"></line><line x1="7" y1="14" x2="17" y2="14"></line></svg>
+            <span>Shortcuts</span>
+          </button>
+        </div>
+        <span class="word-group-label">Learn</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordImportHelpBtn" title="Import a Microsoft Word .docx file">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Import .docx</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordAboutBtn" title="About this editor">About Word</button>
+        </div>
+        <span class="word-group-label">Documents</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILE backstage -->
+  <div id="wordBackstage" class="word-backstage hidden">
+    <aside class="word-backstage-side">
+      <div class="word-backstage-title">File</div>
+      <button id="wordNewDocBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>New document</span>
+      </button>
+      <button id="wordImportDocxBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="15" x2="15" y2="15"></line><line x1="12" y1="12" x2="12" y2="18"></line></svg>
+        <span>Import .docx</span>
+      </button>
+      <div class="word-backstage-label">Export</div>
+      <button id="wordExportHtmlBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+        <span>Export .html</span>
+      </button>
+      <button id="wordExportMdBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+        <span>Export .md</span>
+      </button>
+      <button id="wordExportTxtBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="16" y2="18"></line></svg>
+        <span>Export .txt</span>
+      </button>
+      <button id="wordPrintBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+        <span>Print</span>
+      </button>
+      <div class="word-backstage-label">Document</div>
+      <button id="wordDeleteDocBtn" class="word-backstage-action word-danger">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <span>Delete</span>
+      </button>
+      <button id="wordCloseDocBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        <span>Close editor</span>
+      </button>
+      <p class="word-backstage-note">Documents stay in this browser. Export before clearing site data.</p>
+    </aside>
+    <div class="word-backstage-main">
+      <div class="word-backstage-head">
+        <span>Recent documents</span>
+        <span id="wordDocCount" class="word-backstage-count"></span>
+      </div>
+      <div id="wordDocList" class="word-doc-list"></div>
+      <p class="word-backstage-hint">Drop a .docx file anywhere in the editor to import it.</p>
+    </div>
+  </div>
+
+  <!-- Find bar -->
+  <div id="wordFindBar" class="word-findbar hidden">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="wordFindInput" type="text" placeholder="Find in document" autocomplete="off" />
+    <span id="wordFindCount" class="word-find-count">0/0</span>
+    <button id="wordFindPrev" class="word-icon-btn" title="Previous match">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"></polyline></svg>
+    </button>
+    <button id="wordFindNext" class="word-icon-btn" title="Next match">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    <button id="wordFindClose" class="word-icon-btn" title="Close find">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
+  <!-- Page canvas -->
+  <div class="word-canvas" id="wordCanvas">
+    <div class="word-sheet-wrap">
+      <div class="word-ruler" id="wordRuler" aria-hidden="true"></div>
+      <div class="word-sheet" id="wordSheet">
+        <div id="wordDoc" class="word-doc" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Document body" data-placeholder="Start writing — press i for insert mode, or ? for Vim motions"></div>
+        <div class="word-sheet-foot"><span id="wordDocFoot">Todorisu Word</span><span id="wordSheetPage">1</span></div>
+      </div>
+    </div>
+    <button id="wordFocusExit" class="word-focus-exit hidden">Exit focus mode</button>
+  </div>
+
+  <!-- Status bar -->
+  <footer class="word-statusbar">
+    <div class="word-status-left">
+      <span id="wordPageCount">Page 1 of 1</span>
+      <span class="word-dot">·</span>
+      <span id="wordWordCount">0 words</span>
+      <span class="word-dot">·</span>
+      <span id="wordReadTime">1 min read</span>
+      <span id="wordFlash" class="word-flash" role="status" aria-live="polite"></span>
+    </div>
+    <div class="word-status-right">
+      <span id="wordModeChip" class="word-mode-chip" data-mode="normal" title="Vim mode — press ? for the cheat sheet">NORMAL</span>
+      <span id="wordCursorPos" class="word-cursor-pos">Ln 1, Col 1</span>
+      <button id="wordVimHelpBtn" class="word-status-btn" title="Vim cheat sheet">Vim</button>
+      <div class="word-zoom">
+        <button id="wordZoomOut" class="word-status-btn" title="Zoom out" aria-label="Zoom out">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <span id="wordZoomLabel" class="word-zoom-label">100%</span>
+        <button id="wordZoomIn" class="word-status-btn" title="Zoom in" aria-label="Zoom in">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Vim command line -->
+  <div id="wordCmdline" class="word-cmdline hidden">
+    <span>:</span>
+    <input id="wordCmdlineInput" type="text" spellcheck="false" autocomplete="off" aria-label="Vim command" />
+  </div>
+
+  <!-- Vim cheat sheet -->
+  <aside id="wordVimPanel" class="word-vim-panel hidden" aria-label="Vim cheat sheet">
+    <div class="word-vim-head">
+      <div>
+        <div class="word-vim-title">Vim motions</div>
+        <div class="word-vim-sub">Normal mode by default</div>
+      </div>
+      <button id="wordVimPanelClose" class="word-icon-btn" title="Close cheat sheet" aria-label="Close cheat sheet">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+    <div class="word-vim-body">
+      <div class="word-vim-mode-row">
+        <span class="word-mode-chip" data-mode="normal">NORMAL</span>
+        <span class="word-mode-chip" data-mode="insert">INSERT</span>
+        <span class="word-mode-chip" data-mode="visual">VISUAL</span>
+      </div>
+
+      <div class="word-vim-section">Write</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>i</kbd><kbd>a</kbd></dt><dd>Insert before / after the caret</dd></div>
+        <div><dt><kbd>I</kbd><kbd>A</kbd></dt><dd>Insert at line start / end</dd></div>
+        <div><dt><kbd>o</kbd><kbd>O</kbd></dt><dd>Open a line below / above</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Back to normal mode</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Move</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd></dt><dd>Character and paragraph</dd></div>
+        <div><dt><kbd>w</kbd><kbd>b</kbd><kbd>e</kbd></dt><dd>Word forward, back, end</dd></div>
+        <div><dt><kbd>0</kbd><kbd>^</kbd><kbd>$</kbd></dt><dd>Line start, first word, end</dd></div>
+        <div><dt><kbd>gg</kbd><kbd>G</kbd></dt><dd>First and last line</dd></div>
+        <div><dt><kbd>3j</kbd></dt><dd>Counts repeat any motion</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Edit</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>x</kbd><kbd>X</kbd></dt><dd>Delete under / before caret</dd></div>
+        <div><dt><kbd>dd</kbd><kbd>cc</kbd><kbd>yy</kbd></dt><dd>Delete, change, yank line</dd></div>
+        <div><dt><kbd>dw</kbd><kbd>cw</kbd></dt><dd>Delete or change a word</dd></div>
+        <div><dt><kbd>D</kbd><kbd>C</kbd><kbd>S</kbd></dt><dd>To line end / change line</dd></div>
+        <div><dt><kbd>p</kbd><kbd>P</kbd></dt><dd>Paste register</dd></div>
+        <div><dt><kbd>u</kbd><kbd>Ctrl</kbd>+<kbd>r</kbd></dt><dd>Undo / redo</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Visual</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>v</kbd><kbd>V</kbd></dt><dd>Select characters / lines</dd></div>
+        <div><dt><kbd>d</kbd><kbd>y</kbd><kbd>c</kbd></dt><dd>Delete, yank, change selection</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Command</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>:w</kbd></dt><dd>Save the document</dd></div>
+        <div><dt><kbd>:q</kbd><kbd>:wq</kbd></dt><dd>Close, or save and close</dd></div>
+        <div><dt><kbd>:new</kbd></dt><dd>Start a new document</dd></div>
+        <div><dt><kbd>:help</kbd></dt><dd>Toggle this cheat sheet</dd></div>
+      </dl>
+
+      <div class="word-vim-section">App</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>Ctrl</kbd>+<kbd>S</kbd></dt><dd>Save</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>F</kbd></dt><dd>Find in document</dd></div>
+        <div><dt><kbd>Alt</kbd>+<kbd>Q</kbd></dt><dd>Search tools and commands</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Toggle the cheat sheet</dd></div>
+      </dl>
+    </div>
+  </aside>
+</div>
+
+<!-- Word dialogs and file inputs -->
+<div id="wordDialog" class="modal-overlay hidden">
+  <div class="modal-card word-dialog-card">
+    <div class="modal-header">
+      <h2 id="wordDialogTitle">Word</h2>
+      <button id="wordDialogClose" class="close-btn" title="Close">✕</button>
+    </div>
+    <div id="wordDialogBody" class="word-dialog-body"></div>
+    <div class="word-dialog-actions">
+      <button id="wordDialogCancel" class="btn-ghost">Cancel</button>
+      <button id="wordDialogOk" class="btn-primary">Insert</button>
+    </div>
+  </div>
+</div>
+<div id="wordColorPop" class="word-pop word-color-pop hidden"></div>
+<input type="file" id="wordDocxInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" />
+<input type="file" id="wordImageFileInput" accept="image/*" class="hidden" />
+
 <!-- SEARCH / COMMAND PALETTE MODAL (Matching Todoist Screenshot) -->
 <div id="searchModal" class="modal-overlay hidden">
   <div class="modal-card search-card">
@@ -873,32 +1483,35 @@
   </div>
 </div>
 
-<script src="config.js?v=29"></script>
+<script src="config.js?v=30"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/chrono-node@1.4.8/dist/chrono.min.js"></script>
+<!-- .docx support loads on demand from js/word-editor.js only when an import
+     starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=29"></script>
-<script src="js/calendar-manager.js?v=29"></script>
-<script src="js/date-utils.js?v=29"></script>
-<script src="js/notifications.js?v=29"></script>
-<script src="js/tasks-data.js?v=29"></script>
-<script src="js/date-picker.js?v=29"></script>
-<script src="js/smart-input.js?v=29"></script>
-<script src="js/task-edit.js?v=29"></script>
-<script src="js/view-upcoming.js?v=29"></script>
-<script src="js/view-standard.js?v=29"></script>
-<script src="js/view-filters.js?v=29"></script>
-<script src="js/view-reporting.js?v=29"></script>
-<script src="js/render-core.js?v=29"></script>
-<script src="js/nav-controls.js?v=29"></script>
-<script src="js/device-pairing.js?v=29"></script>
-<script src="js/profile-settings.js?v=29"></script>
-<script src="js/sidebar.js?v=29"></script>
-<script src="js/search.js?v=29"></script>
-<script src="js/export.js?v=29"></script>
-<script src="js/keyboard-shortcuts.js?v=29"></script>
-<script src="js/auth.js?v=29"></script>
+<script src="js/state.js?v=30"></script>
+<script src="js/calendar-manager.js?v=30"></script>
+<script src="js/date-utils.js?v=30"></script>
+<script src="js/notifications.js?v=30"></script>
+<script src="js/tasks-data.js?v=30"></script>
+<script src="js/date-picker.js?v=30"></script>
+<script src="js/smart-input.js?v=30"></script>
+<script src="js/task-edit.js?v=30"></script>
+<script src="js/view-upcoming.js?v=30"></script>
+<script src="js/view-standard.js?v=30"></script>
+<script src="js/view-filters.js?v=30"></script>
+<script src="js/view-reporting.js?v=30"></script>
+<script src="js/render-core.js?v=30"></script>
+<script src="js/nav-controls.js?v=30"></script>
+<script src="js/device-pairing.js?v=30"></script>
+<script src="js/profile-settings.js?v=30"></script>
+<script src="js/sidebar.js?v=30"></script>
+<script src="js/search.js?v=30"></script>
+<script src="js/word-editor.js?v=30"></script>
+<script src="js/export.js?v=30"></script>
+<script src="js/keyboard-shortcuts.js?v=30"></script>
+<script src="js/auth.js?v=30"></script>
 </body>
 </html>

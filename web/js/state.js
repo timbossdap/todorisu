@@ -72,6 +72,10 @@ function sameViewState(a, b) {
  * Switch the active view/project/tag/filter and re-render.
  */
 function switchToView(view, { project = null, tag = null, filter = null, label = null } = {}) {
+  // Navigating from the drawer belongs to the task app: leave the Word page
+  // first so the chosen view is what the user sees.
+  if (typeof closeWordEditor === "function") closeWordEditor();
+
   const next = { view, project, tag, filter };
   if (!suppressViewHistory && !sameViewState(viewSnapshot(), next)) {
     viewHistory.push(viewSnapshot());

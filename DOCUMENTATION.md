@@ -52,6 +52,7 @@ todorisu/
 │       ├── profile-settings.js# Profile dropdown, Settings modal tabs, Account & 2FA, Outlook manifest export
 │       ├── sidebar.js         # Desktop sidebar collapse & mobile drawer toggle
 │       ├── search.js          # Cmd+K / '/' command palette search modal
+│       ├── word-editor.js     # Full-screen Word notes editor, Vim motions, .docx import
 │       ├── export.js          # CSV export of completed tasks from Reporting view
 │       ├── keyboard-shortcuts.js # Global keyboard shortcuts (q, /, Cmd+K, Esc, G+..., O+...)
 │       └── auth.js            # Email/password auth, Google OAuth, AndroidBridge token handoff
@@ -130,6 +131,13 @@ Parses natural-language input before saving:
 - The browser generates a 12-character Crockford base32 code, derives an AES-256 key with PBKDF2-HMAC-SHA-256 (210,000 iterations, 16-byte salt), and encrypts the new refresh token with AES-256-GCM (12-byte nonce). Only the SHA-256 of the normalised code and the base64 ciphertext/salt/nonce go to `create_device_pairing`; the code is displayed once and expires after five minutes.
 - `mizukanvas auth pair --code ...` redeems it through `redeem_device_pairing`, decrypts the envelope locally, and stores the session in Mizukanvas's state directory. Pairing rows are RPC-only: RLS is enabled and direct grants are revoked.
 
+### Word document editor (`word-editor.js`)
+- **Open**: the **Word** row in the sidebar (between Inbox and Upcoming) opens a full-screen page; the sidebar collapses into the burger at the top left, and the view rows are drag-reorderable (`tasks_nav_order`). `G` then `W` opens it from anywhere, and the command palette lists it too.
+- **Documents**: local drafts live in `tasks_word_docs` (active id in `tasks_word_active_doc`) with autosave, pin, rename, delete, export (`.html`, `.md`, `.txt`) and print. They never leave the browser, so failed writes surface in the editor status bar and File has the exports.
+- **Ribbon**: Home (undo/redo, clipboard, font family/size, bold/italic/underline/strike, text and highlight color, lists, indent, alignment, line spacing, styles, find), Insert (table, image, link, date, page break, quote, code block, `.docx`), Layout (page width, page color, ruler, focus mode), References (table of contents), Review (statistics, spellcheck, read-only), View (focus, ruler, zoom, Vim) and Help.
+- **Vim motions**: normal mode by default — `i`, `a`, `I`, `A`, `o`, `O`; `h j k l`, `w b e`, `0 ^ $`, `gg G`; `x X`, `dd cc yy`, `D C S Y`, `p P`, counts, `u` and `Ctrl+r`; `v`/`V` visual selection with `d y c`; `:w`, `:q`, `:wq`, `:new`, `:help`. The status bar shows the live mode, line/column, and `?` opens the cheat sheet. Vim can be switched off, which turns the page into a normal text box.
+- **Import**: `File -> Import .docx` (or drop a `.docx` on the page) converts with `mammoth` (CDN, cached by the browser) and sanitizes the HTML. Embedded images that would overflow local storage are left out with a notice, and the imported document opens as a new local draft.
+
 ### Themes & Personalization (`theme.js` & `profile-settings.js`)
 - `ThemeManager` persists `tasks_theme_prefs` (`mode`: `system` | `light` | `dark`, `scheme`: `mizuki`, `red`, `purple`, `blue`, `green`, `orange`, `teal`, `pink`) in `localStorage` and applies `--md-*` CSS custom properties immediately on load.
 - **Mizuki** is the default and the shipped visual language: Mizuclean's hand-tuned `#DDAACC` Material 3 palette (deep plum surfaces, rose ink) with SekaiPop-inspired pastel glows, rounded cards, ribbon accents and Cherry Bomb One display type. A one-time theme revision migrates existing saved preferences to Mizuki without overriding later user choices.
@@ -147,6 +155,7 @@ Parses natural-language input before saving:
 | `G` then `T` | Go to Today |
 | `G` then `V` | Go to Filters & Labels |
 | `G` then `A` | Go to Reporting |
+| `G` then `W` | Open the Word document editor |
 | `O` then `S` | Open Settings (Notifications) |
 | `O` then `P` | Open Settings (Account) |
 
