@@ -1135,7 +1135,7 @@ function cloudSyncSummaryText() {
     ? `${count} change${count === 1 ? "" : "s"} waiting to sync.`
     : "Everything is synced.");
   if (last) {
-    parts.push(`Last failure ${new Date(last.at).toLocaleTimeString()}: ${last.message}`);
+    parts.push(`Last failure ${new Date(last.at).toLocaleTimeString()}${last.op ? ` (${last.op})` : ""}: ${last.message}`);
   }
   // Only relevant while something is stuck; a healthy sync should not keep
   // showing an old network problem.

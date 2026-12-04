@@ -1,5 +1,37 @@
 // ---------- Supabase setup ----------
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// supabase-js has no request timeout of its own. On a phone a socket can go
+// silent mid-request (Wi-Fi handing over to mobile data, a VPN, a sleeping
+// radio) and that promise never settles; the auth client holds its navigator
+// lock for as long as it waits, so every later write queues behind it and
+// dies with "no reply" even though the network is fine. A hard ceiling
+// guarantees the lock is released and the failure surfaces as a real error.
+const SUPABASE_REQUEST_CEILING_MS = 30000;
+
+function fetchWithCeiling(input, init) {
+  if (typeof AbortController !== "function" || typeof fetch !== "function") {
+    return fetch(input, init);
+  }
+  const controller = new AbortController();
+  const outer = init && init.signal;
+  const abort = () => { try { controller.abort(); } catch (_) {} };
+  if (outer) {
+    if (outer.aborted) abort();
+    else if (outer.addEventListener) outer.addEventListener("abort", abort, { once: true });
+  }
+  const timer = setTimeout(abort, SUPABASE_REQUEST_CEILING_MS);
+  const done = () => {
+    clearTimeout(timer);
+    if (outer && outer.removeEventListener) outer.removeEventListener("abort", abort);
+  };
+  return fetch(input, { ...(init || {}), signal: controller.signal }).then(
+    (response) => { done(); return response; },
+    (error) => { done(); throw error; }
+  );
+}
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  global: { fetch: fetchWithCeiling },
+});
 
 let currentUser = null;
 let tasks = [];

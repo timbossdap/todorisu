@@ -337,7 +337,16 @@ function runQuery(query, ms = REQUEST_TIMEOUT_MS, options = {}) {
   });
 }
 
+// An answer from PostgREST is not a broken connection. A 500, a rejected
+// policy or a missing column has its own message and that message is the only
+// useful thing the user can act on; classifying it as a network failure made
+// the toast say "no reply" for a request that got a reply.
 function isNetworkError(error) {
+  if (!error) return false;
+  const status = error.status || error.statusCode;
+  if (typeof status === "number" && status >= 400) return false;
+  const code = `${error.code || ""}`;
+  if (code && code !== "PGRST301") return false;
   const message = `${(error && error.message) || error || ""}`;
   return /network|failed to fetch|fetch failed|load failed|timed out|timeout|abort|offline|err_internet/i.test(message);
 }
@@ -370,11 +379,14 @@ function syncErrorMessage(error) {
 
 // Kept across reloads so Settings can explain the last failure after the
 // toast is gone.
-function recordSyncError(error) {
+function recordSyncError(error, op) {
   try {
     localStorage.setItem(LAST_SYNC_ERROR_KEY, JSON.stringify({
       at: Date.now(),
+      op: op || null,
       message: syncErrorMessage(error),
+      code: error && error.code ? String(error.code) : null,
+      status: (error && (error.status || error.statusCode)) || null,
       online: !isOffline(),
       userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
     }));
@@ -417,9 +429,16 @@ function showSyncFailureToast(message, tone) {
   showSyncToast(message, tone, { retry: true, retrySync: true });
 }
 
-function syncFailure(error) {
-  recordSyncError(error);
+const SYNC_OP_LABEL = {
+  insert: "saving a task",
+  update: "updating a task",
+  delete: "deleting a task",
+};
+
+function syncFailure(error, op) {
+  recordSyncError(error, op);
   const message = syncErrorMessage(error);
+  const doing = SYNC_OP_LABEL[op] || "syncing a change";
   if (isOffline()) {
     updateSyncStatus("Offline", message);
     showSyncFailureToast("Offline — changes saved locally", "warning");
@@ -432,19 +451,22 @@ function syncFailure(error) {
     const noReply = /networkerror|failed to fetch|fetch failed|load failed/i.test(message);
     showSyncFailureToast(
       isTimeoutError(error)
-        ? "Cloud sync timed out — changes saved locally"
+        ? `Cloud sync timed out while ${doing} — changes saved locally`
         : noReply
           ? "Cloud sync failed: no reply from Supabase — changes saved locally"
-          : "Cloud sync failed: " + detail + " — changes saved locally",
+          : `Cloud sync failed while ${doing}: ${detail} — changes saved locally`,
       "warning"
     );
-    // Always replace the generic toast with whatever the diagnosis found.
-    // Staying silent when every probe answered left the user staring at
-    // "no reply from Supabase" with nothing to act on.
-    refreshSyncDiagnosis().then((diagnosis) => {
-      if (!diagnosis || !diagnosis.toast) return;
+    // Probe live: a verdict cached up to five minutes ago cannot describe this
+    // failure, and reusing it is how "dropped connection" kept appearing while
+    // the phone was on a different network.
+    refreshSyncDiagnosis({ live: true }).then((diagnosis) => {
+      if (!diagnosis) return;
       updateSyncStatus("Sync failed", diagnosis.verdict);
-      showSyncFailureToast(diagnosis.toast, "warning");
+      // Only a diagnosis that names a blocked hop may replace the real error.
+      // When every probe answers, the failure itself is the best evidence, and
+      // overwriting it with "Supabase dropped the request" hid the cause.
+      if (diagnosis.blockedAt) showSyncFailureToast(diagnosis.toast, "warning");
     }).catch(() => {});
   } else {
     updateSyncStatus("Sync failed", message);
@@ -735,7 +757,7 @@ async function syncPass() {
       if (!check.error && !check.row) error = null;
     }
     if (error) {
-      syncFailure(error);
+      syncFailure(error, "delete");
       return { changed, continue: false };
     }
     removePendingDelete(id);
@@ -758,7 +780,7 @@ async function syncPass() {
     }
 
     if (result.error) {
-      syncFailure(result.error);
+      syncFailure(result.error, "insert");
       return { changed, continue: false };
     }
     if (!result.data || !result.data[0]) {
@@ -808,7 +830,7 @@ async function syncPass() {
       if (check.row && patchMatchesRow(updates[id], check.row)) error = null;
     }
     if (error) {
-      syncFailure(error);
+      syncFailure(error, "update");
       return { changed, continue: false };
     }
     // Keep a patch that arrived while this update was in flight; the next
@@ -1109,6 +1131,9 @@ async function probeEndpoint(label, url, init = {}) {
 const CONTROL_PROBE_URL = "https://www.gstatic.com/generate_204";
 const CONTROL_PROBE_FALLBACK_URL = "https://cloudflare.com/cdn-cgi/trace";
 const DIAGNOSIS_TTL_MS = 5 * 60 * 1000;
+// A failure asks for a verdict that describes right now; only a probe younger
+// than this may stand in for a fresh one, so retries cannot re-probe storm.
+const DIAGNOSIS_LIVE_REUSE_MS = 15000;
 const CLOCK_SKEW_LIMIT_MS = 5 * 60 * 1000;
 
 async function probeInternet() {
@@ -1229,11 +1254,13 @@ function saveDiagnosis(diagnosis) {
   } catch (_) {}
 }
 
-function refreshSyncDiagnosis() {
+function refreshSyncDiagnosis(options = {}) {
   const last = readLastDiagnosis();
   // A verdict cached before the write probe existed has no write result; do
   // not let it answer for this build and hide the failing hop again.
-  if (last && typeof last.write === "boolean" && Date.now() - last.at < DIAGNOSIS_TTL_MS) {
+  const usable = !!last && typeof last.write === "boolean";
+  const maxAge = options.live ? DIAGNOSIS_LIVE_REUSE_MS : DIAGNOSIS_TTL_MS;
+  if (usable && Date.now() - last.at < maxAge) {
     return Promise.resolve(last);
   }
   if (diagnosisInFlight) return diagnosisInFlight;
@@ -1355,7 +1382,13 @@ function formatConnectionReport(report) {
   if (report.session.expiresAt) lines.push("Session expires: " + report.session.expiresAt);
   lines.push(`Pending: ${report.pending.inserts} insert(s), ${report.pending.updates} update(s), ${report.pending.deletes} delete(s)`);
   if (report.lastError) {
-    lines.push("Last failure: " + new Date(report.lastError.at).toLocaleString() + " — " + report.lastError.message);
+    const where = [
+      report.lastError.op,
+      report.lastError.status ? "HTTP " + report.lastError.status : null,
+      report.lastError.code,
+    ].filter(Boolean).join(", ");
+    lines.push("Last failure: " + new Date(report.lastError.at).toLocaleString()
+      + (where ? ` (${where})` : "") + " — " + report.lastError.message);
   }
   lines.push("Online: " + report.online);
   lines.push("Service worker: " + report.serviceWorker);
