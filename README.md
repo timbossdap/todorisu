@@ -52,6 +52,24 @@ Android 14+ also requires the "Alarms & reminders" special access for exact timi
 ### A note on limits
 This is a solid personal-use setup, not a polished commercial app — e.g. there's no password reset flow yet. Per-task reminders support "at due time", relative times, and a custom date/time; Settings → Reminders also has a default for new tasks.
 
+## Optional: Mizukanvas Canvas capture
+
+Mizukanvas is a separate CLI + Firefox extension that captures Canvas assignments into Todorisu. It only reads Canvas; it never writes there.
+
+1. In Supabase → SQL Editor, run `supabase/migration_v5_mizukanvas.sql` (safe to re-run).
+2. From this repository, deploy the device-session function with the Supabase CLI (run `supabase link --project-ref <your-project-ref>` first if this checkout is not linked):
+   ```bash
+   supabase functions deploy device-session
+   ```
+   The function uses Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; no extra secrets are needed. Never put the service-role key in `web/config.js`.
+3. In Todorisu, open **Settings → Devices → Add device**.
+4. Copy the one-time code and run, on the computer with Mizukanvas:
+   ```bash
+   mizukanvas auth pair --code XXXX-XXXX-XXXX
+   ```
+
+The code expires after five minutes and is shown once. Mizukanvas gets its own Supabase session, so your Todorisu browser stays signed in.
+
 ## What's new: themes, smart dates, tags, repeating tasks
 
 - **Settings page** (sidebar → Settings): light/dark/system mode, plus 7 Material You–style color schemes. Preference is saved per-device (localStorage), applied instantly, and works the same inside the Android WebView.

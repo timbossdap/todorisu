@@ -796,6 +796,31 @@ function renderSettingsTabContent(tab) {
       if (typeof openCalendarModal === "function") openCalendarModal();
     });
 
+  } else if (tab === "devices") {
+    container.innerHTML = `
+      <div class="settings-group-heading" style="margin-top: 0;">Devices</div>
+      <div class="settings-subtext">Pair the Mizukanvas browser extension with this Todorisu account. Captures become tasks here; Canvas stays read-only.</div>
+
+      <div style="margin-top: 16px;">
+        ${typeof renderMizukanvasDeviceCard === "function"
+          ? renderMizukanvasDeviceCard()
+          : '<div style="background:#242424; border:1px solid #444; border-radius:8px; padding:16px; color:#ff9b9b; font-size:13px;">Device pairing did not load. Reload the page and try again.</div>'}
+      </div>
+
+      <details class="outlook-help-dropdown" style="margin-top: 18px; border-top: 1px solid #333; padding-top: 12px;">
+        <summary>How device pairing works</summary>
+        <ol>
+          <li>Click <strong>Add device</strong> to create a one-time code. It expires after five minutes and is shown only once.</li>
+          <li>On the computer running Mizukanvas, run the printed <code>mizukanvas auth pair --code ...</code> command.</li>
+          <li>Mizukanvas receives its own Supabase session, so this browser stays signed in.</li>
+          <li>Captured Canvas assignments appear here as tasks. Canvas is never modified.</li>
+        </ol>
+      </details>
+    `;
+
+    if (typeof wireMizukanvasDeviceCard === "function") {
+      wireMizukanvasDeviceCard(container);
+    }
   } else if (tab === "account") {
     renderAccountTab(container);
   } else if (tab === "general") {
