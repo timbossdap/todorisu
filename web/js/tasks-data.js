@@ -438,10 +438,11 @@ function syncFailure(error) {
           : "Cloud sync failed: " + detail + " — changes saved locally",
       "warning"
     );
-    // Replace the generic toast with the actual cause once the control probe
-    // says whether the phone reached anything at all.
+    // Always replace the generic toast with whatever the diagnosis found.
+    // Staying silent when every probe answered left the user staring at
+    // "no reply from Supabase" with nothing to act on.
     refreshSyncDiagnosis().then((diagnosis) => {
-      if (!diagnosis || !diagnosis.blockedAt) return;
+      if (!diagnosis || !diagnosis.toast) return;
       updateSyncStatus("Sync failed", diagnosis.verdict);
       showSyncFailureToast(diagnosis.toast, "warning");
     }).catch(() => {});
@@ -1137,6 +1138,7 @@ async function runNetworkDiagnosis() {
   const internet = await probeInternet();
   let health = null;
   let read = null;
+  let write = null;
   if (internet.responded) {
     health = await probeEndpoint("Supabase host", `${SUPABASE_URL}/auth/v1/health`);
     if (health.responded) {
@@ -1144,6 +1146,24 @@ async function runNetworkDiagnosis() {
         "Supabase read",
         `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`,
         { headers: { apikey: SUPABASE_ANON_KEY } }
+      );
+    }
+    // Reads and writes take different paths: a preflight cache, a proxy or an
+    // HTTP/3 middlebox can pass GETs and drop PATCH/POST. Only a real write
+    // tells the two apart, so probe one that matches zero rows.
+    if (read && read.responded) {
+      write = await probeEndpoint(
+        "Supabase write",
+        `${SUPABASE_URL}/rest/v1/tasks?id=eq.${ZERO_UUID}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({ priority: 4 }),
+        }
       );
     }
   }
@@ -1154,10 +1174,11 @@ async function runNetworkDiagnosis() {
     internet: internet.responded,
     health: health ? health.responded : false,
     read: read ? read.responded : false,
+    write: write ? write.responded : false,
     clockSkewMs: skew,
     blockedAt: null,
-    verdict: "Supabase is reachable right now, so the failure is intermittent.",
-    remedy: "Retry in a moment; queued changes send as soon as the connection allows it.",
+    verdict: "Supabase answers reads and writes right now, so the last failure was a dropped connection.",
+    remedy: "Retry in a moment; the change sends as soon as the connection allows it.",
     toast: "Cloud sync failed — Supabase dropped the request; changes saved locally",
   };
 
@@ -1176,6 +1197,13 @@ async function runNetworkDiagnosis() {
     diagnosis.verdict = "Supabase answers, but its task API does not — a proxy or request filter is intercepting it.";
     diagnosis.remedy = "Turn off VPN/proxy extensions and any data-saving proxy, then retry.";
     diagnosis.toast = "Cloud sync failed: the network is blocking Supabase's API — changes saved locally";
+  } else if (write && !write.responded) {
+    diagnosis.blockedAt = "write";
+    diagnosis.verdict = "Reads reach Supabase, but writes never get a reply:" +
+      ` the PATCH probe failed with ${write.detail}.`;
+    diagnosis.remedy = "Turn off VPNs, data saving/Lite mode, ad blockers and any proxy, then retry." +
+      " If it keeps failing, use Settings > Copy unsynced changes and sync from another device.";
+    diagnosis.toast = "Cloud sync failed: this phone can read Supabase but not write to it — changes saved locally";
   }
 
   if (skew !== null && Math.abs(skew) > CLOCK_SKEW_LIMIT_MS) {
@@ -1184,8 +1212,6 @@ async function runNetworkDiagnosis() {
     diagnosis.verdict += ` This device's clock is ${minutes} minute${minutes === 1 ? "" : "s"} off, which breaks secure requests to Supabase.`;
     diagnosis.remedy = "Set the phone's date and time to automatic, then retry. " + diagnosis.remedy;
   }
-
-  if (read && read.responded) diagnosis.blockedAt = null;
 
   return diagnosis;
 }
@@ -1205,7 +1231,11 @@ function saveDiagnosis(diagnosis) {
 
 function refreshSyncDiagnosis() {
   const last = readLastDiagnosis();
-  if (last && Date.now() - last.at < DIAGNOSIS_TTL_MS) return Promise.resolve(last);
+  // A verdict cached before the write probe existed has no write result; do
+  // not let it answer for this build and hide the failing hop again.
+  if (last && typeof last.write === "boolean" && Date.now() - last.at < DIAGNOSIS_TTL_MS) {
+    return Promise.resolve(last);
+  }
   if (diagnosisInFlight) return diagnosisInFlight;
   diagnosisInFlight = runNetworkDiagnosis()
     .then((diagnosis) => {

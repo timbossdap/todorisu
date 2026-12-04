@@ -1,32 +1,37 @@
-const CACHE = "tasks-v21";
+const CACHE = "tasks-v22";
+// Must match the ?v= in index.html, otherwise a phone can precache one build
+// and run another, which is how a shipped fix keeps producing the old toast.
+const V = "22";
 const FILES = [
   "./index.html",
   "./idle-game.html",
   "./outlook-addin.html",
-  "./style.css",
-  "./config.js",
-  "./theme.js",
   "./manifest.json",
-  "./js/state.js",
-  "./js/calendar-manager.js",
-  "./js/date-utils.js",
-  "./js/date-picker.js",
-  "./js/tasks-data.js",
-  "./js/smart-input.js",
-  "./js/task-edit.js",
-  "./js/view-upcoming.js",
-  "./js/view-standard.js",
-  "./js/view-filters.js",
-  "./js/view-reporting.js",
-  "./js/render-core.js",
-  "./js/nav-controls.js",
-  "./js/profile-settings.js",
-  "./js/sidebar.js",
-  "./js/search.js",
-  "./js/export.js",
-  "./js/keyboard-shortcuts.js",
-  "./js/notifications.js",
-  "./js/auth.js"
+  ...[
+    "style.css",
+    "config.js",
+    "theme.js",
+    "js/state.js",
+    "js/calendar-manager.js",
+    "js/date-utils.js",
+    "js/date-picker.js",
+    "js/tasks-data.js",
+    "js/smart-input.js",
+    "js/task-edit.js",
+    "js/view-upcoming.js",
+    "js/view-standard.js",
+    "js/view-filters.js",
+    "js/view-reporting.js",
+    "js/render-core.js",
+    "js/nav-controls.js",
+    "js/profile-settings.js",
+    "js/sidebar.js",
+    "js/search.js",
+    "js/export.js",
+    "js/keyboard-shortcuts.js",
+    "js/notifications.js",
+    "js/auth.js",
+  ].map((file) => `./${file}?v=${V}`),
 ];
 
 self.addEventListener("install", (e) => {
