@@ -1136,7 +1136,7 @@ function scheduleStoredAvatarCompaction(user) {
   const meta = (user && user.user_metadata) || {};
   const avatarUrl = meta.avatar_url;
   if (typeof avatarUrl !== "string" || !avatarUrl.startsWith("data:image/")) return;
-  if (avatarUrl.length <= 16000) return;
+  if (avatarUrl.length <= AVATAR_DATA_URL_LIMIT) return;
   if (!user.id || storedAvatarCompactionTriedFor === user.id || storedAvatarCompactionInFlight) return;
   storedAvatarCompactionTriedFor = user.id;
   storedAvatarCompactionInFlight = true;
@@ -1146,7 +1146,7 @@ function scheduleStoredAvatarCompaction(user) {
     try {
       const compact = await shrinkAvatarDataUrl(avatarUrl);
       if (typeof compact !== "string" || compact.length >= avatarUrl.length) return;
-      if (compact.length > 16000) return;
+      if (compact.length > AVATAR_DATA_URL_LIMIT) return;
       const { data, error } = await sb.auth.updateUser({ data: { avatar_url: compact } });
       if (error || !data || !data.user) return;
       currentUser = data.user;
@@ -1168,6 +1168,13 @@ function cloudSyncSummaryText() {
   const last = readLastSyncError();
   const parts = [];
   if (status) parts.push(`Status: ${status}.`);
+  // A token past the header limit fails before any request is sent, so
+  // "Everything is synced" would be a lie while nothing reaches Supabase.
+  const tokenDiagnosis = typeof readLastDiagnosis === "function" ? readLastDiagnosis() : null;
+  const tokenTooLarge = !!tokenDiagnosis && tokenDiagnosis.blockedAt === "auth-token";
+  if (tokenTooLarge) {
+    parts.push(`Your sign-in token is ${tokenDiagnosis.tokenLength} characters because a photo is stored in the account metadata, so every signed-in request is dropped. Run supabase/fix_avatar_metadata.sql in the Supabase SQL editor, then sign out and back in.`);
+  }
   parts.push(count
     ? `${count} change${count === 1 ? "" : "s"} waiting to sync.`
     : "Everything is synced.");
@@ -1183,7 +1190,7 @@ function cloudSyncSummaryText() {
   }
   // Only relevant while something is stuck; a healthy sync should not keep
   // showing an old network problem.
-  const diagnosis = count > 0 && typeof readLastDiagnosis === "function" ? readLastDiagnosis() : null;
+  const diagnosis = count > 0 && !tokenTooLarge && typeof readLastDiagnosis === "function" ? readLastDiagnosis() : null;
   if (diagnosis && diagnosis.verdict) {
     parts.push(`Diagnosis: ${diagnosis.verdict}`);
     if (diagnosis.remedy) parts.push(`Fix: ${diagnosis.remedy}`);
@@ -1215,6 +1222,7 @@ function renderAccountTab(container) {
       <button class="btn btn-secondary" id="cloudSyncRetryBtn">Retry now</button>
       <button class="btn btn-secondary" id="cloudSyncExportBtn">Export unsynced</button>
       <button class="btn btn-secondary" id="cloudSyncCopyBtn" style="display: none;">Copy report</button>
+      <button class="btn btn-secondary" id="cloudSyncFixSqlBtn" style="display: none;">Copy fix SQL</button>
     </div>
     <pre id="cloudSyncReport" style="display: none; margin-top: 12px; padding: 10px; background: #1e1e1e; border: 1px solid #333; border-radius: 6px; color: #bbb; white-space: pre-wrap; word-break: break-word; max-height: 280px; overflow: auto; font-size: 11px; line-height: 1.5;"></pre>
 
@@ -1332,6 +1340,20 @@ function wireAccountTabEvents(container) {
     button.textContent = "Retry now";
   });
 
+  const fixSqlBtn = $("cloudSyncFixSqlBtn");
+  if (fixSqlBtn) {
+    const savedDiagnosis = typeof readLastDiagnosis === "function" ? readLastDiagnosis() : null;
+    fixSqlBtn.style.display = savedDiagnosis && savedDiagnosis.blockedAt === "auth-token" ? "" : "none";
+    fixSqlBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(LARGE_AVATAR_FIX_SQL);
+        showSyncToast("Fix SQL copied — run it in the Supabase SQL editor", "success");
+      } catch (_) {
+        window.prompt("Run this in the Supabase SQL editor:", LARGE_AVATAR_FIX_SQL);
+      }
+    });
+  }
+
   $("cloudSyncExportBtn")?.addEventListener("click", () => {
     const count = exportPendingChanges();
     showSyncToast(count
@@ -1370,28 +1392,54 @@ function wireAccountTabEvents(container) {
   $("accountDeleteBtn")?.addEventListener("click", handleAccountDelete);
 }
 
+// Supabase copies user_metadata into every access token, so a photo kept
+// there as a data URL inflates the Authorization header on every request.
+// Build 27 measured a 110,835-char token (a ~80 KB photo) and every
+// signed-in request was dropped before it left the browser. Photos are
+// therefore shrunk hard: try each size and keep the first that fits.
+const AVATAR_DATA_URL_LIMIT = 4000;
+const LARGE_AVATAR_FIX_SQL = [
+  "-- Todorisu: remove a photo that grew the access token too large.",
+  "-- Run once in the Supabase SQL editor, then sign out and sign back in.",
+  "update auth.users",
+  "   set raw_user_meta_data = raw_user_meta_data - 'avatar_url'",
+  " where raw_user_meta_data ->> 'avatar_url' like 'data:%';",
+].join("\n");
+const AVATAR_SHRINK_STEPS = [
+  { size: 96, quality: 0.7 },
+  { size: 64, quality: 0.62 },
+  { size: 48, quality: 0.55 },
+  { size: 32, quality: 0.45 },
+];
+
 async function shrinkAvatarDataUrl(rawDataUrl) {
   if (typeof Image !== "function" || typeof document === "undefined") return rawDataUrl;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const max = 96;
-        const scale = Math.min(1, max / Math.max(img.width || max, img.height || max));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round((img.width || max) * scale));
-        canvas.height = Math.max(1, Math.round((img.height || max) * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) { resolve(rawDataUrl); return; }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.78));
-      } catch (_) {
-        resolve(rawDataUrl);
-      }
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
+  const img = await new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = rawDataUrl;
   });
+  if (!img) return rawDataUrl;
+  let smallest = rawDataUrl;
+  for (const step of AVATAR_SHRINK_STEPS) {
+    try {
+      const scale = Math.min(1, step.size / Math.max(img.width || step.size, img.height || step.size));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((img.width || step.size) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || step.size) * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) break;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", step.quality);
+      if (typeof dataUrl !== "string") break;
+      if (dataUrl.length < smallest.length) smallest = dataUrl;
+      if (dataUrl.length <= AVATAR_DATA_URL_LIMIT) return dataUrl;
+    } catch (_) {
+      break;
+    }
+  }
+  return smallest;
 }
 
 async function handleAccountAvatarChange(e) {
@@ -1411,7 +1459,7 @@ async function handleAccountAvatarChange(e) {
   // user_metadata is embedded in every Supabase JWT; large data URLs bloat
   // Authorization headers past proxy/Cloudflare limits and break sync writes.
   const dataUrl = await shrinkAvatarDataUrl(rawDataUrl);
-  if (typeof dataUrl !== "string" || dataUrl.length > 16000) {
+  if (typeof dataUrl !== "string" || dataUrl.length > AVATAR_DATA_URL_LIMIT) {
     alert("Could not compress that photo small enough for sync headers. Please choose a smaller image.");
     e.target.value = "";
     return;

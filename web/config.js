@@ -3,4 +3,4 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 // Bump together with sw.js CACHE/V and the ?v= in index.html. Settings shows
 // this number, so a screenshot always says which build produced a message and
 // an old cached build cannot pass for a new one.
-const APP_BUILD = "27";
+const APP_BUILD = "28";

@@ -1733,7 +1733,7 @@ async function runNetworkDiagnosis() {
   } else if (signed && !signed.authRead.responded && signed.shortRead && signed.shortRead.responded) {
     diagnosis.blockedAt = "auth-token";
     diagnosis.verdict = `Your ${tokenLength}-char access token got no reply, while the first ${signed.shortTokenLength} chars of the same token did (HTTP ${signed.shortRead.status}) — the token is too large for this path.`;
-    diagnosis.remedy = "The token carries your profile photo: open the Supabase dashboard, Authentication > Users, edit your user and delete avatar_url from the metadata, then sign out and back in here.";
+    diagnosis.remedy = "The token carries your profile photo: run supabase/fix_avatar_metadata.sql in the Supabase SQL editor (it removes data-URL avatars), then sign out and back in here.";
     diagnosis.toast = "Cloud sync failed: your sign-in token is too large — changes saved locally";
   } else if (signed && !signed.authRead.responded) {
     diagnosis.blockedAt = "auth-read";
