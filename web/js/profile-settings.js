@@ -1137,6 +1137,13 @@ function cloudSyncSummaryText() {
   if (last) {
     parts.push(`Last failure ${new Date(last.at).toLocaleTimeString()}: ${last.message}`);
   }
+  // Only relevant while something is stuck; a healthy sync should not keep
+  // showing an old network problem.
+  const diagnosis = count > 0 && typeof readLastDiagnosis === "function" ? readLastDiagnosis() : null;
+  if (diagnosis && diagnosis.verdict) {
+    parts.push(`Diagnosis: ${diagnosis.verdict}`);
+    if (diagnosis.remedy) parts.push(`Fix: ${diagnosis.remedy}`);
+  }
   return parts.join(" ");
 }
 
@@ -1241,7 +1248,7 @@ function wireAccountTabEvents(container) {
     button.disabled = true;
     button.textContent = "Testing…";
     reportEl.style.display = "block";
-    reportEl.textContent = "Checking host, read and write paths…";
+    reportEl.textContent = "Checking internet, Supabase host, read and write paths…";
     try {
       const report = await testSupabaseConnection();
       lastSyncReportText = formatConnectionReport(report);

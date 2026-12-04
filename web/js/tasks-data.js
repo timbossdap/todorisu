@@ -10,6 +10,7 @@ const PENDING_UPDATES_PREFIX = "tasks_pending_updates:";
 const PENDING_DELETES_PREFIX = "tasks_pending_deletes:";
 const LEGACY_PENDING_TASKS_KEY = "tasks_pending_inserts";
 const LAST_SYNC_ERROR_KEY = "tasks_last_sync_error";
+const LAST_SYNC_DIAGNOSIS_KEY = "tasks_last_sync_diagnosis";
 // The first Supabase request after opening the Android app can be slow while
 // the WebView resolves DNS/TLS or supabase-js refreshes the session. One
 // bounded retry avoids showing a false "timed out" error on a cold start.
@@ -437,6 +438,13 @@ function syncFailure(error) {
           : "Cloud sync failed: " + detail + " — changes saved locally",
       "warning"
     );
+    // Replace the generic toast with the actual cause once the control probe
+    // says whether the phone reached anything at all.
+    refreshSyncDiagnosis().then((diagnosis) => {
+      if (!diagnosis || !diagnosis.blockedAt) return;
+      updateSyncStatus("Sync failed", diagnosis.verdict);
+      showSyncFailureToast(diagnosis.toast, "warning");
+    }).catch(() => {});
   } else {
     updateSyncStatus("Sync failed", message);
     showSyncFailureToast("Cloud sync failed: " + message, "error");
@@ -1075,6 +1083,7 @@ async function probeEndpoint(label, url, init = {}) {
       responded: true,
       status: response.status,
       type: response.type,
+      serverDate: response.headers.get("date") || null,
       ms: Math.round(probeClock() - started),
       detail: body.replace(/\s+/g, " ").slice(0, 160),
     };
@@ -1092,10 +1101,129 @@ async function probeEndpoint(label, url, init = {}) {
   }
 }
 
-// Three stages: can the browser reach the host at all, do reads complete the
-// CORS round trip, and does a write get a reply. Firefox reports both a
-// failed preflight and a blocked write as "NetworkError when attempting to
-// fetch resource", so each stage is measured separately.
+// "No reply" has three very different causes: the device is offline, this
+// network blocks Supabase by name, or something between the two filters the
+// API path. A control request to an unrelated host separates them, so a
+// failing phone gets an explanation instead of a generic network error.
+const CONTROL_PROBE_URL = "https://www.gstatic.com/generate_204";
+const CONTROL_PROBE_FALLBACK_URL = "https://cloudflare.com/cdn-cgi/trace";
+const DIAGNOSIS_TTL_MS = 5 * 60 * 1000;
+const CLOCK_SKEW_LIMIT_MS = 5 * 60 * 1000;
+
+async function probeInternet() {
+  const control = await probeEndpoint(
+    "1. Internet (control host)",
+    CONTROL_PROBE_URL,
+    { mode: "no-cors" }
+  );
+  if (control.responded) return control;
+  return probeEndpoint(
+    "1. Internet (control host)",
+    CONTROL_PROBE_FALLBACK_URL,
+    { mode: "no-cors" }
+  );
+}
+
+// A wrong device clock breaks TLS to every secure host, which the browser
+// reports the same way it reports a blocked connection.
+function clockSkew(serverDate) {
+  if (!serverDate) return null;
+  const server = Date.parse(serverDate);
+  if (!Number.isFinite(server)) return null;
+  return Date.now() - server;
+}
+
+async function runNetworkDiagnosis() {
+  const internet = await probeInternet();
+  let health = null;
+  let read = null;
+  if (internet.responded) {
+    health = await probeEndpoint("Supabase host", `${SUPABASE_URL}/auth/v1/health`);
+    if (health.responded) {
+      read = await probeEndpoint(
+        "Supabase read",
+        `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`,
+        { headers: { apikey: SUPABASE_ANON_KEY } }
+      );
+    }
+  }
+
+  const skew = health ? clockSkew(health.serverDate) : null;
+  const diagnosis = {
+    at: Date.now(),
+    internet: internet.responded,
+    health: health ? health.responded : false,
+    read: read ? read.responded : false,
+    clockSkewMs: skew,
+    blockedAt: null,
+    verdict: "Supabase is reachable right now, so the failure is intermittent.",
+    remedy: "Retry in a moment; queued changes send as soon as the connection allows it.",
+    toast: "Cloud sync failed — Supabase dropped the request; changes saved locally",
+  };
+
+  if (!internet.responded) {
+    diagnosis.blockedAt = "device";
+    diagnosis.verdict = "This device could not load any site at all — no internet, a broken VPN, or a wrong device clock.";
+    diagnosis.remedy = "Check Wi-Fi/mobile data, turn off any VPN, then retry. If other apps work, set the phone's date and time to automatic.";
+    diagnosis.toast = "Cloud sync failed: this phone can't reach the internet — changes saved locally";
+  } else if (!health || !health.responded) {
+    diagnosis.blockedAt = "host";
+    diagnosis.verdict = "Other sites load, but this device cannot reach Supabase.";
+    diagnosis.remedy = "Turn off VPNs, private DNS (AdGuard/NextDNS/Cloudflare) and content blockers, or switch between Wi-Fi and mobile data, then retry.";
+    diagnosis.toast = "Cloud sync failed: this phone can't reach Supabase (VPN/DNS?) — changes saved locally";
+  } else if (!read || !read.responded) {
+    diagnosis.blockedAt = "api";
+    diagnosis.verdict = "Supabase answers, but its task API does not — a proxy or request filter is intercepting it.";
+    diagnosis.remedy = "Turn off VPN/proxy extensions and any data-saving proxy, then retry.";
+    diagnosis.toast = "Cloud sync failed: the network is blocking Supabase's API — changes saved locally";
+  }
+
+  if (skew !== null && Math.abs(skew) > CLOCK_SKEW_LIMIT_MS) {
+    const minutes = Math.round(Math.abs(skew) / 60000);
+    diagnosis.clockOff = true;
+    diagnosis.verdict += ` This device's clock is ${minutes} minute${minutes === 1 ? "" : "s"} off, which breaks secure requests to Supabase.`;
+    diagnosis.remedy = "Set the phone's date and time to automatic, then retry. " + diagnosis.remedy;
+  }
+
+  if (read && read.responded) diagnosis.blockedAt = null;
+
+  return diagnosis;
+}
+
+let diagnosisInFlight = null;
+
+function readLastDiagnosis() {
+  const value = readJson(LAST_SYNC_DIAGNOSIS_KEY, null);
+  return value && typeof value === "object" ? value : null;
+}
+
+function saveDiagnosis(diagnosis) {
+  try {
+    localStorage.setItem(LAST_SYNC_DIAGNOSIS_KEY, JSON.stringify(diagnosis));
+  } catch (_) {}
+}
+
+function refreshSyncDiagnosis() {
+  const last = readLastDiagnosis();
+  if (last && Date.now() - last.at < DIAGNOSIS_TTL_MS) return Promise.resolve(last);
+  if (diagnosisInFlight) return diagnosisInFlight;
+  diagnosisInFlight = runNetworkDiagnosis()
+    .then((diagnosis) => {
+      saveDiagnosis(diagnosis);
+      return diagnosis;
+    })
+    .catch(() => null)
+    .finally(() => {
+      diagnosisInFlight = null;
+    });
+  return diagnosisInFlight;
+}
+
+// Four stages: can this device load anything, can it reach Supabase at all,
+// do reads complete the CORS round trip, and does a write get a reply.
+// Firefox reports both a failed preflight and a blocked write as
+// "NetworkError when attempting to fetch resource", so each stage is
+// measured separately.
 async function testSupabaseConnection() {
   const startedAt = Date.now();
   let session = null;
@@ -1109,17 +1237,18 @@ async function testSupabaseConnection() {
     ? { ...baseHeaders, Authorization: "Bearer " + session.access_token }
     : baseHeaders;
 
+  const internet = await probeInternet();
   const health = await probeEndpoint(
-    "1. Supabase host (DNS + TLS)",
+    "2. Supabase host (DNS + TLS)",
     `${SUPABASE_URL}/auth/v1/health`
   );
   const read = await probeEndpoint(
-    "2. Read tasks (CORS preflight + GET)",
+    "3. Read tasks (CORS preflight + GET)",
     `${SUPABASE_URL}/rest/v1/tasks?select=id&limit=1`,
     { headers: authHeaders }
   );
   const write = await probeEndpoint(
-    "3. Write access (CORS preflight + PATCH, matches 0 rows)",
+    "4. Write access (CORS preflight + PATCH, matches 0 rows)",
     `${SUPABASE_URL}/rest/v1/tasks?id=eq.${ZERO_UUID}`,
     {
       method: "PATCH",
@@ -1129,8 +1258,10 @@ async function testSupabaseConnection() {
   );
 
   let verdict;
-  if (!health.responded) {
-    verdict = "This browser cannot reach Supabase at all — DNS, a VPN/proxy, a firewall or an extension is blocking the host before any request is sent.";
+  if (!internet.responded) {
+    verdict = "This device cannot load any site right now — no internet, a VPN, or a wrong device clock. Fix that before blaming Supabase.";
+  } else if (!health.responded) {
+    verdict = "Other sites load, but Supabase does not: DNS, private DNS, a VPN/proxy, a content blocker or a firewall is blocking krhdqranidmepepyuxti.supabase.co on this device.";
   } else if (write.responded && (write.status === 401 || write.status === 403)) {
     verdict = "Supabase rejected the write credentials. Sign out and back in, then test again.";
   } else if (!read.responded) {
@@ -1143,10 +1274,17 @@ async function testSupabaseConnection() {
     verdict = "All three stages answered — writes reach Supabase from this browser, so any failure is intermittent.";
   }
 
+  const skew = clockSkew(health.serverDate);
+  if (skew !== null && Math.abs(skew) > CLOCK_SKEW_LIMIT_MS) {
+    const minutes = Math.round(Math.abs(skew) / 60000);
+    verdict += ` The device clock is ${minutes} minute${minutes === 1 ? "" : "s"} off, which alone can break secure requests.`;
+  }
+
   return {
     at: startedAt,
     verdict,
-    steps: [health, read, write],
+    steps: [internet, health, read, write],
+    clockSkewMs: skew,
     session: {
       signedIn: !!session,
       email: (currentUser && currentUser.email) || (session && session.user && session.user.email) || null,
@@ -1173,9 +1311,15 @@ function formatConnectionReport(report) {
   lines.push("Verdict: " + report.verdict);
   lines.push("");
   report.steps.forEach(step => {
-    lines.push(`${step.label}: ${step.responded ? "HTTP " + step.status : "NO RESPONSE"} (${step.ms} ms)`);
+    const result = step.responded
+      ? (step.status ? "HTTP " + step.status : "reachable")
+      : "NO RESPONSE";
+    lines.push(`${step.label}: ${result} (${step.ms} ms)`);
     if (step.detail) lines.push("   " + step.detail);
   });
+  if (typeof report.clockSkewMs === "number") {
+    lines.push("Device clock offset: " + Math.round(report.clockSkewMs / 1000) + " s");
+  }
   lines.push("");
   lines.push("Signed in: " + (report.session.signedIn ? (report.session.email || "yes") : "no"));
   if (report.session.expiresAt) lines.push("Session expires: " + report.session.expiresAt);
@@ -1187,6 +1331,13 @@ function formatConnectionReport(report) {
   lines.push("Service worker: " + report.serviceWorker);
   lines.push("Browser: " + report.browser);
   if (report.page) lines.push("Page: " + report.page);
+  const diagnosis = readLastDiagnosis();
+  if (diagnosis && diagnosis.verdict) {
+    lines.push("");
+    lines.push("Last automatic diagnosis (" + new Date(diagnosis.at).toLocaleString() + "):");
+    lines.push("  " + diagnosis.verdict);
+    if (diagnosis.remedy) lines.push("  Fix: " + diagnosis.remedy);
+  }
   return lines.join("\n");
 }
 
@@ -1200,6 +1351,7 @@ function exportPendingChanges() {
     pending_updates: getPendingUpdates(),
     pending_deletes: getPendingDeletes(),
     last_error: readLastSyncError(),
+    last_diagnosis: readLastDiagnosis(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
