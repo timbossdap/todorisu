@@ -75,10 +75,16 @@ $("displayShowCalendar").addEventListener("change", (e) => {
   render();
 });
 
+function setShowCompletedTasks(value) {
+  showCompletedTasks = value;
+  localStorage.setItem("tasks_show_completed", value ? "true" : "false");
+  $("displayShowCompleted").checked = value;
+  render();
+}
+
 $("displayShowCompleted").checked = showCompletedTasks;
 $("displayShowCompleted").addEventListener("change", (e) => {
-  showCompletedTasks = e.target.checked;
-  render();
+  setShowCompletedTasks(e.target.checked);
 });
 
 $("displayManageCalendar").addEventListener("click", () => {
@@ -217,9 +223,7 @@ function saveQuickAdd() {
 }
 
 $("toggleCompleted").addEventListener("click", () => {
-  showCompletedTasks = !showCompletedTasks;
-  $("displayShowCompleted").checked = showCompletedTasks;
-  render();
+  setShowCompletedTasks(!showCompletedTasks);
 });
 
 // ============================================================

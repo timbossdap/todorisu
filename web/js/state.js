@@ -48,7 +48,7 @@ let selectedWeekStart = getMonday(new Date());
 let isOverdueCollapsed = false;
 let collapsedCalendarDays = {};
 let showCalendarEvents = localStorage.getItem("tasks_show_calendar") !== "false";
-let showCompletedTasks = false;
+let showCompletedTasks = localStorage.getItem("tasks_show_completed") === "true";
 
 function recordRecentView(name) {
   if (!name) return;
