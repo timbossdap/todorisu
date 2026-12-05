@@ -32,7 +32,7 @@ todorisu/
 │       ├── profile-settings.js  # Profile dropdown and settings modal tabs
 │       ├── render-core.js       # Main view coordinator and badge counter updater
 │       ├── search.js            # Command palette (Cmd+K) & global quick-search modal
-│       ├── word-editor.js       # Full-screen Word notes editor (Vim motions, .docx import)
+│       ├── word-editor.js       # Full-screen Word editor (Vim, .docx import/export, folder auto-save)
 │       ├── sidebar.js           # Sidebar collapse toggle and mobile drawer
 │       ├── smart-input.js       # Natural language parser (Chrono date, priority, tags, project)
 │       ├── state.js             # Shared reactive state, DOM helper, client instances
@@ -180,6 +180,8 @@ The application logic was modularized into 19 focused JavaScript files loaded in
   - `wordAddComment()`/`wordShowComments()`, `wordSetSuggesting()`, `wordAcceptAllChanges()`/`wordRejectAllChanges()`: inline comments and suggestion markup (`word-insertion`/`word-deletion`).
   - `wordOpenImmersive()`/`wordToggleReadAloud()`, `wordToggleReadingView()`, `wordToggleNavigation()`/`wordRenderNavigation()`, `wordToggleDarkMode()`: reading modes and the heading outline.
   - `wordImportDocx(file)`: mammoth `.docx` conversion, sanitizing and oversize-image trimming.
+  - `wordExportDocx()` / `wordBuildDocxBlob()`: on-demand `docx@9.16.2` HTML-to-OOXML export with headings, lists, tables, links, data images, page breaks, headers/footers/page numbers and page setup. `wordDocxPrepareHtml()` accepts suggestions, drops deletions and embeds remote images where CORS allows.
+  - `wordChooseAutoSaveFolder()` / `wordAutoSaveToFolder()`: File System Access API directory handle stored in IndexedDB (`todorisu_word_fs`); writes `<title>.docx` after local saves and can target a OneDrive-synced folder. `wordReconnectAutoSaveFolder()` re-requests `readwrite` permission from a user gesture; `wordTurnOffAutoSaveFolder()` clears the handle.
   - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`, `wordCopyPlainText()`: `.html`, `.md`, `.txt` and print.
   - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `O` opens a line above and `o` below. A document-level keydown fallback routes normal-mode keys when focus drifts to the page chrome. `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet. `wordCaretBox()`/`wordDrawVimCursor()` position the block cursor overlay (`#wordVimCursor`) in normal and visual modes.
   - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the remaining View/Layout controls.

@@ -3708,7 +3708,7 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 .word-group-row { display: flex; align-items: center; gap: 3px; }
 .word-group-label {
   font-family: var(--font-label);
-  font-size: 9px;
+  font-size: 13.5px;
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--app-text-muted);
@@ -3743,19 +3743,19 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 .word-tool-text b,
 .word-tool-text i,
 .word-tool-text u,
-.word-tool-text s { font-size: 13.5px; line-height: 1; color: inherit; }
+.word-tool-text s { font-size: 20.25px; line-height: 1; color: inherit; }
 .word-tool-text u { text-underline-offset: 2px; }
 .word-tool-wide {
   width: auto;
-  min-width: 30px;
-  gap: 6px;
-  padding: 0 9px;
+  min-width: 34px;
+  gap: 8px;
+  padding: 0 11px;
   font-family: var(--font-body);
-  font-size: 11.5px;
+  font-size: 17.25px;
   font-weight: 600;
   color: var(--app-text-secondary);
 }
-.word-tool-wide svg { width: 14px; height: 14px; }
+.word-tool-wide svg { width: 18px; height: 18px; }
 .word-divider {
   display: inline-block;
   width: 1px;
@@ -3765,25 +3765,25 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   flex-shrink: 0;
 }
 .word-select {
-  height: 28px;
+  height: 32px;
   border: 1px solid var(--app-border-soft);
   border-radius: 8px;
   background: color-mix(in srgb, var(--app-bg) 62%, transparent);
   color: var(--app-text-primary);
   font-family: var(--font-body);
-  font-size: 11.5px;
-  padding: 0 5px;
+  font-size: 17.25px;
+  padding: 0 6px;
   outline: none;
-  max-width: 150px;
+  max-width: 190px;
   cursor: pointer;
 }
 .word-select:focus { border-color: color-mix(in srgb, var(--app-primary) 60%, transparent); }
-.word-font-family { width: 125px; }
-.word-font-size { width: 56px; }
-.word-line-height { width: 82px; }
-.word-block-style { width: 116px; }
+.word-font-family { width: 190px; }
+.word-font-size { width: 70px; }
+.word-line-height { width: 100px; }
+.word-block-style { width: 145px; }
 .word-color-tool { position: relative; padding-bottom: 4px; }
-.word-letter-a { font-size: 13px; font-weight: 700; line-height: 1; }
+.word-letter-a { font-size: 19.5px; font-weight: 700; line-height: 1; }
 .word-color-bar {
   position: absolute;
   left: 6px;
@@ -3871,6 +3871,8 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   background: var(--app-hover);
   outline: none;
 }
+.word-file-item:disabled { opacity: .42; cursor: default; }
+.word-file-item:disabled:hover { background: none; }
 .word-file-icon {
   display: inline-flex;
   align-items: center;
@@ -3894,6 +3896,7 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   padding-left: 12px;
   flex-shrink: 0;
 }
+.word-file-hint.is-on { color: var(--app-primary); }
 .word-file-chevron {
   display: inline-flex;
   color: var(--app-text-muted);
@@ -4759,7 +4762,7 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   .word-ribbon { padding: 6px 0 4px; }
   .word-group { padding: 0 6px; }
   .word-group-label { display: none; }
-  .word-tool-wide { font-size: 11px; padding: 0 7px; }
+  .word-tool-wide { font-size: 16.5px; padding: 0 9px; }
   .word-canvas { padding: 12px 8px 74px; background-size: 20px 20px; }
   .word-ruler { display: none; }
   .word-sheet { padding: 26px 22px 20px; min-height: 560px; border-radius: 10px; }
@@ -4921,7 +4924,7 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 .word-spin { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
 .word-spin > span:first-child {
   font-family: var(--font-label);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--app-text-muted);
@@ -4931,19 +4934,19 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 24px;
+  height: 30px;
   padding: 0 5px;
   border: 1px solid var(--app-border-soft);
   border-radius: 7px;
   background: color-mix(in srgb, var(--app-bg) 62%, transparent);
 }
 .word-spin-box input {
-  width: 40px;
+  width: 44px;
   border: 0;
   background: none;
   color: var(--app-text-primary);
   font-family: var(--font-body);
-  font-size: 11px;
+  font-size: 16.5px;
   text-align: right;
   outline: none;
   -moz-appearance: textfield;
@@ -4953,7 +4956,7 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 .word-spin-box em {
   font-style: normal;
   font-family: var(--font-label);
-  font-size: 8.5px;
+  font-size: 12.75px;
   color: var(--app-text-muted);
 }
 

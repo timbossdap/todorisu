@@ -7,6 +7,17 @@
 const WORD_DOCS_KEY = "tasks_word_docs";
 const WORD_ACTIVE_KEY = "tasks_word_active_doc";
 const WORD_PREFS_KEY = "tasks_word_prefs";
+const WORD_FS_DB = "todorisu_word_fs";
+const WORD_FS_STORE = "handles";
+const WORD_FS_HANDLE_KEY = "autoSaveDir";
+const WORD_DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.2/dist";
+const WORD_DOCX_STYLESHEET = `
+  a { color: #1155cc; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #999999; padding: 4pt; vertical-align: top; }
+  blockquote { margin-left: 18pt; color: #555555; }
+  pre, code { font-family: Consolas, monospace; }
+`;
 // localStorage is roughly 5 MB per origin. A document above this leaves no
 // room for the next one, so imports drop embedded photos instead of failing
 // the whole write.
@@ -63,12 +74,23 @@ const wordState = {
   tab: "home",
   wasSidebarCollapsed: false,
   mammothPromise: null,
+  docxPromise: null,
+  imageCache: {},
   savedRange: null,
   dialogConfirm: null,
   paletteItems: [],
   paletteIndex: 0,
   toolMenuKey: null,
   lastFocus: null,
+  folderHandle: null,
+  folderName: "",
+  folderPermission: "unknown",
+  folderTimer: null,
+  folderSaving: false,
+  folderPending: false,
+  folderSignature: "",
+  folderWarned: false,
+  folderDbPromise: null,
 };
 
 function wordDocEl() {
@@ -99,6 +121,7 @@ function wordBlankDoc(title) {
     footerOn: false,
     pageNumbers: "none",
     citations: [],
+    folderFile: "",
     createdAt: now,
     updatedAt: now,
     starred: false,
@@ -125,6 +148,7 @@ function wordDefaultPrefs() {
     separatePages: false,
     readingView: false,
     suggesting: false,
+    autoSaveFolder: false,
     lastLightPaper: "snow",
   };
 }
@@ -152,6 +176,7 @@ function wordLoadPrefs() {
   prefs.separatePages = !!prefs.separatePages;
   prefs.readingView = false;
   prefs.suggesting = !!prefs.suggesting;
+  prefs.autoSaveFolder = !!prefs.autoSaveFolder;
   if (!WORD_PAPERS[prefs.lastLightPaper]) prefs.lastLightPaper = defaults.lastLightPaper;
   wordState.prefs = prefs;
   return prefs;
@@ -161,6 +186,7 @@ function wordSavePrefs() {
   try {
     localStorage.setItem(WORD_PREFS_KEY, JSON.stringify(wordState.prefs));
   } catch (e) {}
+  if (wordState.open && wordState.doc) wordScheduleFolderSave();
 }
 
 function wordApplyPrefs() {
@@ -288,6 +314,7 @@ function wordLoadDocs() {
       footerOn: !!entry.footerOn,
       pageNumbers: ["header", "footer"].includes(entry.pageNumbers) ? entry.pageNumbers : "none",
       citations: Array.isArray(entry.citations) ? entry.citations.filter((source) => source && typeof source === "object").slice(0, 60) : [],
+      folderFile: typeof entry.folderFile === "string" ? entry.folderFile : "",
       createdAt: Number(entry.createdAt) || Date.now(),
       updatedAt: Number(entry.updatedAt) || Date.now(),
       starred: !!entry.starred,
@@ -312,8 +339,12 @@ function wordPersistDocs() {
 function wordOpenDoc(id) {
   const next = wordState.docs.find((entry) => entry.id === id);
   if (!next) return;
-  if (wordState.doc && wordState.doc.id !== next.id) wordSave();
+  if (wordState.doc && wordState.doc.id !== next.id) {
+    wordSave();
+    if (wordState.prefs && wordState.prefs.autoSaveFolder) wordAutoSaveToFolder(true, false);
+  }
   wordState.doc = next;
+  wordState.folderSignature = "";
   try {
     localStorage.setItem(WORD_ACTIVE_KEY, next.id);
   } catch (e) {}
@@ -358,6 +389,7 @@ function wordDuplicateDoc() {
   copy.footerOn = !!wordState.doc.footerOn;
   copy.pageNumbers = wordState.doc.pageNumbers || "none";
   copy.citations = [...(wordState.doc.citations || [])];
+  copy.folderFile = "";
   copy.updatedAt = Date.now();
   wordState.docs.unshift(copy);
   wordPersistDocs();
@@ -507,9 +539,336 @@ function wordSave(showFlash) {
     } catch (e) {}
     wordSetSaveState("Saved just now");
     if (showFlash) wordFlash("Saved to this browser");
+    wordScheduleFolderSave();
   }
   wordUpdateDocChrome();
   wordUpdateCounts();
+}
+
+// ---------- Folder auto-save (File System Access API) ----------
+function wordFolderSupported() {
+  return typeof window.showDirectoryPicker === "function" && window.isSecureContext !== false;
+}
+
+function wordFolderOpenDb() {
+  if (!("indexedDB" in window)) return Promise.reject(new Error("IndexedDB is unavailable"));
+  if (wordState.folderDbPromise) return wordState.folderDbPromise;
+  wordState.folderDbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(WORD_FS_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(WORD_FS_STORE)) db.createObjectStore(WORD_FS_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      wordState.folderDbPromise = null;
+      reject(request.error || new Error("Could not open the folder store"));
+    };
+  });
+  return wordState.folderDbPromise;
+}
+
+function wordFolderStoreHandle(handle) {
+  return wordFolderOpenDb().then((db) => new Promise((resolve, reject) => {
+    const transaction = db.transaction(WORD_FS_STORE, "readwrite");
+    transaction.objectStore(WORD_FS_STORE).put(handle, WORD_FS_HANDLE_KEY);
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error || new Error("Could not remember the folder"));
+  }));
+}
+
+function wordFolderLoadHandle() {
+  return wordFolderOpenDb().then((db) => new Promise((resolve, reject) => {
+    const request = db.transaction(WORD_FS_STORE, "readonly").objectStore(WORD_FS_STORE).get(WORD_FS_HANDLE_KEY);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error("Could not load the folder"));
+  }));
+}
+
+function wordFolderClearHandle() {
+  return wordFolderOpenDb().then((db) => new Promise((resolve, reject) => {
+    const transaction = db.transaction(WORD_FS_STORE, "readwrite");
+    transaction.objectStore(WORD_FS_STORE).delete(WORD_FS_HANDLE_KEY);
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error || new Error("Could not clear the folder"));
+  }));
+}
+
+function wordFolderWithTimeout(promise, milliseconds, fallback) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), milliseconds)),
+  ]);
+}
+
+async function wordFolderPermission(handle, request) {
+  if (!handle) return "unknown";
+  const options = { mode: "readwrite" };
+  try {
+    let state = handle.queryPermission
+      ? await wordFolderWithTimeout(handle.queryPermission(options), 4000, "error")
+      : "granted";
+    if (state === "prompt" && request && handle.requestPermission) {
+      state = await handle.requestPermission(options);
+    }
+    return state;
+  } catch (e) {
+    return "error";
+  }
+}
+
+function wordUpdateFolderUi() {
+  const hint = $("wordFileFolderHint");
+  const reconnect = $("wordFileFolderReconnect");
+  const saveNow = $("wordFileFolderSave");
+  const turnOff = $("wordFileFolderOff");
+  if (!hint && !reconnect && !saveNow && !turnOff) return;
+  const enabled = !!(wordState.prefs && wordState.prefs.autoSaveFolder);
+  const hasHandle = !!wordState.folderHandle;
+  const granted = wordState.folderPermission === "granted";
+  const supported = wordFolderSupported();
+  let label = "Off";
+  if (enabled) label = !supported ? "Unsupported" : granted ? "On" : hasHandle ? "Reconnect" : "Choose";
+  if (hint) {
+    hint.textContent = label;
+    hint.classList.toggle("is-on", enabled && granted);
+    hint.title = enabled && wordState.folderName ? wordState.folderName : "Auto-save a .docx copy to a local folder";
+  }
+  if (reconnect) reconnect.classList.toggle("hidden", !enabled || (hasHandle && granted) || !supported);
+  if (saveNow) saveNow.disabled = !enabled || !hasHandle || !supported;
+  if (turnOff) turnOff.disabled = !enabled;
+}
+
+function wordFolderSignature(doc) {
+  const prefs = wordState.prefs || {};
+  return JSON.stringify([
+    doc.id, doc.title, doc.html, doc.header, doc.footer, doc.headerOn, doc.footerOn, doc.pageNumbers,
+    prefs.pageSize, prefs.orientation, prefs.margins, prefs.customMargins, prefs.columns,
+  ]);
+}
+
+async function wordFolderFilename(handle, doc) {
+  const base = wordSafeFilenameFor(doc);
+  const owned = new Set((wordState.docs || [])
+    .filter((entry) => entry.id !== doc.id && entry.folderFile)
+    .map((entry) => entry.folderFile));
+  for (let index = 1; index <= 50; index++) {
+    const name = base + (index === 1 ? "" : " (" + index + ")") + ".docx";
+    if (owned.has(name)) continue;
+    let exists = false;
+    try {
+      await handle.getFileHandle(name);
+      exists = true;
+    } catch (error) {
+      if (error && error.name !== "NotFoundError") throw error;
+    }
+    // Overwrite the file this document already owns; leave unrelated files be.
+    if (!exists || name === doc.folderFile) return name;
+  }
+  return base + " (" + Date.now().toString(36) + ").docx";
+}
+
+function wordScheduleFolderSave(delay) {
+  if (!wordState.prefs || !wordState.prefs.autoSaveFolder || !wordState.doc) return;
+  clearTimeout(wordState.folderTimer);
+  wordState.folderTimer = setTimeout(() => {
+    wordState.folderTimer = null;
+    wordAutoSaveToFolder(false, false);
+  }, typeof delay === "number" ? delay : 1400);
+}
+
+async function wordAutoSaveToFolder(force, manual) {
+  const targetDoc = wordState.doc;
+  if (!targetDoc) return;
+  if (!wordState.prefs || !wordState.prefs.autoSaveFolder) {
+    if (manual) wordFlash("Turn on auto-save to a folder first");
+    return;
+  }
+  if (wordState.folderSaving) {
+    wordState.folderPending = true;
+    return;
+  }
+  let handle = wordState.folderHandle;
+  if (!handle) {
+    try {
+      handle = await wordFolderLoadHandle();
+    } catch (e) {
+      handle = null;
+    }
+    if (handle) {
+      wordState.folderHandle = handle;
+      wordState.folderName = handle.name || "";
+    }
+  }
+  if (!handle) {
+    wordState.folderPermission = "unknown";
+    wordUpdateFolderUi();
+    if (manual) wordFlash("Choose an auto-save folder first");
+    return;
+  }
+  let permission = wordState.folderPermission;
+  if (permission !== "granted") {
+    permission = await wordFolderPermission(handle, !!manual);
+    wordState.folderPermission = permission;
+    wordUpdateFolderUi();
+  }
+  if (permission !== "granted") {
+    if (manual || !wordState.folderWarned) {
+      wordFlash("Reconnect the auto-save folder to resume saving");
+      wordState.folderWarned = true;
+    }
+    return;
+  }
+  const doc = targetDoc;
+  const signature = wordFolderSignature(doc);
+  if (!force && signature === wordState.folderSignature) return;
+  wordState.folderSaving = true;
+  wordState.folderPending = false;
+  if (manual) wordSetSaveState("Saving to folder…", true);
+  try {
+    const blob = await wordBuildDocxBlob(doc);
+    const filename = await wordFolderFilename(handle, doc);
+    const fileHandle = await handle.getFileHandle(filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    if (doc.folderFile && doc.folderFile !== filename) {
+      try {
+        await handle.removeEntry(doc.folderFile);
+      } catch (e) {}
+    }
+    doc.folderFile = filename;
+    wordPersistDocs();
+    wordState.folderSignature = signature;
+    wordState.folderWarned = false;
+    wordSetSaveState("Saved to folder");
+    if (manual) wordFlash("Saved " + filename + " to " + (handle.name || "folder"));
+  } catch (error) {
+    wordSetSaveState("Folder save failed");
+    if (manual || !wordState.folderWarned) {
+      wordFlash("Folder save failed: " + (error && error.message ? error.message : "unknown error"));
+      wordState.folderWarned = true;
+    }
+  } finally {
+    wordState.folderSaving = false;
+    if (wordState.folderPending) {
+      wordState.folderPending = false;
+      wordScheduleFolderSave(600);
+    }
+  }
+}
+
+async function wordChooseAutoSaveFolder() {
+  if (!wordFolderSupported()) {
+    wordFlash("Folder auto-save needs Chrome or Edge on desktop");
+    return;
+  }
+  try {
+    const handle = await window.showDirectoryPicker({ id: "todorisu-word-autosave", mode: "readwrite" });
+    const permission = await wordFolderPermission(handle, true);
+    if (permission !== "granted") {
+      wordFlash("Folder access was not granted");
+      return;
+    }
+    wordState.folderHandle = handle;
+    wordState.folderName = handle.name || "";
+    wordState.folderPermission = "granted";
+    wordState.folderSignature = "";
+    wordState.folderWarned = false;
+    wordState.prefs.autoSaveFolder = true;
+    wordSavePrefs();
+    wordState.docs.forEach((doc) => { doc.folderFile = ""; });
+    wordPersistDocs();
+    try {
+      await wordFolderStoreHandle(handle);
+    } catch (e) {
+      wordFlash("Folder set for this session, but could not be remembered");
+    }
+    wordUpdateFolderUi();
+    wordFlash("Auto-save folder: " + (handle.name || "folder"));
+    wordAutoSaveToFolder(true, true);
+  } catch (error) {
+    if (error && error.name === "AbortError") return;
+    wordFlash("Could not use that folder: " + (error && error.message ? error.message : "unknown error"));
+  }
+}
+
+async function wordReconnectAutoSaveFolder() {
+  if (!wordFolderSupported()) {
+    wordFlash("Folder auto-save needs Chrome or Edge on desktop");
+    return;
+  }
+  let handle = wordState.folderHandle;
+  if (!handle) {
+    try {
+      handle = await wordFolderLoadHandle();
+    } catch (e) {
+      handle = null;
+    }
+  }
+  if (!handle) {
+    wordFlash("Choose an auto-save folder first");
+    return;
+  }
+  wordState.folderHandle = handle;
+  wordState.folderName = handle.name || "";
+  const permission = await wordFolderPermission(handle, true);
+  wordState.folderPermission = permission;
+  wordState.folderWarned = false;
+  wordUpdateFolderUi();
+  if (permission !== "granted") {
+    wordFlash("Folder access was not restored");
+    return;
+  }
+  wordState.prefs.autoSaveFolder = true;
+  wordSavePrefs();
+  wordFlash("Folder access restored");
+  wordAutoSaveToFolder(true, true);
+}
+
+function wordTurnOffAutoSaveFolder() {
+  clearTimeout(wordState.folderTimer);
+  wordState.folderTimer = null;
+  wordState.folderHandle = null;
+  wordState.folderName = "";
+  wordState.folderPermission = "unknown";
+  wordState.folderSignature = "";
+  wordState.folderWarned = false;
+  wordState.prefs.autoSaveFolder = false;
+  wordSavePrefs();
+  wordFolderClearHandle().catch(() => {});
+  wordUpdateFolderUi();
+  wordFlash("Folder auto-save turned off");
+}
+
+async function wordRestoreAutoSaveFolder() {
+  if (!wordState.prefs || !wordState.prefs.autoSaveFolder) {
+    wordUpdateFolderUi();
+    return;
+  }
+  if (!wordFolderSupported()) {
+    wordUpdateFolderUi();
+    return;
+  }
+  let handle = wordState.folderHandle;
+  if (!handle) {
+    try {
+      handle = await wordFolderLoadHandle();
+    } catch (e) {
+      handle = null;
+    }
+  }
+  if (!handle) {
+    wordState.folderPermission = "unknown";
+    wordUpdateFolderUi();
+    return;
+  }
+  wordState.folderHandle = handle;
+  wordState.folderName = handle.name || "";
+  const permission = await wordFolderPermission(handle, false);
+  wordState.folderPermission = permission;
+  wordUpdateFolderUi();
+  if (permission === "granted") wordScheduleFolderSave(900);
 }
 
 function wordFlash(message) {
@@ -553,6 +912,8 @@ function wordOpenEditor() {
   wordApplyPrefs();
   wordUpdateAvatar();
   wordOpenDoc(doc.id);
+  wordUpdateFolderUi();
+  wordRestoreAutoSaveFolder();
   wordSetTab("home");
   wordSetMode(wordState.prefs.vim ? "normal" : "insert");
   wordUpdateZoomLabels();
@@ -574,6 +935,9 @@ function wordOpenEditor() {
 function wordCloseEditor() {
   if (!wordState.open) return;
   wordSave();
+  clearTimeout(wordState.folderTimer);
+  wordState.folderTimer = null;
+  if (wordState.prefs && wordState.prefs.autoSaveFolder) wordAutoSaveToFolder(true, false);
   wordState.open = false;
   const page = $("wordPage");
   page.classList.add("hidden");
@@ -657,6 +1021,7 @@ function wordSetTab(tab) {
   if (isFile) {
     wordToggleNavigation(false);
     wordCloseImmersive();
+    wordUpdateFolderUi();
     wordRenderDocList();
     wordSave();
   }
@@ -703,6 +1068,7 @@ function wordToggleFileMenu(force) {
   }
   if (open) {
     wordCloseToolMenu();
+    wordUpdateFolderUi();
     wordPositionFileMenu();
     menu.scrollTop = 0;
   } else {
@@ -1278,8 +1644,7 @@ async function wordImportDocx(file) {
   }
 }
 
-function wordDownload(filename, content, mime) {
-  const blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+function wordDownloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -1290,9 +1655,17 @@ function wordDownload(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-function wordSafeFilename() {
-  const title = (wordState.doc && wordState.doc.title) || "document";
+function wordDownload(filename, content, mime) {
+  wordDownloadBlob(filename, new Blob([content], { type: mime || "text/plain;charset=utf-8" }));
+}
+
+function wordSafeFilenameFor(doc) {
+  const title = (doc && doc.title) || "document";
   return title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 80) || "document";
+}
+
+function wordSafeFilename() {
+  return wordSafeFilenameFor(wordState.doc);
 }
 
 function wordBuildExportHtml() {
@@ -1412,6 +1785,216 @@ function wordToMarkdown() {
   return parts.join("\n\n") + "\n";
 }
 
+function wordLoadScript(src) {
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (!ok) script.remove();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), 15000);
+    script.src = src;
+    script.onload = () => finish(true);
+    script.onerror = () => finish(false);
+    document.head.appendChild(script);
+  });
+}
+
+function wordLoadDocxLibrary() {
+  if (window.docx && window.docxHtml) return Promise.resolve({ docx: window.docx, html: window.docxHtml });
+  if (wordState.docxPromise) return wordState.docxPromise;
+  wordState.docxPromise = new Promise(async (resolve) => {
+    for (const file of ["index.iife.js", "math.iife.js", "html.iife.js"]) {
+      const loaded = await wordLoadScript(WORD_DOCX_CDN + "/" + file);
+      if (!loaded) {
+        wordState.docxPromise = null;
+        resolve(null);
+        return;
+      }
+    }
+    if (!window.docx || !window.docxHtml) {
+      wordState.docxPromise = null;
+      resolve(null);
+      return;
+    }
+    resolve({ docx: window.docx, html: window.docxHtml });
+  });
+  return wordState.docxPromise;
+}
+
+async function wordDocxImageData(src) {
+  if (Object.prototype.hasOwnProperty.call(wordState.imageCache, src)) {
+    return wordState.imageCache[src] || null;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(src, { mode: "cors", credentials: "omit", signal: controller.signal });
+    if (!response.ok) throw new Error("image fetch failed");
+    const blob = await response.blob();
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error("image read failed"));
+      reader.readAsDataURL(blob);
+    });
+    wordState.imageCache[src] = data;
+    return data;
+  } catch (e) {
+    wordState.imageCache[src] = false;
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function wordDocxPrepareHtml(html) {
+  const box = document.createElement("div");
+  box.innerHTML = html || "";
+  box.querySelectorAll(".word-comment-marker").forEach((element) => element.remove());
+  box.querySelectorAll(".word-deletion").forEach((element) => element.remove());
+  box.querySelectorAll(".word-insertion, .word-comment").forEach((element) => wordUnwrap(element));
+  box.querySelectorAll(".word-page-break").forEach((element) => {
+    element.replaceWith(document.createComment("pagebreak"));
+  });
+  box.querySelectorAll(".word-column-break").forEach((element) => element.remove());
+  box.querySelectorAll(".word-video").forEach((element) => {
+    const frame = element.querySelector("iframe");
+    const source = frame ? frame.getAttribute("src") : "";
+    const paragraph = document.createElement("p");
+    if (source) {
+      const link = document.createElement("a");
+      link.href = source;
+      link.textContent = "Embedded video";
+      paragraph.appendChild(link);
+    } else {
+      paragraph.textContent = "Embedded video";
+    }
+    element.replaceWith(paragraph);
+  });
+  box.querySelectorAll(".word-page-number-field").forEach((element) => element.remove());
+  box.querySelectorAll("[contenteditable]").forEach((element) => element.removeAttribute("contenteditable"));
+
+  for (const image of [...box.querySelectorAll("img")]) {
+    const source = image.getAttribute("src") || "";
+    if (/^data:image\//i.test(source)) continue;
+    if (!/^(https?:|blob:)/i.test(source)) {
+      image.remove();
+      continue;
+    }
+    const data = await wordDocxImageData(source);
+    if (data) image.setAttribute("src", data);
+    else image.remove();
+  }
+  return box.innerHTML;
+}
+
+function wordDocxSectionProperties(docx) {
+  const prefs = wordState.prefs || wordDefaultPrefs();
+  const dimensions = {
+    letter: [12240, 15840],
+    a4: [11906, 16838],
+    legal: [12240, 20160],
+  }[prefs.pageSize] || [12240, 15840];
+  // docx swaps width/height itself when orientation is landscape.
+  const [width, height] = dimensions;
+  const landscape = prefs.orientation === "landscape";
+  const preset = prefs.margins === "narrow" ? 36 : prefs.margins === "wide" ? 144 : 72;
+  const custom = prefs.margins === "custom" && prefs.customMargins ? prefs.customMargins : null;
+  const margin = (side) => custom && Number.isFinite(Number(custom[side]))
+    ? Math.max(0, Number(custom[side])) * 1440
+    : Math.round(preset * 15);
+  const properties = {
+    page: {
+      size: {
+        width,
+        height,
+        orientation: landscape ? docx.PageOrientation.LANDSCAPE : docx.PageOrientation.PORTRAIT,
+      },
+      margin: {
+        top: Math.round(margin("top")),
+        right: Math.round(margin("right")),
+        bottom: Math.round(margin("bottom")),
+        left: Math.round(margin("left")),
+        header: 720,
+        footer: 720,
+      },
+    },
+  };
+  if (prefs.columns > 1) properties.column = { count: prefs.columns, space: 708 };
+  return properties;
+}
+
+function wordDocxPageNumberParagraph(docx) {
+  return new docx.Paragraph({
+    alignment: docx.AlignmentType.RIGHT,
+    children: [
+      new docx.TextRun("Page "),
+      new docx.TextRun({ children: [docx.PageNumber.CURRENT] }),
+      new docx.TextRun(" of "),
+      new docx.TextRun({ children: [docx.PageNumber.TOTAL_PAGES] }),
+    ],
+  });
+}
+
+async function wordBuildDocxBlob(docOverride) {
+  const libraries = await wordLoadDocxLibrary();
+  if (!libraries) throw new Error("The .docx exporter could not load — check your connection");
+  const { docx, html } = libraries;
+  const doc = docOverride || wordState.doc;
+  if (!doc) throw new Error("No document is open");
+  const isCurrent = wordState.doc && wordState.doc.id === doc.id;
+  const liveHtml = isCurrent && wordState.open && wordDocEl() ? wordDocEl().innerHTML : doc.html;
+  const bodyHtml = await wordDocxPrepareHtml(liveHtml);
+  const body = bodyHtml.trim()
+    ? html.htmlToContent(bodyHtml, { stylesheet: WORD_DOCX_STYLESHEET, maxImageWidth: 601 })
+    : [];
+  if (!body.length) body.push(new docx.Paragraph(""));
+  const section = { properties: wordDocxSectionProperties(docx), children: body };
+
+  const liveHeader = isCurrent && wordState.open ? wordHeaderHtml() : doc.header;
+  const headerHtml = await wordDocxPrepareHtml(liveHeader || "");
+  const headerParts = headerHtml.trim()
+    ? html.htmlToContent(headerHtml, { stylesheet: WORD_DOCX_STYLESHEET, maxImageWidth: 601 })
+    : [];
+  if (doc.pageNumbers === "header") headerParts.push(wordDocxPageNumberParagraph(docx));
+  if (headerParts.length) section.headers = { default: new docx.Header({ children: headerParts }) };
+
+  const liveFooter = isCurrent && wordState.open ? wordFooterHtml() : doc.footer;
+  const footerHtml = await wordDocxPrepareHtml(liveFooter || "");
+  const footerParts = footerHtml.trim()
+    ? html.htmlToContent(footerHtml, { stylesheet: WORD_DOCX_STYLESHEET, maxImageWidth: 601 })
+    : [];
+  if (doc.pageNumbers === "footer") footerParts.push(wordDocxPageNumberParagraph(docx));
+  if (footerParts.length) section.footers = { default: new docx.Footer({ children: footerParts }) };
+
+  const document = new docx.Document({
+    creator: "Todorisu",
+    title: doc.title || "Untitled document",
+    description: "Exported from Todorisu Word",
+    styles: { default: { document: { run: { font: "Calibri", size: 22 } } } },
+    sections: [section],
+  });
+  return docx.Packer.toBlob(document);
+}
+
+async function wordExportDocx() {
+  if (!wordState.doc) return;
+  const title = wordSafeFilename();
+  wordFlash("Building .docx…");
+  try {
+    const blob = await wordBuildDocxBlob();
+    wordDownloadBlob(title + ".docx", blob);
+    wordFlash("Exported " + title + ".docx");
+  } catch (error) {
+    wordFlash("Could not export .docx: " + (error && error.message ? error.message : "unknown error"));
+  }
+}
+
 function wordExport(kind) {
   wordSave();
   const title = wordSafeFilename();
@@ -1421,6 +2004,8 @@ function wordExport(kind) {
   } else if (kind === "md") {
     wordDownload(title + ".md", wordToMarkdown(), "text/markdown;charset=utf-8");
     wordFlash("Exported " + title + ".md");
+  } else if (kind === "docx") {
+    wordExportDocx();
   } else {
     const text = wordBlocks().map((block) => block.textContent).join("\n\n");
     wordDownload(title + ".txt", text, "text/plain;charset=utf-8");
@@ -2830,6 +3415,8 @@ function wordCommands() {
     { title: "Toggle read-only view", hint: "Review", run: () => wordSetReadOnly() },
     { title: "Export as .html", hint: "Home", run: () => wordExport("html") },
     { title: "Export as Markdown", hint: "Home", run: () => wordExport("md") },
+    { title: "Export as .docx", hint: "File", run: () => wordExport("docx") },
+    { title: "Choose an auto-save folder", hint: "File", run: () => wordChooseAutoSaveFolder() },
     { title: "Print the document", hint: "Ctrl P", run: () => wordPrint() },
     { title: "Keyboard shortcuts", hint: "Help", run: () => wordShowShortcuts() },
   ];
@@ -2992,8 +3579,9 @@ function wordShowAbout() {
     hideCancel: true,
     confirmText: "Close",
     bodyHtml: `
-      <p><strong>Word</strong> is Todorisu's local document editor: a full-screen page with a ribbon, Vim motions and Microsoft Word import, living beside your tasks.</p>
-      <p>Documents are saved in this browser only. Use <strong>Home → Export</strong> or <strong>File → Download</strong> to keep a copy, and import a <strong>.docx</strong> to bring an existing document in.</p>
+      <p><strong>Word</strong> is Todorisu's local document editor: a full-screen page with a ribbon, Vim motions and Microsoft Word import/export, living beside your tasks.</p>
+      <p>Documents are saved in this browser. Use <strong>Home → Export</strong> or <strong>File → Download</strong> to keep a copy, and import a <strong>.docx</strong> to bring an existing document in.</p>
+      <p>On Chrome or Edge, <strong>File → Auto-save to folder</strong> writes a <strong>.docx</strong> copy after each save. Pick a OneDrive-synced folder to keep it in the cloud without connecting a Microsoft account.</p>
       <p>Vim is on by default: press <strong>i</strong> to write, <strong>Esc</strong> to return to normal mode, and <strong>?</strong> for every motion.</p>
     `,
   });
@@ -4491,9 +5079,14 @@ function wordWire() {
     runFileAction("wordFileCopy", wordDuplicateDoc);
     runFileAction("wordFileShareRich", wordCopyRichText);
     runFileAction("wordFileShareText", wordCopyPlainText);
+    runFileAction("wordFileDownloadDocx", () => wordExport("docx"));
     runFileAction("wordFileDownloadHtml", () => wordExport("html"));
     runFileAction("wordFileDownloadMd", () => wordExport("md"));
     runFileAction("wordFileDownloadTxt", () => wordExport("txt"));
+    runFileAction("wordFileFolderChoose", wordChooseAutoSaveFolder);
+    runFileAction("wordFileFolderReconnect", wordReconnectAutoSaveFolder);
+    runFileAction("wordFileFolderSave", () => wordAutoSaveToFolder(true, true));
+    runFileAction("wordFileFolderOff", wordTurnOffAutoSaveFolder);
     runFileAction("wordFileRename", () => {
       $("wordDocTitle").focus();
       $("wordDocTitle").select();
@@ -4613,6 +5206,7 @@ function wordWire() {
   // Home: the actions the File tab used to front
   $("wordHomeNewBtn").addEventListener("click", () => wordNewDoc());
   $("wordHomeOpenBtn").addEventListener("click", () => wordSetTab("file"));
+  $("wordHomeExportDocx").addEventListener("click", () => wordExport("docx"));
   $("wordHomeExportHtml").addEventListener("click", () => wordExport("html"));
   $("wordHomeExportMd").addEventListener("click", () => wordExport("md"));
   $("wordHomeExportTxt").addEventListener("click", () => wordExport("txt"));
@@ -4620,6 +5214,7 @@ function wordWire() {
   // File backstage
   $("wordNewDocBtn").addEventListener("click", () => wordNewDoc());
   $("wordImportDocxBtn").addEventListener("click", () => $("wordDocxInput").click());
+  $("wordExportDocxBtn").addEventListener("click", () => wordExport("docx"));
   $("wordExportHtmlBtn").addEventListener("click", () => wordExport("html"));
   $("wordExportMdBtn").addEventListener("click", () => wordExport("md"));
   $("wordExportTxtBtn").addEventListener("click", () => wordExport("txt"));
@@ -4985,11 +5580,19 @@ function wordWire() {
     if (wordState.open) wordSave();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && wordState.open) wordSave();
+    if (document.visibilityState === "hidden" && wordState.open) {
+      wordSave();
+      if (wordState.prefs && wordState.prefs.autoSaveFolder) {
+        clearTimeout(wordState.folderTimer);
+        wordState.folderTimer = null;
+        wordAutoSaveToFolder(true, false);
+      }
+    }
   });
 }
 
 wordWire();
+wordUpdateFolderUi();
 
 window.WordEditor = {
   open: wordOpenEditor,
@@ -4998,6 +5601,8 @@ window.WordEditor = {
   toggleVim: wordToggleVim,
   newDoc: wordNewDoc,
   importDocx: (file) => wordImportDocx(file),
+  exportDocx: () => wordExport("docx"),
+  chooseAutoSaveFolder: wordChooseAutoSaveFolder,
 };
 
 window.openWordEditor = wordOpenEditor;
