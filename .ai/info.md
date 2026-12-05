@@ -169,14 +169,20 @@ The application logic was modularized into 19 focused JavaScript files loaded in
 - **Purpose**: Full-screen Word-style document editor opened from the draggable **Word** sidebar row (between Inbox and Upcoming) or `G then W`.
 - **Key Functions**:
   - `wordOpenEditor()`, `wordCloseEditor()`: full-screen page lifecycle; collapses the sidebar into its own burger and restores the previous sidebar state on close.
-  - `wordSave()`, `wordScheduleSave()`, `wordOpenDoc(id)`, `wordNewDoc()`, `wordDuplicateDoc()`, `wordDeleteDoc(id)`: local documents in `tasks_word_docs` with autosave, pin, duplication and the Home → Open backstage document list.
-  - `wordSetTab(tab)`: Home, Insert, Layout, References, Review, View and Help ribbon tabs; `wordSetTab("file")` shows the recent-documents backstage, while `wordToggleFileMenu()` opens the Google Docs-style File dropdown.
+  - `wordSave()`, `wordScheduleSave()`, `wordOpenDoc(id)`, `wordNewDoc()`, `wordDuplicateDoc()`, `wordDeleteDoc(id)`: local documents in `tasks_word_docs` with autosave, pin, duplication and the Home → Open backstage document list. Documents also persist `header`, `footer`, `headerOn`, `footerOn`, `pageNumbers` and `citations`.
+  - `wordSetTab(tab)`: Home, Insert, Layout, References, Review, View and Help ribbon tabs; `wordSetTab("file")` shows the recent-documents backstage, while `wordToggleFileMenu()` opens the Google Docs-style File dropdown. `#wordLogoBtn` uses the same all-documents action.
   - `wordExec()`, `wordApplyBlockStyle()`, `wordApplyFontSize()`, `wordApplyColor()`: formatting through `document.execCommand`.
-  - `wordInsertTable()`, `wordInsertLink()`, `wordInsertTableOfContents()`, `wordInsertHtml()`: document blocks, tables, images and contents.
+  - `wordInsertTable()`, `wordInsertLink()`, `wordInsertTableOfContents()`, `wordInsertHtml()`: document blocks, tables, images and contents; `wordInsertHtmlAtCaret()` is the DOM fallback when `execCommand` is unavailable.
+  - `wordRunAction(action, value)` plus `wordMenuItems(key)`: the Insert/Layout/References/Review/View tool buttons and their dropdowns (tables, pictures, margins, page size, columns, breaks, page color, headers/footers, page numbers, symbols, emoji, translate, zoom and track changes).
+  - `wordApplyPrefs()`: applies page size, orientation, margins, columns, line numbers, borders, paper color, reading view, separate pages and zoom from `tasks_word_prefs`.
+  - `wordRenderHeaderFooter()`, `wordSetPageNumbers()`, `wordInsertNote()`, `wordAddCitation()`/`wordUpdateBibliography()`: header/footer, page-number, footnote/endnote and citation blocks.
+  - `wordShowProofing()`, `wordFixProofing()`, `wordShowEditorInsights()`, `wordShowAccessibility()`, `wordOpenTranslation()`: local spelling/spacing fixes, writing insights, accessibility report and Google Translate hand-off.
+  - `wordAddComment()`/`wordShowComments()`, `wordSetSuggesting()`, `wordAcceptAllChanges()`/`wordRejectAllChanges()`: inline comments and suggestion markup (`word-insertion`/`word-deletion`).
+  - `wordOpenImmersive()`/`wordToggleReadAloud()`, `wordToggleReadingView()`, `wordToggleNavigation()`/`wordRenderNavigation()`, `wordToggleDarkMode()`: reading modes and the heading outline.
   - `wordImportDocx(file)`: mammoth `.docx` conversion, sanitizing and oversize-image trimming.
   - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`, `wordCopyPlainText()`: `.html`, `.md`, `.txt` and print.
   - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `O` opens a line above and `o` below. A document-level keydown fallback routes normal-mode keys when focus drifts to the page chrome. `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet. `wordCaretBox()`/`wordDrawVimCursor()` position the block cursor overlay (`#wordVimCursor`) in normal and visual modes.
-  - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the View/Layout controls.
+  - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the remaining View/Layout controls.
 
 ### `web/js/export.js`
 - **Purpose**: CSV export functionality for completed tasks in the reporting view.

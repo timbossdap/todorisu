@@ -67,6 +67,7 @@ const wordState = {
   dialogConfirm: null,
   paletteItems: [],
   paletteIndex: 0,
+  toolMenuKey: null,
   lastFocus: null,
 };
 
@@ -92,6 +93,12 @@ function wordBlankDoc(title) {
     id: wordNewId(),
     title: title || "Untitled document",
     html: "",
+    header: "",
+    footer: "",
+    headerOn: false,
+    footerOn: false,
+    pageNumbers: "none",
+    citations: [],
     createdAt: now,
     updatedAt: now,
     starred: false,
@@ -100,7 +107,26 @@ function wordBlankDoc(title) {
 
 // ---------- Preferences ----------
 function wordDefaultPrefs() {
-  return { paper: "plum", width: "standard", ruler: true, vim: true, spellcheck: true, textColor: "#f7e7ef", highlightColor: "#f7e2a1" };
+  return {
+    paper: "plum",
+    width: "standard",
+    ruler: true,
+    vim: true,
+    spellcheck: true,
+    textColor: "#f7e7ef",
+    highlightColor: "#f7e2a1",
+    margins: "normal",
+    customMargins: null,
+    orientation: "portrait",
+    pageSize: "letter",
+    columns: 1,
+    lineNumbers: "none",
+    pageBorders: "none",
+    separatePages: false,
+    readingView: false,
+    suggesting: false,
+    lastLightPaper: "snow",
+  };
 }
 
 function wordLoadPrefs() {
@@ -117,6 +143,16 @@ function wordLoadPrefs() {
   prefs.ruler = prefs.ruler !== false;
   prefs.vim = prefs.vim !== false;
   prefs.spellcheck = prefs.spellcheck !== false;
+  if (!["normal", "narrow", "wide", "custom"].includes(prefs.margins)) prefs.margins = defaults.margins;
+  if (!["portrait", "landscape"].includes(prefs.orientation)) prefs.orientation = defaults.orientation;
+  if (!["letter", "a4", "legal"].includes(prefs.pageSize)) prefs.pageSize = defaults.pageSize;
+  prefs.columns = [1, 2, 3].includes(Number(prefs.columns)) ? Number(prefs.columns) : 1;
+  if (!["none", "continuous"].includes(prefs.lineNumbers)) prefs.lineNumbers = "none";
+  if (!["none", "box", "shadow"].includes(prefs.pageBorders)) prefs.pageBorders = "none";
+  prefs.separatePages = !!prefs.separatePages;
+  prefs.readingView = false;
+  prefs.suggesting = !!prefs.suggesting;
+  if (!WORD_PAPERS[prefs.lastLightPaper]) prefs.lastLightPaper = defaults.lastLightPaper;
   wordState.prefs = prefs;
   return prefs;
 }
@@ -133,19 +169,47 @@ function wordApplyPrefs() {
   if (!page) return;
   page.dataset.paper = prefs.paper;
   page.dataset.width = prefs.width;
+  page.dataset.margins = prefs.margins;
+  page.dataset.orientation = prefs.orientation;
+  page.dataset.pageSize = prefs.pageSize;
+  page.dataset.columns = String(prefs.columns);
+  page.dataset.lineNumbers = prefs.lineNumbers;
+  page.dataset.pageBorders = prefs.pageBorders;
   page.classList.toggle("no-ruler", !prefs.ruler);
+  page.classList.toggle("separate-pages", !!prefs.separatePages);
+  page.classList.toggle("reading-view", !!prefs.readingView);
+  page.classList.toggle("is-suggesting", !!prefs.suggesting);
+
+  const geometry = {
+    letter: { width: 860, height: 1056 },
+    a4: { width: 840, height: 1123 },
+    legal: { width: 900, height: 1408 },
+  }[prefs.pageSize] || { width: 860, height: 1056 };
+  const landscape = prefs.orientation === "landscape";
+  page.style.setProperty("--word-sheet-width", Math.round(landscape ? Math.max(1040, geometry.width * 1.26) : geometry.width) + "px");
+  page.style.setProperty("--word-page-min-height", Math.round(landscape ? Math.max(700, geometry.height * 0.72) : geometry.height) + "px");
+
+  const preset = prefs.margins === "narrow" ? 36 : prefs.margins === "wide" ? 144 : 72;
+  const custom = prefs.margins === "custom" && prefs.customMargins ? prefs.customMargins : null;
+  const margin = (side) => custom && Number.isFinite(Number(custom[side])) ? Math.max(0, Number(custom[side])) * 96 : preset;
+  page.style.setProperty("--word-pad-top", Math.round(margin("top")) + "px");
+  page.style.setProperty("--word-pad-right", Math.round(margin("right")) + "px");
+  page.style.setProperty("--word-pad-bottom", Math.round(margin("bottom")) + "px");
+  page.style.setProperty("--word-pad-left", Math.round(margin("left")) + "px");
+
   wordApplyZoom();
   document.querySelectorAll("[data-word-width]").forEach((button) => {
     button.classList.toggle("is-on", button.dataset.wordWidth === prefs.width);
   });
   page.style.setProperty("--word-text-color", prefs.textColor);
   page.style.setProperty("--word-highlight-color", prefs.highlightColor);
-  const paperSelect = $("wordPagePaper");
-  if (paperSelect) paperSelect.value = prefs.paper;
   const doc = wordDocEl();
   if (doc) doc.spellcheck = !!prefs.spellcheck;
   wordUpdateVimUi();
   wordUpdateColorBars();
+  wordUpdateZoomLabels();
+  wordSyncToolStates();
+  if (!$("wordNavigation").classList.contains("hidden")) wordRenderNavigation();
 }
 
 function wordUpdateColorBars() {
@@ -157,6 +221,50 @@ function wordUpdateColorBars() {
     highlightBar.style.background = prefs.highlightColor === "transparent" ? "transparent" : prefs.highlightColor;
     highlightBar.style.opacity = prefs.highlightColor === "transparent" ? ".35" : "1";
   }
+}
+
+// ---------- Header, footer and page numbers ----------
+function wordHeaderHtml() {
+  const header = $("wordHeader");
+  if (!header) return "";
+  const clone = header.cloneNode(true);
+  clone.querySelectorAll(".word-page-number-field").forEach((field) => field.remove());
+  return clone.innerHTML.trim();
+}
+
+function wordFooterHtml() {
+  const footer = $("wordFooter");
+  if (!footer) return "";
+  const clone = footer.cloneNode(true);
+  clone.querySelectorAll(".word-page-number-field").forEach((field) => field.remove());
+  return clone.innerHTML.trim();
+}
+
+function wordUpdatePageNumberFields() {
+  document.querySelectorAll(".word-page-number-field").forEach((field) => {
+    field.textContent = "1";
+  });
+}
+
+function wordRenderHeaderFooter() {
+  const doc = wordState.doc;
+  const header = $("wordHeader");
+  const footer = $("wordFooter");
+  if (!doc || !header || !footer) return;
+  header.querySelectorAll(".word-page-number-field").forEach((field) => field.remove());
+  footer.querySelectorAll(".word-page-number-field").forEach((field) => field.remove());
+  header.innerHTML = doc.header || "";
+  footer.innerHTML = doc.footer || "";
+  if (doc.pageNumbers === "header") {
+    header.insertAdjacentHTML("beforeend", '<span class="word-page-number-field" contenteditable="false" title="Page number">1</span>');
+  } else if (doc.pageNumbers === "footer") {
+    footer.insertAdjacentHTML("beforeend", '<span class="word-page-number-field" contenteditable="false" title="Page number">1</span>');
+  }
+  const showHeader = !!doc.headerOn || !!wordHeaderHtml() || doc.pageNumbers === "header";
+  const showFooter = !!doc.footerOn || !!wordFooterHtml() || doc.pageNumbers === "footer";
+  header.classList.toggle("hidden", !showHeader);
+  footer.classList.toggle("hidden", !showFooter);
+  wordUpdatePageNumberFields();
 }
 
 // ---------- Documents ----------
@@ -174,6 +282,12 @@ function wordLoadDocs() {
       id: String(entry.id),
       title: String(entry.title || "Untitled document").slice(0, 160),
       html: typeof entry.html === "string" ? entry.html : "",
+      header: typeof entry.header === "string" ? entry.header : "",
+      footer: typeof entry.footer === "string" ? entry.footer : "",
+      headerOn: !!entry.headerOn,
+      footerOn: !!entry.footerOn,
+      pageNumbers: ["header", "footer"].includes(entry.pageNumbers) ? entry.pageNumbers : "none",
+      citations: Array.isArray(entry.citations) ? entry.citations.filter((source) => source && typeof source === "object").slice(0, 60) : [],
       createdAt: Number(entry.createdAt) || Date.now(),
       updatedAt: Number(entry.updatedAt) || Date.now(),
       starred: !!entry.starred,
@@ -206,6 +320,7 @@ function wordOpenDoc(id) {
   $("wordDocTitle").value = next.title;
   wordDocEl().innerHTML = next.html || "";
   wordNormalizeDoc();
+  wordRenderHeaderFooter();
   $("wordStarBtn").classList.toggle("is-on", !!next.starred);
   $("wordStarBtn").setAttribute("aria-pressed", next.starred ? "true" : "false");
   wordSetReadOnly(false);
@@ -237,6 +352,12 @@ function wordDuplicateDoc() {
   wordSave();
   const copy = wordBlankDoc((wordState.doc.title || "Untitled document") + " copy");
   copy.html = wordState.doc.html || "";
+  copy.header = wordState.doc.header || "";
+  copy.footer = wordState.doc.footer || "";
+  copy.headerOn = !!wordState.doc.headerOn;
+  copy.footerOn = !!wordState.doc.footerOn;
+  copy.pageNumbers = wordState.doc.pageNumbers || "none";
+  copy.citations = [...(wordState.doc.citations || [])];
   copy.updatedAt = Date.now();
   wordState.docs.unshift(copy);
   wordPersistDocs();
@@ -374,6 +495,10 @@ function wordSave(showFlash) {
   if (!doc || !wordState.open) return;
   clearTimeout(wordState.saveTimer);
   doc.html = wordDocEl().innerHTML;
+  doc.header = wordHeaderHtml();
+  doc.footer = wordFooterHtml();
+  doc.headerOn = !$("wordHeader").classList.contains("hidden");
+  doc.footerOn = !$("wordFooter").classList.contains("hidden");
   doc.title = ($("wordDocTitle").value || "").trim() || "Untitled document";
   doc.updatedAt = Date.now();
   if (wordPersistDocs()) {
@@ -411,6 +536,7 @@ function wordOpenEditor() {
   page.classList.remove("hidden", "backstage-open", "drawer-open", "focus-mode");
   page.classList.toggle("ribbon-collapsed", false);
   $("wordFocusExit").classList.add("hidden");
+  $("wordReadingExit").classList.add("hidden");
 
   const app = $("app");
   wordState.wasSidebarCollapsed = app.classList.contains("sidebar-collapsed");
@@ -459,6 +585,9 @@ function wordCloseEditor() {
   wordCloseCmdline();
   wordDialogClose();
   wordCloseFileMenu();
+  wordCloseToolMenu();
+  wordToggleNavigation(false);
+  wordCloseImmersive();
   wordState.savedRange = null;
   wordHideVimCursor();
   wordState.mode = "normal";
@@ -508,6 +637,7 @@ function wordUpdateAvatar() {
 // ---------- Tabs, backstage and popovers ----------
 function wordSetTab(tab) {
   wordCloseFileMenu();
+  wordCloseToolMenu();
   wordState.tab = tab;
   const page = $("wordPage");
   const isFile = tab === "file";
@@ -525,6 +655,8 @@ function wordSetTab(tab) {
   });
   $("wordBackstage").classList.toggle("hidden", !isFile);
   if (isFile) {
+    wordToggleNavigation(false);
+    wordCloseImmersive();
     wordRenderDocList();
     wordSave();
   }
@@ -532,6 +664,7 @@ function wordSetTab(tab) {
 }
 
 function wordToggleRibbon() {
+  wordCloseToolMenu();
   if (wordState.tab === "file") {
     wordSetTab("home");
     return;
@@ -569,6 +702,7 @@ function wordToggleFileMenu(force) {
     tab.setAttribute("aria-expanded", open ? "true" : "false");
   }
   if (open) {
+    wordCloseToolMenu();
     wordPositionFileMenu();
     menu.scrollTop = 0;
   } else {
@@ -748,6 +882,148 @@ function wordSelectedBlocks() {
   return blocks.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
+function wordApplyIndent(side, inches) {
+  if (wordReadOnlyBlock()) return;
+  wordRestoreSelection();
+  const blocks = wordSelectedBlocks();
+  if (!blocks.length) {
+    wordFlash("Place the cursor in a paragraph first");
+    return;
+  }
+  const value = Math.max(0, Math.min(4, Number(inches) || 0));
+  blocks.forEach((block) => {
+    if (side === "right") block.style.marginRight = value + "in";
+    else block.style.marginLeft = value + "in";
+  });
+  wordAfterChange();
+  wordFlash((side === "right" ? "Right" : "Left") + " indent: " + value + " in");
+}
+
+function wordApplySpacing(position, points) {
+  if (wordReadOnlyBlock()) return;
+  wordRestoreSelection();
+  const blocks = wordSelectedBlocks();
+  if (!blocks.length) {
+    wordFlash("Place the cursor in a paragraph first");
+    return;
+  }
+  const value = Math.max(0, Math.min(72, Number(points) || 0));
+  blocks.forEach((block) => {
+    if (position === "after") block.style.marginBottom = value + "pt";
+    else block.style.marginTop = value + "pt";
+  });
+  wordAfterChange();
+  wordFlash("Spacing " + position + ": " + value + " pt");
+}
+
+function wordUpdateLayoutInputs() {
+  if (!wordState.open || wordState.readOnly) return;
+  const active = document.activeElement;
+  if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+  const selection = window.getSelection();
+  const block = selection && selection.rangeCount ? wordBlockOf(selection.anchorNode) : null;
+  if (!block) return;
+  const style = window.getComputedStyle(block);
+  const left = $("wordIndentLeft");
+  const right = $("wordIndentRight");
+  const before = $("wordSpacingBefore");
+  const after = $("wordSpacingAfter");
+  if (left) left.value = String(Math.round(((parseFloat(style.marginLeft) || 0) / 96) * 100) / 100);
+  if (right) right.value = String(Math.round(((parseFloat(style.marginRight) || 0) / 96) * 100) / 100);
+  if (before) before.value = String(Math.round(parseFloat(style.marginTop) || 0));
+  if (after) after.value = String(Math.round(parseFloat(style.marginBottom) || 0));
+}
+
+// ---------- Track changes ----------
+function wordCaretCanTrack() {
+  if (!wordState.prefs || !wordState.prefs.suggesting || wordState.readOnly) return false;
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount) return false;
+  return wordSelectionInDoc();
+}
+
+function wordTrackInsertion(length) {
+  if (!wordCaretCanTrack() || !length) return;
+  const selection = window.getSelection();
+  const range = selection.getRangeAt(0);
+  if (!range.collapsed) return;
+  const node = range.startContainer;
+  if (!node || node.nodeType !== 3) return;
+  const offset = range.startOffset;
+  if (offset < length) return;
+  const parent = node.parentElement;
+  if (!parent || parent.closest(".word-insertion, .word-deletion, .word-page-break, .word-bibliography")) return;
+  try {
+    const insertedNode = node.splitText(offset - length);
+    const tail = insertedNode.splitText(length);
+    const insertion = document.createElement("span");
+    insertion.className = "word-insertion";
+    insertion.textContent = insertedNode.nodeValue;
+    parent.replaceChild(insertion, insertedNode);
+    const previous = insertion.previousSibling;
+    if (previous && previous.nodeType === 1 && previous.classList.contains("word-insertion")) {
+      previous.appendChild(document.createTextNode(insertion.textContent));
+      insertion.remove();
+      const after = document.createRange();
+      after.setStart(previous.lastChild, previous.lastChild.nodeValue.length);
+      after.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(after);
+    } else {
+      const after = document.createRange();
+      after.setStart(tail, 0);
+      after.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(after);
+    }
+  } catch (e) {}
+}
+
+function wordTrackDeletion(event) {
+  if (!wordCaretCanTrack()) return;
+  const backward = event.inputType === "deleteContentBackward";
+  if (!backward && event.inputType !== "deleteContentForward") return;
+  const selection = window.getSelection();
+  const range = selection.getRangeAt(0);
+  if (!wordDocEl().contains(range.startContainer) && !wordDocEl().contains(range.endContainer)) return;
+  const startParent = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+  if (startParent && startParent.closest && startParent.closest(".word-insertion, .word-deletion")) return;
+  let target = null;
+  if (!range.collapsed) {
+    target = range.cloneRange();
+  } else if (range.startContainer.nodeType === 3) {
+    const node = range.startContainer;
+    const offset = range.startOffset;
+    if (backward && offset > 0) {
+      target = document.createRange();
+      target.setStart(node, offset - 1);
+      target.setEnd(node, offset);
+    } else if (!backward && offset < node.length) {
+      target = document.createRange();
+      target.setStart(node, offset);
+      target.setEnd(node, offset + 1);
+    }
+  }
+  if (!target) return;
+  const removed = target.toString();
+  if (!removed || !removed.trim()) return;
+  event.preventDefault();
+  const deletion = document.createElement("span");
+  deletion.className = "word-deletion";
+  deletion.contentEditable = "false";
+  deletion.title = "Deleted: " + removed;
+  deletion.textContent = removed;
+  target.deleteContents();
+  target.insertNode(deletion);
+  const caret = document.createRange();
+  if (backward) caret.setStartBefore(deletion);
+  else caret.setStartAfter(deletion);
+  caret.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(caret);
+  wordAfterChange();
+}
+
 function wordApplyBlockStyle(tag) {
   if (!tag || wordReadOnlyBlock()) return;
   wordRestoreSelection();
@@ -803,12 +1079,38 @@ function wordBuildColorPop(anchor) {
 }
 
 // ---------- Insert ----------
+function wordInsertHtmlAtCaret(html) {
+  const doc = wordDocEl();
+  if (!doc) return;
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount || !doc.contains(selection.anchorNode)) {
+    doc.insertAdjacentHTML("beforeend", html);
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  range.deleteContents();
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const last = template.content.lastChild;
+  range.insertNode(template.content);
+  if (last) {
+    range.setStartAfter(last);
+    range.collapse(true);
+  } else {
+    range.collapse(true);
+  }
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 function wordInsertHtml(html) {
   if (wordReadOnlyBlock()) return;
   wordRestoreSelection();
+  let inserted = false;
   try {
-    document.execCommand("insertHTML", false, html);
+    inserted = document.execCommand("insertHTML", false, html);
   } catch (e) {}
+  if (!inserted) wordInsertHtmlAtCaret(html);
   wordNormalizeDoc();
   wordAfterChange();
 }
@@ -1170,8 +1472,10 @@ function wordUpdateZoomLabels() {
   const value = wordState.zoom + "%";
   const label = $("wordZoomLabel");
   const ribbonValue = $("wordZoomValue");
+  const menuValue = $("wordZoomMenuLabel");
   if (label) label.textContent = value;
   if (ribbonValue) ribbonValue.textContent = value;
+  if (menuValue) menuValue.textContent = value;
 }
 
 function wordApplyZoom() {
@@ -1183,7 +1487,7 @@ function wordApplyZoom() {
 }
 
 function wordSetZoom(zoom) {
-  wordState.zoom = Math.max(50, Math.min(160, Math.round(zoom / 10) * 10));
+  wordState.zoom = Math.max(50, Math.min(200, Math.round(zoom / 10) * 10));
   wordUpdateZoomLabels();
   wordApplyZoom();
   wordScheduleVimCursor();
@@ -1210,6 +1514,8 @@ function wordSetReadOnly(on) {
   wordState.readOnly = on;
   $("wordPage").classList.toggle("read-only", on);
   $("wordDoc").setAttribute("contenteditable", on ? "false" : "true");
+  $("wordHeader").setAttribute("contenteditable", on ? "false" : "true");
+  $("wordFooter").setAttribute("contenteditable", on ? "false" : "true");
   $("wordReadOnlyLabel").textContent = on ? "Viewing" : "Editing";
   if (on) {
     wordSetMode("normal");
@@ -1348,13 +1654,15 @@ function wordUpdateCounts() {
   $("wordWordCount").textContent = stats.words + " word" + (stats.words === 1 ? "" : "s");
   $("wordReadTime").textContent = stats.minutes + " min read";
   const docEl = wordDocEl();
-  const pages = Math.max(1, Math.ceil((docEl.scrollHeight || 0) / 880));
+  const pageHeight = Math.max(560, (parseFloat(getComputedStyle($("wordPage")).getPropertyValue("--word-page-min-height")) || 900) - 160);
+  const pages = Math.max(1, Math.ceil((docEl.scrollHeight || 0) / pageHeight));
   $("wordPageCount").textContent = "Page 1 of " + pages;
   const empty = !docEl.textContent.trim() && !docEl.querySelector("img, table, hr, .word-page-break");
   docEl.classList.toggle("is-empty", empty);
   if (wordState.doc) {
     $("wordDocFoot").textContent = (wordState.doc.title || "Untitled document") + " · " + stats.words + " words";
   }
+  wordUpdatePageNumberFields();
 }
 
 function wordUpdateCursorPos() {
@@ -1634,7 +1942,10 @@ function wordNormalizeDoc() {
   }
   [...doc.children].forEach((child) => {
     if (child.tagName !== "DIV") return;
-    if (child.classList.contains("word-page-break") || child.classList.contains("word-toc")) return;
+    if (child.classList.contains("word-page-break") || child.classList.contains("word-toc") ||
+        child.classList.contains("word-notes") || child.classList.contains("word-bibliography") ||
+        child.classList.contains("word-column-break") || child.classList.contains("word-equation") ||
+        child.classList.contains("word-video")) return;
     const paragraph = document.createElement("p");
     while (child.firstChild) paragraph.appendChild(child.firstChild);
     child.replaceWith(paragraph);
@@ -2167,6 +2478,18 @@ function wordRunCommand(value) {
 
 // ---------- Vim key handling ----------
 function wordHandleEscape() {
+  if (!$("wordImmersive").classList.contains("hidden")) {
+    wordCloseImmersive();
+    return true;
+  }
+  if (!$("wordDialog").classList.contains("hidden")) {
+    wordDialogClose();
+    return true;
+  }
+  if (wordState.toolMenuKey) {
+    wordCloseToolMenu();
+    return true;
+  }
   if ($("wordFileMenu") && !$("wordFileMenu").classList.contains("hidden")) {
     wordToggleFileMenu(false);
     return true;
@@ -2178,10 +2501,6 @@ function wordHandleEscape() {
   }
   if (!$("wordSharePop").classList.contains("hidden") || !$("wordColorPop").classList.contains("hidden")) {
     wordClosePops();
-    return true;
-  }
-  if (!$("wordDialog").classList.contains("hidden")) {
-    wordDialogClose();
     return true;
   }
   if (!$("wordCmdline").classList.contains("hidden")) {
@@ -2199,6 +2518,14 @@ function wordHandleEscape() {
   }
   if ($("wordPage").classList.contains("focus-mode")) {
     wordToggleFocusMode();
+    return true;
+  }
+  if (!$("wordNavigation").classList.contains("hidden")) {
+    wordToggleNavigation(false);
+    return true;
+  }
+  if (wordState.prefs && wordState.prefs.readingView) {
+    wordToggleReadingView(false);
     return true;
   }
   const app = $("app");
@@ -2472,7 +2799,17 @@ function wordCommands() {
     { title: "New document", hint: "Home", run: () => wordNewDoc() },
     { title: "Open recent documents", hint: "Home", run: () => wordSetTab("file") },
     { title: "Make a copy", hint: "File", run: () => wordDuplicateDoc() },
-    { title: "Import a .docx file", hint: "Home", run: () => $("wordDocxInput").click() },
+    { title: "Import a .docx file", hint: "File", run: () => $("wordDocxInput").click() },
+    { title: "Insert a page break", hint: "Insert", run: () => wordRunAction("pageBreak") },
+    { title: "Insert a drawing", hint: "Insert", run: () => wordRunAction("drawing") },
+    { title: "Insert a footnote", hint: "References", run: () => wordInsertNoteDialog("footnote") },
+    { title: "Insert an endnote", hint: "References", run: () => wordInsertNoteDialog("endnote") },
+    { title: "Add a comment", hint: "Review", run: () => wordAddCommentDialog() },
+    { title: "Edit header & footer", hint: "Insert", run: () => wordEditHeaderFooterDialog() },
+    { title: "Add page numbers", hint: "Insert", run: () => wordPageNumbersDialog() },
+    { title: "Insert an equation", hint: "Insert", run: () => wordEquationDialog() },
+    { title: "Insert a symbol", hint: "Insert", run: () => wordOpenSymbolPicker("common") },
+    { title: "Insert an emoji", hint: "Insert", run: () => wordOpenEmojiPicker("people") },
     { title: "Find in document", hint: "Ctrl F", run: () => wordOpenFind() },
     { title: "Toggle Vim motions", hint: "Vim", run: () => wordToggleVim() },
     { title: "Open the Vim cheat sheet", hint: "?", run: () => wordToggleVimPanel(true) },
@@ -2481,8 +2818,15 @@ function wordCommands() {
     { title: "Insert a link", hint: "Insert", run: () => wordInsertLinkDialog() },
     { title: "Insert a table of contents", hint: "References", run: () => wordInsertTableOfContents() },
     { title: "Document statistics", hint: "Review", run: () => wordShowStats() },
-    { title: "Toggle focus mode", hint: "Layout", run: () => wordToggleFocusMode() },
-    { title: "Toggle the ruler", hint: "Layout", run: () => wordToggleRuler() },
+    { title: "Check spelling & grammar", hint: "Review", run: () => wordShowProofing() },
+    { title: "Check accessibility", hint: "Review", run: () => wordShowAccessibility() },
+    { title: "Translate the document", hint: "Review", run: () => wordTranslateDialog() },
+    { title: "Toggle focus mode", hint: "View", run: () => wordToggleFocusMode() },
+    { title: "Toggle reading view", hint: "View", run: () => wordToggleReadingView() },
+    { title: "Open the immersive reader", hint: "View", run: () => wordOpenImmersive() },
+    { title: "Toggle the document outline", hint: "View", run: () => wordToggleNavigation() },
+    { title: "Toggle track changes", hint: "Review", run: () => wordSetSuggesting(!wordState.prefs.suggesting) },
+    { title: "Toggle the ruler", hint: "View", run: () => wordToggleRuler() },
     { title: "Toggle read-only view", hint: "Review", run: () => wordSetReadOnly() },
     { title: "Export as .html", hint: "Home", run: () => wordExport("html") },
     { title: "Export as Markdown", hint: "Home", run: () => wordExport("md") },
@@ -2694,6 +3038,928 @@ function wordInsertLinkDialog() {
   });
 }
 
+// ---------- Ribbon tool menus ----------
+function wordMenuItems(key) {
+  const prefs = wordState.prefs || wordDefaultPrefs();
+  const doc = wordState.doc || {};
+  const bookmarks = wordDocEl() ? [...wordDocEl().querySelectorAll(".word-bookmark")] : [];
+  switch (key) {
+    case "table":
+      return [
+        { label: "Insert table…", action: "table" },
+        { separator: true },
+        { label: "2 × 2 table", action: "table", value: "2x2" },
+        { label: "3 × 3 table", action: "table", value: "3x3" },
+        { label: "4 × 4 table", action: "table", value: "4x4" },
+        { label: "5 × 5 table", action: "table", value: "5x5" },
+      ];
+    case "pictures":
+      return [
+        { label: "Upload from computer", action: "pictureUpload" },
+        { label: "By URL", action: "pictureUrl" },
+      ];
+    case "toc":
+      return [
+        { label: "Insert table of contents", action: "toc" },
+        { label: "Update table of contents", action: "tocRefresh" },
+      ];
+    case "bookmarks":
+      return [
+        { label: "Insert bookmark…", action: "bookmark" },
+        { separator: true },
+        ...(bookmarks.length
+          ? bookmarks.map((bookmark) => ({
+              label: bookmark.dataset.name || bookmark.id || "Bookmark",
+              action: "bookmarkJump",
+              value: bookmark.id,
+            }))
+          : [{ label: "No bookmarks in this document", disabled: true }]),
+      ];
+    case "headerFooter":
+      return [
+        { label: "Edit header & footer…", action: "headerFooterEdit" },
+        { label: "Remove header & footer", action: "headerFooterRemove" },
+        { separator: true },
+        { label: "Page numbers…", action: "pageNumbers" },
+      ];
+    case "pageNumbers":
+      return [
+        { label: "Bottom of page", action: "pageNumbersSet", value: "footer", checked: doc.pageNumbers === "footer" },
+        { label: "Top of page", action: "pageNumbersSet", value: "header", checked: doc.pageNumbers === "header" },
+        { separator: true },
+        { label: "Remove page numbers", action: "pageNumbersSet", value: "none", checked: !doc.pageNumbers || doc.pageNumbers === "none" },
+      ];
+    case "margins":
+      return [
+        { label: "Normal", action: "margins", value: "normal", checked: prefs.margins === "normal" },
+        { label: "Narrow", action: "margins", value: "narrow", checked: prefs.margins === "narrow" },
+        { label: "Wide", action: "margins", value: "wide", checked: prefs.margins === "wide" },
+        { separator: true },
+        { label: "Custom margins…", action: "margins", value: "custom", checked: prefs.margins === "custom" },
+      ];
+    case "orientation":
+      return [
+        { label: "Portrait", action: "orientation", value: "portrait", checked: prefs.orientation === "portrait" },
+        { label: "Landscape", action: "orientation", value: "landscape", checked: prefs.orientation === "landscape" },
+      ];
+    case "pageSize":
+      return [
+        { label: "Letter (8.5 × 11 in)", action: "pageSize", value: "letter", checked: prefs.pageSize === "letter" },
+        { label: "A4 (210 × 297 mm)", action: "pageSize", value: "a4", checked: prefs.pageSize === "a4" },
+        { label: "Legal (8.5 × 14 in)", action: "pageSize", value: "legal", checked: prefs.pageSize === "legal" },
+      ];
+    case "columns":
+      return [1, 2, 3].map((count) => ({
+        label: count + (count === 1 ? " column" : " columns"),
+        action: "columns",
+        value: String(count),
+        checked: Number(prefs.columns) === count,
+      }));
+    case "breaks":
+      return [
+        { label: "Page break", action: "break", value: "page" },
+        { label: "Column break", action: "break", value: "column" },
+        { label: "Section break", action: "break", value: "section" },
+      ];
+    case "lineNumbers":
+      return [
+        { label: "None", action: "lineNumbers", value: "none", checked: prefs.lineNumbers === "none" },
+        { label: "Continuous", action: "lineNumbers", value: "continuous", checked: prefs.lineNumbers === "continuous" },
+      ];
+    case "pageBorders":
+      return [
+        { label: "None", action: "pageBorders", value: "none", checked: prefs.pageBorders === "none" },
+        { label: "Box", action: "pageBorders", value: "box", checked: prefs.pageBorders === "box" },
+        { label: "Shadow", action: "pageBorders", value: "shadow", checked: prefs.pageBorders === "shadow" },
+      ];
+    case "pageColor":
+    case "background":
+      return [
+        { label: "Plum", action: "paper", value: "plum", checked: prefs.paper === "plum" },
+        { label: "Midnight", action: "paper", value: "midnight", checked: prefs.paper === "midnight" },
+        { label: "Snow", action: "paper", value: "snow", checked: prefs.paper === "snow" },
+        { label: "Cream", action: "paper", value: "cream", checked: prefs.paper === "cream" },
+        { label: "Rose", action: "paper", value: "rose", checked: prefs.paper === "rose" },
+      ];
+    case "citations":
+      return [
+        { label: "Add citation source…", action: "citationAdd" },
+        { label: "Insert bibliography", action: "bibliography", disabled: !(doc.citations && doc.citations.length) },
+        { separator: true },
+        { label: "Clear citation sources", action: "citationsClear", disabled: !(doc.citations && doc.citations.length) },
+      ];
+    case "editor":
+      return [
+        { label: "Writing insights", action: "editorInsights" },
+        { label: "Check spelling & grammar", action: "spelling" },
+        { label: "Word count", action: "wordCount" },
+        { label: "Check accessibility", action: "accessibility" },
+      ];
+    case "translate":
+      return [
+        { label: "English", action: "translate", value: "en" },
+        { label: "Spanish", action: "translate", value: "es" },
+        { label: "French", action: "translate", value: "fr" },
+        { label: "German", action: "translate", value: "de" },
+        { label: "Portuguese", action: "translate", value: "pt" },
+        { label: "Japanese", action: "translate", value: "ja" },
+        { label: "Korean", action: "translate", value: "ko" },
+        { label: "Chinese (Simplified)", action: "translate", value: "zh-CN" },
+        { label: "Arabic", action: "translate", value: "ar" },
+        { label: "Hindi", action: "translate", value: "hi" },
+        { separator: true },
+        { label: "Choose another language…", action: "translateDialog" },
+      ];
+    case "commentsDelete":
+      return [
+        { label: "Delete selected comment", action: "commentsDeleteSelected" },
+        { label: "Delete all comments", action: "commentsDeleteAll" },
+      ];
+    case "trackChanges":
+      return [
+        { label: "Suggesting", action: "trackMode", value: "on", checked: !!prefs.suggesting },
+        { label: "Editing", action: "trackMode", value: "off", checked: !prefs.suggesting },
+        { separator: true },
+        { label: "Accept all suggestions", action: "trackAccept" },
+        { label: "Reject all suggestions", action: "trackReject" },
+      ];
+    case "zoom":
+      return [
+        ...[50, 75, 90, 100, 125, 150, 200].map((value) => ({
+          label: value + "%",
+          action: "zoom",
+          value: String(value),
+          checked: wordState.zoom === value,
+        })),
+        { separator: true },
+        { label: "Fit width", action: "zoom", value: "fit" },
+      ];
+    case "symbol":
+      return [
+        { label: "Common symbols", action: "symbol", value: "common" },
+        { label: "Math symbols", action: "symbol", value: "math" },
+        { label: "Currency", action: "symbol", value: "currency" },
+        { label: "Arrows", action: "symbol", value: "arrows" },
+      ];
+    case "emoji":
+      return [
+        { label: "Smileys & people", action: "emoji", value: "people" },
+        { label: "Nature", action: "emoji", value: "nature" },
+        { label: "Food & objects", action: "emoji", value: "objects" },
+        { label: "Travel & symbols", action: "emoji", value: "travel" },
+      ];
+    default:
+      return [];
+  }
+}
+
+function wordCloseToolMenu() {
+  const menu = $("wordToolMenu");
+  if (!menu) return;
+  menu.classList.add("hidden");
+  document.querySelectorAll("#wordRibbon [data-word-menu].is-open").forEach((button) => {
+    button.classList.remove("is-open");
+    button.setAttribute("aria-expanded", "false");
+  });
+  wordState.toolMenuKey = null;
+  wordState.toolMenuAnchor = null;
+}
+
+function wordPositionToolMenu() {
+  const menu = $("wordToolMenu");
+  const anchor = wordState.toolMenuAnchor;
+  if (!menu || !anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth || 236;
+  const height = menu.offsetHeight || 300;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  const below = rect.bottom + 6;
+  const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
+  menu.style.left = Math.round(left) + "px";
+  menu.style.top = Math.round(top) + "px";
+}
+
+function wordToggleToolMenu(key, anchor) {
+  const menu = $("wordToolMenu");
+  if (!menu || !anchor) return;
+  const isOpen = wordState.toolMenuKey === key && !menu.classList.contains("hidden");
+  wordCloseToolMenu();
+  wordCloseFileMenu();
+  wordClosePops();
+  if (isOpen) return;
+  const items = wordMenuItems(key);
+  if (!items.length) return;
+  wordState.toolMenuKey = key;
+  wordState.toolMenuAnchor = anchor;
+  menu.innerHTML = items.map((item) => {
+    if (item.separator) return '<div class="word-tool-menu-sep" role="separator"></div>';
+    return '<button class="word-tool-menu-item" type="button" role="menuitem"' +
+      (item.disabled ? " disabled" : "") +
+      ' data-menu-action="' + escapeHtml(item.action || "") + '" data-menu-value="' + escapeHtml(item.value || "") + '">' +
+      '<span class="word-tool-menu-check">' + (item.checked ? "✓" : "") + "</span>" +
+      '<span class="word-tool-menu-label">' + escapeHtml(item.label) + "</span>" +
+      (item.hint ? '<span class="word-tool-menu-hint">' + escapeHtml(item.hint) + "</span>" : "") +
+      "</button>";
+  }).join("");
+  menu.querySelectorAll(".word-tool-menu-item").forEach((button) => {
+    if (button.disabled) return;
+    button.addEventListener("click", () => {
+      const action = button.dataset.menuAction;
+      const value = button.dataset.menuValue;
+      wordCloseToolMenu();
+      wordRunAction(action, value);
+    });
+  });
+  anchor.classList.add("is-open");
+  anchor.setAttribute("aria-expanded", "true");
+  menu.classList.remove("hidden");
+  wordPositionToolMenu();
+  menu.scrollTop = 0;
+}
+
+function wordSyncToolStates() {
+  const prefs = wordState.prefs || wordDefaultPrefs();
+  const set = (action, on) => {
+    document.querySelectorAll('[data-word-action="' + action + '"]').forEach((button) => {
+      button.classList.toggle("is-on", !!on);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  };
+  set("ruler", prefs.ruler);
+  set("separatePages", prefs.separatePages);
+  set("readingView", prefs.readingView);
+  set("markupView", !$("wordPage").classList.contains("markup-hidden"));
+  set("navigation", !$("wordNavigation").classList.contains("hidden"));
+  set("darkMode", prefs.paper === "midnight");
+}
+
+function wordUpdatePrefs(patch, message) {
+  wordState.prefs = { ...(wordState.prefs || wordDefaultPrefs()), ...patch };
+  wordSavePrefs();
+  wordApplyPrefs();
+  if (message) wordFlash(message);
+}
+
+// ---------- Page setup ----------
+function wordSetMargins(kind) {
+  if (kind === "custom") {
+    wordCustomMarginsDialog();
+    return;
+  }
+  if (!["normal", "narrow", "wide"].includes(kind)) return;
+  wordUpdatePrefs({ margins: kind }, "Margins: " + kind);
+}
+
+function wordCustomMarginsDialog() {
+  const prefs = wordState.prefs;
+  const current = prefs.margins === "custom" && prefs.customMargins
+    ? prefs.customMargins
+    : { top: 0.75, right: 0.75, bottom: 0.75, left: 0.75 };
+  wordDialog({
+    title: "Custom margins",
+    confirmText: "Apply margins",
+    bodyHtml: `
+      <p>Set each margin in inches.</p>
+      <div class="word-dialog-grid">
+        <div class="word-dialog-field"><label>Top</label><input id="wordMarginTop" type="number" min="0" max="4" step="0.05" value="${escapeHtml(current.top)}" /></div>
+        <div class="word-dialog-field"><label>Bottom</label><input id="wordMarginBottom" type="number" min="0" max="4" step="0.05" value="${escapeHtml(current.bottom)}" /></div>
+        <div class="word-dialog-field"><label>Left</label><input id="wordMarginLeft" type="number" min="0" max="4" step="0.05" value="${escapeHtml(current.left)}" /></div>
+        <div class="word-dialog-field"><label>Right</label><input id="wordMarginRight" type="number" min="0" max="4" step="0.05" value="${escapeHtml(current.right)}" /></div>
+      </div>
+    `,
+    onConfirm: () => {
+      const read = (id, fallback) => {
+        const raw = parseFloat($(id) && $(id).value);
+        return Number.isFinite(raw) ? Math.max(0, Math.min(4, raw)) : fallback;
+      };
+      wordUpdatePrefs({
+        margins: "custom",
+        customMargins: {
+          top: read("wordMarginTop", current.top),
+          bottom: read("wordMarginBottom", current.bottom),
+          left: read("wordMarginLeft", current.left),
+          right: read("wordMarginRight", current.right),
+        },
+      }, "Custom margins applied");
+    },
+  });
+}
+
+function wordSetPaper(paper) {
+  if (!WORD_PAPERS[paper]) return;
+  const prefs = wordState.prefs;
+  const patch = { paper };
+  if (["snow", "cream", "rose"].includes(paper)) patch.lastLightPaper = paper;
+  if (paper === "midnight" && ["snow", "cream", "rose"].includes(prefs.paper)) patch.lastLightPaper = prefs.paper;
+  wordUpdatePrefs(patch, "Page color: " + paper);
+}
+
+function wordToggleDarkMode() {
+  const prefs = wordState.prefs;
+  if (prefs.paper === "midnight") wordSetPaper(prefs.lastLightPaper || "snow");
+  else {
+    if (["snow", "cream", "rose"].includes(prefs.paper)) prefs.lastLightPaper = prefs.paper;
+    wordSetPaper("midnight");
+  }
+}
+
+function wordToggleSeparatePages() {
+  const on = !wordState.prefs.separatePages;
+  wordUpdatePrefs({ separatePages: on }, on ? "Separate pages on" : "Continuous pages");
+}
+
+function wordToggleReadingView(force) {
+  const prefs = wordState.prefs;
+  const on = typeof force === "boolean" ? force : !prefs.readingView;
+  wordUpdatePrefs({ readingView: on });
+  $("wordReadingExit").classList.toggle("hidden", !on);
+  if (on) wordCloseToolMenu();
+  wordFlash(on ? "Reading view — use Exit reading view to leave" : "Reading view closed");
+}
+
+function wordSetZoomTo(value) {
+  if (value === "fit") {
+    const canvas = $("wordCanvas");
+    const page = $("wordPage");
+    const width = parseFloat(getComputedStyle(page).getPropertyValue("--word-sheet-width")) || 860;
+    const available = Math.max(320, (canvas.clientWidth || 900) - 48);
+    wordSetZoom(Math.max(50, Math.min(200, Math.round((available / width) * 100))));
+    wordFlash("Zoomed to fit the window");
+    return;
+  }
+  wordSetZoom(parseInt(value, 10) || 100);
+}
+
+// ---------- Header, footer and page numbers ----------
+function wordEditHeaderFooterDialog() {
+  const doc = wordState.doc;
+  if (!doc) return;
+  const headerText = (() => {
+    const box = document.createElement("div");
+    box.innerHTML = doc.header || "";
+    return (box.textContent || "").trim();
+  })();
+  const footerText = (() => {
+    const box = document.createElement("div");
+    box.innerHTML = doc.footer || "";
+    return (box.textContent || "").trim();
+  })();
+  wordDialog({
+    title: "Header & footer",
+    confirmText: "Apply",
+    bodyHtml: `
+      <p>Header and footer text is repeated on every printed page.</p>
+      <div class="word-dialog-field"><label>Header</label><input id="wordHeaderInput" type="text" value="${escapeHtml(headerText)}" placeholder="Leave empty to hide" /></div>
+      <div class="word-dialog-field"><label>Footer</label><input id="wordFooterInput" type="text" value="${escapeHtml(footerText)}" placeholder="Leave empty to hide" /></div>
+    `,
+    onConfirm: () => {
+      const header = ($("wordHeaderInput").value || "").trim();
+      const footer = ($("wordFooterInput").value || "").trim();
+      doc.header = header ? escapeHtml(header) : "";
+      doc.footer = footer ? escapeHtml(footer) : "";
+      doc.headerOn = !!doc.header;
+      doc.footerOn = !!doc.footer;
+      wordRenderHeaderFooter();
+      wordAfterChange();
+      wordFlash("Header and footer updated");
+    },
+  });
+}
+
+function wordRemoveHeaderFooter() {
+  const doc = wordState.doc;
+  if (!doc) return;
+  doc.header = "";
+  doc.footer = "";
+  doc.headerOn = false;
+  doc.footerOn = false;
+  doc.pageNumbers = "none";
+  wordRenderHeaderFooter();
+  wordAfterChange();
+  wordFlash("Header and footer removed");
+}
+
+function wordSetPageNumbers(position) {
+  const doc = wordState.doc;
+  if (!doc) return;
+  const next = ["header", "footer"].includes(position) ? position : "none";
+  doc.pageNumbers = next;
+  if (next !== "none") {
+    if (next === "header") doc.headerOn = true;
+    if (next === "footer") doc.footerOn = true;
+  } else {
+    if (!wordHeaderHtml()) doc.headerOn = false;
+    if (!wordFooterHtml()) doc.footerOn = false;
+  }
+  wordRenderHeaderFooter();
+  wordAfterChange();
+  wordFlash(next === "none" ? "Page numbers removed" : "Page numbers added to the " + next);
+}
+
+function wordPageNumbersDialog() {
+  const doc = wordState.doc;
+  if (!doc) return;
+  wordDialog({
+    title: "Page numbers",
+    confirmText: "Apply",
+    bodyHtml: `
+      <div class="word-dialog-field"><label>Position</label>
+        <select id="wordPageNumberPosition">
+          <option value="none"${doc.pageNumbers === "none" || !doc.pageNumbers ? " selected" : ""}>No page numbers</option>
+          <option value="footer"${doc.pageNumbers === "footer" ? " selected" : ""}>Bottom of page</option>
+          <option value="header"${doc.pageNumbers === "header" ? " selected" : ""}>Top of page</option>
+        </select>
+      </div>
+      <p>Page numbers are inserted into the header or footer and update with the document.</p>
+    `,
+    onConfirm: () => {
+      const select = $("wordPageNumberPosition");
+      wordSetPageNumbers(select ? select.value : "none");
+    },
+  });
+}
+
+// ---------- Insert tools ----------
+function wordInsertText(text) {
+  if (wordReadOnlyBlock()) return;
+  wordRestoreSelection();
+  let inserted = false;
+  try {
+    inserted = document.execCommand("insertText", false, text);
+  } catch (e) {}
+  if (!inserted) wordInsertHtmlAtCaret(escapeHtml(text));
+  wordAfterChange();
+}
+
+function wordRefreshTableOfContents() {
+  const doc = wordDocEl();
+  const toc = doc ? doc.querySelector("ul.word-toc") : null;
+  if (!toc) {
+    wordInsertTableOfContents();
+    return;
+  }
+  const headings = [...doc.querySelectorAll("h1, h2, h3")];
+  if (!headings.length) {
+    wordFlash("Add a Title or Heading first");
+    return;
+  }
+  const stamp = Date.now().toString(36);
+  toc.innerHTML = headings.map((heading, index) => {
+    if (!heading.id) heading.id = "word-toc-" + stamp + "-" + index;
+    const label = (heading.textContent || "").trim() || "Untitled heading";
+    const indent = heading.tagName === "H3" ? ' style="margin-left:18px"' : heading.tagName === "H2" ? ' style="margin-left:9px"' : "";
+    return '<li' + indent + '><a href="#' + heading.id + '">' + escapeHtml(label) + "</a></li>";
+  }).join("");
+  wordAfterChange();
+  wordFlash("Table of contents updated");
+}
+
+function wordInsertBookmarkDialog() {
+  wordDialog({
+    title: "Insert bookmark",
+    confirmText: "Insert bookmark",
+    bodyHtml: '<div class="word-dialog-field"><label>Bookmark name</label><input id="wordDialogInput" type="text" placeholder="Chapter 1" /></div>',
+    onConfirm: (name) => {
+      const label = String(name || "").trim();
+      if (!label) return;
+      const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "bookmark";
+      const id = "word-bm-" + slug.slice(0, 40) + "-" + Date.now().toString(36);
+      wordInsertHtml('<span class="word-bookmark" id="' + escapeHtml(id) + '" data-name="' + escapeHtml(label) + '" contenteditable="false" title="Bookmark: ' + escapeHtml(label) + '"></span>');
+      wordFlash("Bookmark “" + label + "” inserted");
+    },
+  });
+}
+
+function wordJumpToBookmark(id) {
+  const target = id ? document.getElementById(id) : null;
+  if (!target) {
+    wordFlash("That bookmark no longer exists");
+    return;
+  }
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  const block = wordBlockOf(target);
+  if (block) wordSelectPoint({ blockIndex: wordBlockIndex(block), offset: 0 });
+  wordFlash("Jumped to " + (target.dataset.name || "bookmark"));
+}
+
+function wordInsertVideoDialog() {
+  wordDialog({
+    title: "Insert online video",
+    confirmText: "Insert video",
+    bodyHtml: '<div class="word-dialog-field"><label>YouTube or Vimeo link</label><input id="wordDialogInput" type="url" placeholder="https://www.youtube.com/watch?v=…" /></div>',
+    onConfirm: (url) => wordInsertVideo(url),
+  });
+}
+
+function wordInsertVideo(url) {
+  const clean = String(url || "").trim();
+  if (!clean) return;
+  let embed = "";
+  const youtube = clean.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i);
+  const vimeo = clean.match(/vimeo\.com\/(\d+)/i);
+  if (youtube) embed = "https://www.youtube-nocookie.com/embed/" + youtube[1];
+  else if (vimeo) embed = "https://player.vimeo.com/video/" + vimeo[1];
+  if (!embed) {
+    wordFlash("Use a YouTube or Vimeo link");
+    return;
+  }
+  wordInsertHtml('<div class="word-video" contenteditable="false"><iframe src="' + embed + '" title="Embedded video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p><br></p>');
+  wordFlash("Video inserted");
+}
+
+function wordEquationDialog() {
+  wordDialog({
+    title: "Insert equation",
+    confirmText: "Insert equation",
+    bodyHtml: '<div class="word-dialog-field"><label>Equation</label><input id="wordDialogInput" type="text" placeholder="E = mc^{2}" /></div><p>Use ^{…} for a superscript and _{…} for a subscript.</p>',
+    onConfirm: (value) => {
+      const source = String(value || "").trim();
+      if (!source) return;
+      let html = escapeHtml(source)
+        .replace(/\^\{([^}]+)\}/g, "<sup>$1</sup>")
+        .replace(/\^([A-Za-z0-9+-])/g, "<sup>$1</sup>")
+        .replace(/_\{([^}]+)\}/g, "<sub>$1</sub>")
+        .replace(/_([A-Za-z0-9+-])/g, "<sub>$1</sub>");
+      const greek = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", theta: "θ", lambda: "λ", mu: "μ", pi: "π", sigma: "σ", omega: "ω", infinity: "∞" };
+      html = html.replace(/\\(alpha|beta|gamma|delta|theta|lambda|mu|pi|sigma|omega|infinity)\b/g, (match, name) => greek[name] || match);
+      wordInsertHtml('<div class="word-equation" contenteditable="true">' + html + '</div><p><br></p>');
+      wordFlash("Equation inserted");
+    },
+  });
+}
+
+function wordOpenSymbolPicker(category) {
+  const groups = {
+    common: ["©", "®", "™", "§", "¶", "°", "†", "‡", "•", "…", "–", "—", "“", "”", "‘", "’"],
+    math: ["±", "×", "÷", "≠", "≤", "≥", "≈", "∞", "√", "∑", "∏", "∫", "π", "Δ", "μ", "Ω"],
+    currency: ["$", "€", "£", "¥", "₹", "₩", "₽", "¢", "₿", "₫", "₴", "₺"],
+    arrows: ["→", "←", "↑", "↓", "↔", "↕", "⇒", "⇐", "⇔", "↗", "↘", "↙", "↖", "⟶", "⟵", "⇢"],
+  };
+  const symbols = groups[category] || groups.common;
+  wordDialog({
+    title: "Insert symbol",
+    hideActions: true,
+    hideCancel: true,
+    bodyHtml: '<div class="word-symbol-grid">' + symbols.map((symbol) => '<button type="button" class="word-symbol" data-symbol="' + escapeHtml(symbol) + '">' + symbol + "</button>").join("") + "</div>",
+  });
+  document.querySelectorAll(".word-symbol").forEach((button) => {
+    button.addEventListener("click", () => {
+      wordInsertText(button.dataset.symbol || "");
+      wordDialogClose();
+    });
+  });
+}
+
+function wordOpenEmojiPicker(category) {
+  const groups = {
+    people: ["😀", "😄", "😁", "😂", "🤣", "😊", "😍", "🥰", "😘", "😎", "🤔", "😴", "😢", "😭", "😤", "🥳", "🤝", "👏", "🙌", "👍", "👎", "🙏", "💪", "👀"],
+    nature: ["🌱", "🌿", "🍀", "🌵", "🌴", "🌳", "🌲", "🌻", "🌹", "🌸", "🍁", "🍂", "🌙", "⭐", "☀️", "🌈", "🔥", "💧", "🌊", "❄️", "🐱", "🐶", "🦊", "🐼"],
+    objects: ["💡", "📌", "📎", "🔖", "📚", "📝", "✏️", "🖊️", "📅", "⏰", "🎧", "🎨", "🎵", "☕", "🍰", "🍕", "🎁", "🏆", "🔑", "💎", "🔍", "🛠️", "💻", "📱"],
+    travel: ["🚀", "✈️", "🚗", "🚲", "🚆", "⛵", "🗺️", "📍", "🏕️", "🏖️", "🏔️", "🌍", "🌞", "🌤️", "🌧️", "⚡", "✅", "❌", "⚠️", "❗", "❓", "💯", "🔔", "💬"],
+  };
+  const emoji = groups[category] || groups.people;
+  wordDialog({
+    title: "Insert emoji",
+    hideActions: true,
+    hideCancel: true,
+    bodyHtml: '<div class="word-symbol-grid">' + emoji.map((symbol) => '<button type="button" class="word-symbol" data-symbol="' + escapeHtml(symbol) + '">' + symbol + "</button>").join("") + "</div>",
+  });
+  document.querySelectorAll(".word-symbol").forEach((button) => {
+    button.addEventListener("click", () => {
+      wordInsertText(button.dataset.symbol || "");
+      wordDialogClose();
+    });
+  });
+}
+
+// ---------- Drawing ----------
+function wordOpenDrawingDialog() {
+  const ink = (getComputedStyle($("wordPage")).getPropertyValue("--word-ink") || "#f7e7ef").trim();
+  wordDialog({
+    title: "Insert drawing",
+    confirmText: "Insert drawing",
+    bodyHtml: `
+      <div class="word-drawing-pad"><canvas id="wordDrawingCanvas" width="560" height="300"></canvas></div>
+      <div class="word-drawing-controls">
+        <input id="wordDrawingColor" type="color" value="${/^#[0-9a-f]{6}$/i.test(ink) ? ink : "#f7e7ef"}" title="Pen color" />
+        <input id="wordDrawingSize" type="range" min="1" max="16" value="3" title="Pen size" />
+        <button id="wordDrawingClear" type="button" class="btn-ghost">Clear</button>
+      </div>
+      <p class="word-drawing-hint">Draw with a mouse, trackpad or finger.</p>
+    `,
+    onConfirm: () => {
+      const canvas = $("wordDrawingCanvas");
+      if (!canvas) return;
+      let data = "";
+      try {
+        data = canvas.toDataURL("image/png");
+      } catch (e) {}
+      if (!data) {
+        wordFlash("The drawing could not be saved");
+        return;
+      }
+      wordInsertHtml('<img class="word-drawing" src="' + data + '" alt="Drawing">');
+      wordFlash("Drawing inserted");
+    },
+  });
+  const canvas = $("wordDrawingCanvas");
+  if (!canvas) return;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  let drawing = false;
+  let last = null;
+  const pointOf = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (canvas.width / Math.max(1, rect.width)),
+      y: (event.clientY - rect.top) * (canvas.height / Math.max(1, rect.height)),
+    };
+  };
+  const styleOf = () => {
+    const color = $("wordDrawingColor");
+    const size = $("wordDrawingSize");
+    context.strokeStyle = color ? color.value : "#f7e7ef";
+    context.lineWidth = size ? Number(size.value) : 3;
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    drawing = true;
+    last = pointOf(event);
+    styleOf();
+    context.beginPath();
+    context.moveTo(last.x, last.y);
+    context.lineTo(last.x + 0.1, last.y + 0.1);
+    context.stroke();
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drawing) return;
+    const point = pointOf(event);
+    styleOf();
+    context.beginPath();
+    context.moveTo(last.x, last.y);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+    last = point;
+  });
+  const stop = () => { drawing = false; last = null; };
+  canvas.addEventListener("pointerup", stop);
+  canvas.addEventListener("pointercancel", stop);
+  canvas.addEventListener("pointerleave", stop);
+  const clear = $("wordDrawingClear");
+  if (clear) clear.addEventListener("click", () => context.clearRect(0, 0, canvas.width, canvas.height));
+}
+
+// ---------- Bookmarks, notes and citations ----------
+function wordInsertNoteDialog(kind) {
+  wordDialog({
+    title: kind === "footnote" ? "Insert footnote" : "Insert endnote",
+    confirmText: "Insert " + kind,
+    bodyHtml: '<div class="word-dialog-field"><label>' + (kind === "footnote" ? "Footnote" : "Endnote") + ' text</label><input id="wordDialogInput" type="text" placeholder="Add a note…" /></div>',
+    onConfirm: (text) => wordInsertNote(kind, text),
+  });
+}
+
+function wordInsertNote(kind, text) {
+  if (wordReadOnlyBlock()) return;
+  const noteKind = kind === "endnote" ? "endnote" : "footnote";
+  const doc = wordDocEl();
+  const count = doc.querySelectorAll('.word-note-ref[data-kind="' + noteKind + '"]').length + 1;
+  const id = "word-" + noteKind + "-" + Date.now().toString(36) + "-" + count;
+  const ref = '<sup class="word-note-ref" data-kind="' + noteKind + '" data-note-id="' + id + '" contenteditable="false">' + count + "</sup>";
+  wordInsertHtml(ref);
+  let section = doc.querySelector('.word-notes[data-kind="' + noteKind + '"]');
+  if (!section) {
+    section = document.createElement("div");
+    section.className = "word-notes";
+    section.dataset.kind = noteKind;
+    doc.appendChild(section);
+  }
+  const note = document.createElement("p");
+  note.className = "word-note";
+  note.id = id;
+  note.innerHTML = '<span class="word-note-number">' + count + '</span><span class="word-note-text">' + escapeHtml(String(text || "").trim() || "Add note text") + "</span>";
+  section.appendChild(note);
+  wordAfterChange();
+  wordFlash((noteKind === "footnote" ? "Footnote" : "Endnote") + " " + count + " inserted");
+}
+
+function wordCitationDialog() {
+  wordDialog({
+    title: "Add citation source",
+    confirmText: "Insert citation",
+    bodyHtml: `
+      <div class="word-dialog-grid">
+        <div class="word-dialog-field"><label>Author</label><input id="wordCitationAuthor" type="text" placeholder="Mizuki, A." /></div>
+        <div class="word-dialog-field"><label>Year</label><input id="wordCitationYear" type="text" placeholder="2026" /></div>
+      </div>
+      <div class="word-dialog-field"><label>Title</label><input id="wordCitationTitle" type="text" placeholder="Book or article title" /></div>
+      <div class="word-dialog-field"><label>URL (optional)</label><input id="wordCitationUrl" type="url" placeholder="https://…" /></div>
+    `,
+    onConfirm: () => {
+      const source = {
+        author: ($("wordCitationAuthor").value || "").trim() || "Unknown author",
+        year: ($("wordCitationYear").value || "").trim() || "n.d.",
+        title: ($("wordCitationTitle").value || "").trim() || "Untitled source",
+        url: ($("wordCitationUrl").value || "").trim(),
+      };
+      wordAddCitation(source);
+    },
+  });
+}
+
+function wordAddCitation(source) {
+  const doc = wordState.doc;
+  if (!doc || !source) return;
+  if (!Array.isArray(doc.citations)) doc.citations = [];
+  doc.citations.push(source);
+  const label = source.author.split(",")[0].trim() + ", " + source.year;
+  wordInsertText("(" + label + ")");
+  wordUpdateBibliography();
+  wordAfterChange();
+  wordFlash("Citation inserted");
+}
+
+function wordUpdateBibliography() {
+  const doc = wordDocEl();
+  if (!doc) return;
+  const sources = (wordState.doc && wordState.doc.citations) || [];
+  let block = doc.querySelector(".word-bibliography");
+  if (!sources.length) {
+    if (block) block.remove();
+    return;
+  }
+  if (!block) {
+    block = document.createElement("div");
+    block.className = "word-bibliography";
+    doc.appendChild(block);
+  }
+  block.innerHTML = '<h3>References</h3>' + sources.map((source) => {
+    const author = escapeHtml(source.author || "Unknown author");
+    const year = escapeHtml(source.year || "n.d.");
+    const title = escapeHtml(source.title || "Untitled source");
+    const url = source.url && /^https?:/i.test(source.url) ? ' <a href="' + escapeHtml(source.url) + '">' + escapeHtml(source.url) + "</a>" : "";
+    return '<p>' + author + " (" + year + "). <em>" + title + "</em>." + url + "</p>";
+  }).join("");
+}
+
+function wordInsertBibliography() {
+  if (!(wordState.doc && wordState.doc.citations && wordState.doc.citations.length)) {
+    wordFlash("Add a citation source first");
+    return;
+  }
+  wordUpdateBibliography();
+  wordAfterChange();
+  wordFlash("Bibliography inserted");
+}
+
+function wordClearCitations() {
+  if (!wordState.doc) return;
+  wordState.doc.citations = [];
+  const block = wordDocEl().querySelector(".word-bibliography");
+  if (block) block.remove();
+  wordAfterChange();
+  wordFlash("Citation sources cleared");
+}
+
+// ---------- Comments ----------
+function wordAddCommentDialog() {
+  wordDialog({
+    title: "Add comment",
+    confirmText: "Comment",
+    bodyHtml: '<div class="word-dialog-field"><label>Comment</label><input id="wordDialogInput" type="text" placeholder="Leave a note…" /></div><p>Select text first to anchor the comment to it.</p>',
+    onConfirm: (text) => wordAddComment(text),
+  });
+}
+
+function wordAddComment(text) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+  wordRestoreSelection();
+  const selection = window.getSelection();
+  if (selection && selection.rangeCount && !selection.isCollapsed && wordSelectionInDoc()) {
+    const range = selection.getRangeAt(0);
+    const span = document.createElement("span");
+    span.className = "word-comment";
+    span.dataset.comment = clean;
+    span.title = clean;
+    try {
+      range.surroundContents(span);
+    } catch (e) {
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+    }
+    wordAfterChange();
+  } else {
+    wordInsertHtml('<span class="word-comment word-comment-marker" data-comment="' + escapeHtml(clean) + '" title="' + escapeHtml(clean) + '" contenteditable="false">💬</span>');
+  }
+  wordFlash("Comment added");
+}
+
+function wordShowComments() {
+  const comments = [...wordDocEl().querySelectorAll(".word-comment")];
+  if (!comments.length) {
+    wordDialog({
+      title: "Comments",
+      hideCancel: true,
+      confirmText: "Close",
+      bodyHtml: '<p>No comments in this document yet. Select text and choose <strong>New Comment</strong> to add one.</p>',
+    });
+    return;
+  }
+  wordDialog({
+    title: "Comments",
+    hideCancel: true,
+    confirmText: "Close",
+    bodyHtml: '<div class="word-comment-list">' + comments.map((comment, index) => {
+      const snippet = (comment.textContent || "").trim().slice(0, 90) || "Comment marker";
+      return '<div class="word-comment-row"><span class="word-comment-index">' + (index + 1) + '</span><div><p class="word-comment-quote">' + escapeHtml(snippet) + '</p><p>' + escapeHtml(comment.dataset.comment || comment.title || "") + '</p></div></div>';
+    }).join("") + "</div>",
+  });
+}
+
+function wordDeleteSelectedComment() {
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount) {
+    wordFlash("Select a highlighted comment first");
+    return;
+  }
+  const commentOf = (start) => {
+    let node = start;
+    if (node && node.nodeType === 3) node = node.parentElement;
+    return node && node.closest ? node.closest(".word-comment") : null;
+  };
+  let comment = commentOf(selection.anchorNode);
+  if (!comment && wordState.savedRange) comment = commentOf(wordState.savedRange.startContainer);
+  if (!comment) {
+    wordFlash("Select a highlighted comment first");
+    return;
+  }
+  comment.replaceWith(...comment.childNodes);
+  wordAfterChange();
+  wordFlash("Comment removed");
+}
+
+function wordDeleteAllComments() {
+  const comments = [...wordDocEl().querySelectorAll(".word-comment")];
+  if (!comments.length) {
+    wordFlash("There are no comments to delete");
+    return;
+  }
+  wordDialog({
+    title: "Delete all comments?",
+    confirmText: "Delete comments",
+    danger: true,
+    bodyHtml: '<p>' + comments.length + ' comment' + (comments.length === 1 ? "" : "s") + ' will be removed. The text they are attached to stays.</p>',
+    onConfirm: () => {
+      comments.forEach((comment) => comment.replaceWith(...comment.childNodes));
+      wordAfterChange();
+      wordFlash("Comments deleted");
+    },
+  });
+}
+
+function wordToggleMarkupView() {
+  const page = $("wordPage");
+  const visible = page.classList.toggle("markup-hidden");
+  wordSyncToolStates();
+  wordFlash(visible ? "Comment markup hidden" : "Comment markup shown");
+}
+
+// ---------- Track changes ----------
+function wordSetSuggesting(on) {
+  wordState.prefs.suggesting = !!on;
+  wordSavePrefs();
+  $("wordPage").classList.toggle("is-suggesting", !!on);
+  wordSyncToolStates();
+  wordFlash(on ? "Suggesting mode — edits are marked" : "Editing mode");
+}
+
+function wordUnwrap(element) {
+  if (!element || !element.parentNode) return;
+  const parent = element.parentNode;
+  while (element.firstChild) parent.insertBefore(element.firstChild, element);
+  element.remove();
+}
+
+function wordAcceptAllChanges() {
+  const doc = wordDocEl();
+  doc.querySelectorAll(".word-insertion").forEach(wordUnwrap);
+  doc.querySelectorAll(".word-deletion").forEach((element) => element.remove());
+  wordAfterChange();
+  wordFlash("All suggestions accepted");
+}
+
+function wordRejectAllChanges() {
+  const doc = wordDocEl();
+  doc.querySelectorAll(".word-insertion").forEach((element) => element.remove());
+  doc.querySelectorAll(".word-deletion").forEach(wordUnwrap);
+  wordAfterChange();
+  wordFlash("All suggestions rejected");
+}
+
 // ---------- Vim panel ----------
 function wordToggleVimPanel(show) {
   const panel = $("wordVimPanel");
@@ -2718,6 +3984,438 @@ function wordToggleVim() {
     wordSetMode("insert");
     wordFocusDoc();
     wordFlash("Vim motions off — the page now behaves like a normal text box");
+  }
+}
+
+// ---------- Proofing, accessibility and translation ----------
+const WORD_MISSPELLINGS = {
+  teh: "the", adn: "and", recieve: "receive", seperate: "separate",
+  definately: "definitely", occured: "occurred", untill: "until",
+  wierd: "weird", alot: "a lot", cant: "can't", wont: "won't",
+  dont: "don't", im: "I'm", ive: "I've", thats: "that's",
+  youre: "you're", theyre: "they're", couldnt: "couldn't",
+};
+
+function wordProofText(text) {
+  return String(text || "")
+    .replace(/ {2,}/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\b([\p{L}]+)(\s+)\1\b/giu, "$1")
+    .replace(/\b(teh|adn|recieve|seperate|definately|occured|untill|wierd|alot|cant|wont|dont|im|ive|thats|youre|theyre|couldnt)\b/gi, (match) => {
+      const replacement = WORD_MISSPELLINGS[match.toLowerCase()];
+      if (!replacement) return match;
+      return match[0] === match[0].toUpperCase() ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : replacement;
+    })
+    .replace(/([.!?]\s+)([a-z])/g, (match, punctuation, letter) => punctuation + letter.toUpperCase());
+}
+
+function wordCollectProofIssues() {
+  const issues = [];
+  wordBlocks().forEach((block, index) => {
+    if (block.querySelector("pre, code")) return;
+    const text = block.textContent || "";
+    if (!text.trim()) return;
+    const snippet = text.trim().slice(0, 70);
+    if (/ {2,}/.test(text)) issues.push({ index, message: "Extra space", snippet });
+    if (/\s+[,.;:!?]/.test(text)) issues.push({ index, message: "Space before punctuation", snippet });
+    if (/\b([\p{L}]+)\s+\1\b/iu.test(text)) issues.push({ index, message: "Repeated word", snippet });
+    if (/[.!?]\s+[a-z]/.test(text)) issues.push({ index, message: "Sentence not capitalized", snippet });
+    const misspelled = text.match(/\b(teh|adn|recieve|seperate|definately|occured|untill|wierd|alot|cant|wont|dont|im|ive|thats|youre|theyre|couldnt)\b/i);
+    if (misspelled) issues.push({ index, message: "Possible spelling: “" + misspelled[0] + "”", snippet });
+  });
+  return issues;
+}
+
+function wordFixProofing() {
+  const walker = document.createTreeWalker(wordDocEl(), NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest("pre, code, .word-page-break, .word-bibliography")) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const nodes = [];
+  let node;
+  while ((node = walker.nextNode())) nodes.push(node);
+  nodes.forEach((textNode) => {
+    const next = wordProofText(textNode.nodeValue);
+    if (next !== textNode.nodeValue) textNode.nodeValue = next;
+  });
+  wordAfterChange();
+  wordFlash("Safe spelling and spacing fixes applied");
+}
+
+function wordShowProofing() {
+  const issues = wordCollectProofIssues();
+  if (!issues.length) {
+    wordDialog({
+      title: "Spelling & grammar",
+      hideCancel: true,
+      confirmText: "Close",
+      bodyHtml: '<p>No spelling or grammar issues found in this document.</p>',
+    });
+    return;
+  }
+  wordDialog({
+    title: "Spelling & grammar",
+    confirmText: "Fix all",
+    bodyHtml: '<p>' + issues.length + ' possible issue' + (issues.length === 1 ? "" : "s") + ' found.</p><div class="word-proof-list">' +
+      issues.slice(0, 10).map((issue) => '<div class="word-proof-row"><strong>' + escapeHtml(issue.message) + '</strong><span>' + escapeHtml(issue.snippet) + '</span></div>').join("") +
+      (issues.length > 10 ? '<p class="word-proof-more">and ' + (issues.length - 10) + ' more…</p>' : "") +
+      '</div><p>“Fix all” repairs spacing, repeated words, capitalization and common typos. It does not change your wording.</p>',
+    onConfirm: wordFixProofing,
+  });
+}
+
+function wordShowEditorInsights() {
+  const text = (wordDocEl().innerText || "").trim();
+  const words = text ? text.split(/\s+/).length : 0;
+  const sentences = text ? text.split(/[.!?]+(?=\s|$)/).filter((sentence) => sentence.trim()).length : 0;
+  const average = sentences ? Math.round(words / sentences) : 0;
+  const longSentences = text ? text.split(/[.!?]+(?=\s|$)/).filter((sentence) => sentence.trim().split(/\s+/).length > 24).length : 0;
+  const passive = (text.match(/\b(am|is|are|was|were|be|been|being)\s+\w+(ed|en)\b/gi) || []).length;
+  const adverbs = (text.match(/\b\w+ly\b/gi) || []).length;
+  const issues = wordCollectProofIssues().length;
+  wordDialog({
+    title: "Writing insights",
+    hideCancel: true,
+    confirmText: "Close",
+    bodyHtml: `
+      <div class="word-dialog-stats">
+        <div class="word-dialog-stat"><b>${words}</b><span>Words</span></div>
+        <div class="word-dialog-stat"><b>${sentences}</b><span>Sentences</span></div>
+        <div class="word-dialog-stat"><b>${average}</b><span>Avg words</span></div>
+        <div class="word-dialog-stat"><b>${longSentences}</b><span>Long sentences</span></div>
+        <div class="word-dialog-stat"><b>${passive}</b><span>Passive hints</span></div>
+        <div class="word-dialog-stat"><b>${adverbs}</b><span>Adverbs</span></div>
+      </div>
+      <p>${issues ? issues + " spelling or spacing issue" + (issues === 1 ? "" : "s") + " can be fixed from Spelling & Grammar." : "No spelling or spacing issues found."}</p>
+      <p>Insights are calculated locally from the current draft.</p>
+    `,
+  });
+}
+
+function wordShowAccessibility() {
+  const issues = [];
+  const doc = wordDocEl();
+  doc.querySelectorAll("img").forEach((image, index) => {
+    if (!(image.getAttribute("alt") || "").trim()) issues.push("Image " + (index + 1) + " has no alt text");
+  });
+  doc.querySelectorAll("a").forEach((link) => {
+    const label = (link.textContent || "").trim().toLowerCase();
+    if (!label) issues.push("A link has no text");
+    else if (["click here", "here", "link", "read more"].includes(label)) issues.push("Link text “" + label + "” is not descriptive");
+  });
+  if (!doc.querySelector("h1, h2, h3") && doc.textContent.trim()) issues.push("The document has no headings, so it has no outline");
+  doc.querySelectorAll("table").forEach((table, index) => {
+    if (!table.querySelector("th")) issues.push("Table " + (index + 1) + " has no header row");
+  });
+  wordDialog({
+    title: "Accessibility check",
+    hideCancel: true,
+    confirmText: "Close",
+    bodyHtml: issues.length
+      ? '<p>' + issues.length + ' item' + (issues.length === 1 ? "" : "s") + ' to review:</p><div class="word-proof-list">' + issues.map((issue) => '<div class="word-proof-row"><strong>' + escapeHtml(issue) + '</strong></div>').join("") + '</div>'
+      : '<p>No automated accessibility issues found. Images have alt text, links have labels, headings form an outline and tables have headers.</p>',
+  });
+}
+
+function wordTranslateDialog() {
+  wordDialog({
+    title: "Translate document",
+    confirmText: "Open translation",
+    bodyHtml: `
+      <div class="word-dialog-field"><label>Translate into</label>
+        <select id="wordTranslateLanguage">
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="pt">Portuguese</option>
+          <option value="ja">Japanese</option>
+          <option value="ko">Korean</option>
+          <option value="zh-CN">Chinese (Simplified)</option>
+          <option value="ar">Arabic</option>
+          <option value="hi">Hindi</option>
+          <option value="ru">Russian</option>
+        </select>
+      </div>
+      <p>The document text opens in Google Translate in a new tab. Nothing is uploaded from this editor.</p>
+    `,
+    onConfirm: () => {
+      const select = $("wordTranslateLanguage");
+      wordOpenTranslation(select ? select.value : "en");
+    },
+  });
+}
+
+function wordOpenTranslation(language) {
+  const text = (wordDocEl().innerText || "").trim().slice(0, 5000);
+  if (!text) {
+    wordFlash("Write something before translating");
+    return;
+  }
+  const url = "https://translate.google.com/?sl=auto&tl=" + encodeURIComponent(language || "en") + "&text=" + encodeURIComponent(text) + "&op=translate";
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  wordFlash(opened ? "Opened in Google Translate" : "Allow pop-ups to open the translation");
+}
+
+// ---------- Immersive reader and outline ----------
+function wordOpenImmersive() {
+  const body = $("wordImmersiveBody");
+  if (!body) return;
+  body.innerHTML = wordDocEl().innerHTML;
+  body.querySelectorAll(".word-page-break").forEach((mark) => mark.remove());
+  $("wordImmersiveTitle").textContent = (wordState.doc && wordState.doc.title) || "Untitled document";
+  $("wordImmersive").classList.remove("hidden");
+  wordCloseToolMenu();
+}
+
+function wordStopNarration() {
+  if (window.speechSynthesis) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  const button = $("wordImmersiveRead");
+  if (button) button.textContent = "Read aloud";
+}
+
+function wordCloseImmersive() {
+  wordStopNarration();
+  const overlay = $("wordImmersive");
+  if (overlay) overlay.classList.add("hidden");
+}
+
+function wordToggleReadAloud() {
+  const button = $("wordImmersiveRead");
+  if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+    wordFlash("Read aloud is not available in this browser");
+    return;
+  }
+  if (window.speechSynthesis.speaking) {
+    wordStopNarration();
+    return;
+  }
+  const text = (wordDocEl().innerText || "").trim();
+  if (!text) return;
+  const utterance = new window.SpeechSynthesisUtterance(text.slice(0, 12000));
+  utterance.rate = 0.95;
+  utterance.onend = () => { if (button) button.textContent = "Read aloud"; };
+  utterance.onerror = () => { if (button) button.textContent = "Read aloud"; };
+  if (button) button.textContent = "Stop reading";
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+}
+
+function wordRenderNavigation() {
+  const list = $("wordNavigationList");
+  if (!list) return;
+  const headings = [...wordDocEl().querySelectorAll("h1, h2, h3")];
+  if (!headings.length) {
+    list.innerHTML = '<p class="word-navigation-empty">Add a Title or Heading to build an outline.</p>';
+    return;
+  }
+  list.innerHTML = "";
+  headings.forEach((heading) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "word-navigation-item level-" + heading.tagName.toLowerCase();
+    button.textContent = (heading.textContent || "").trim() || "Untitled heading";
+    button.addEventListener("click", () => {
+      heading.scrollIntoView({ block: "start", behavior: "smooth" });
+      const block = wordBlockOf(heading);
+      if (block) wordSelectPoint({ blockIndex: wordBlockIndex(block), offset: 0 });
+    });
+    list.appendChild(button);
+  });
+}
+
+function wordToggleNavigation(force) {
+  const panel = $("wordNavigation");
+  if (!panel) return;
+  const open = typeof force === "boolean" ? force : panel.classList.contains("hidden");
+  panel.classList.toggle("hidden", !open);
+  if (open) wordRenderNavigation();
+  wordSyncToolStates();
+}
+
+// ---------- Ribbon action dispatcher ----------
+function wordRunAction(action, value) {
+  switch (action) {
+    case "pageBreak":
+      wordInsertHtml('<div class="word-page-break" contenteditable="false">Page break</div><p><br></p>');
+      wordFlash("Page break inserted");
+      break;
+    case "table":
+      if (/^\d+x\d+$/.test(value || "")) {
+        const parts = value.split("x");
+        wordInsertTable(parts[0], parts[1]);
+      } else {
+        wordInsertTableDialog();
+      }
+      break;
+    case "pictureUpload":
+      $("wordImageFileInput").click();
+      break;
+    case "pictureUrl":
+      wordInsertImageDialog();
+      break;
+    case "drawing":
+      wordOpenDrawingDialog();
+      break;
+    case "link":
+      wordInsertLinkDialog();
+      break;
+    case "toc":
+      wordInsertTableOfContents();
+      break;
+    case "tocRefresh":
+      wordRefreshTableOfContents();
+      break;
+    case "bookmark":
+      wordInsertBookmarkDialog();
+      break;
+    case "bookmarkJump":
+      wordJumpToBookmark(value);
+      break;
+    case "video":
+      wordInsertVideoDialog();
+      break;
+    case "comment":
+      wordAddCommentDialog();
+      break;
+    case "headerFooterEdit":
+      wordEditHeaderFooterDialog();
+      break;
+    case "headerFooterRemove":
+      wordRemoveHeaderFooter();
+      break;
+    case "pageNumbers":
+      wordPageNumbersDialog();
+      break;
+    case "pageNumbersSet":
+      wordSetPageNumbers(value);
+      break;
+    case "equation":
+      wordEquationDialog();
+      break;
+    case "symbol":
+      wordOpenSymbolPicker(value || "common");
+      break;
+    case "emoji":
+      wordOpenEmojiPicker(value || "people");
+      break;
+    case "margins":
+      wordSetMargins(value);
+      break;
+    case "orientation":
+      wordUpdatePrefs({ orientation: value === "landscape" ? "landscape" : "portrait" }, "Orientation: " + value);
+      break;
+    case "pageSize":
+      if (["letter", "a4", "legal"].includes(value)) wordUpdatePrefs({ pageSize: value }, "Page size: " + value.toUpperCase());
+      break;
+    case "columns":
+      wordUpdatePrefs({ columns: Math.max(1, Math.min(3, parseInt(value, 10) || 1)) }, "Columns: " + value);
+      break;
+    case "break":
+      if (value === "page") {
+        wordRunAction("pageBreak");
+      } else if (value === "column") {
+        wordInsertHtml('<div class="word-column-break" contenteditable="false">Column break</div><p><br></p>');
+        wordFlash("Column break inserted");
+      } else {
+        wordInsertHtml('<hr class="word-section-break"><p><br></p>');
+        wordFlash("Section break inserted");
+      }
+      break;
+    case "lineNumbers":
+      wordUpdatePrefs({ lineNumbers: value === "continuous" ? "continuous" : "none" }, value === "continuous" ? "Line numbers on" : "Line numbers off");
+      break;
+    case "pageBorders":
+      wordUpdatePrefs({ pageBorders: value || "none" }, "Page border: " + value);
+      break;
+    case "paper":
+      wordSetPaper(value);
+      break;
+    case "citationAdd":
+      wordCitationDialog();
+      break;
+    case "bibliography":
+      wordInsertBibliography();
+      break;
+    case "citationsClear":
+      wordClearCitations();
+      break;
+    case "footnote":
+      wordInsertNoteDialog("footnote");
+      break;
+    case "endnote":
+      wordInsertNoteDialog("endnote");
+      break;
+    case "editorInsights":
+      wordShowEditorInsights();
+      break;
+    case "spelling":
+      wordShowProofing();
+      break;
+    case "wordCount":
+      wordShowStats();
+      break;
+    case "accessibility":
+      wordShowAccessibility();
+      break;
+    case "translate":
+      wordOpenTranslation(value || "en");
+      break;
+    case "translateDialog":
+      wordTranslateDialog();
+      break;
+    case "commentsShow":
+      wordShowComments();
+      break;
+    case "commentsDeleteSelected":
+      wordDeleteSelectedComment();
+      break;
+    case "commentsDeleteAll":
+      wordDeleteAllComments();
+      break;
+    case "markupView":
+      wordToggleMarkupView();
+      break;
+    case "trackMode":
+      wordSetSuggesting(value === "on");
+      break;
+    case "trackAccept":
+      wordAcceptAllChanges();
+      break;
+    case "trackReject":
+      wordRejectAllChanges();
+      break;
+    case "separatePages":
+      wordToggleSeparatePages();
+      break;
+    case "readingView":
+      wordToggleReadingView();
+      break;
+    case "immersive":
+      wordOpenImmersive();
+      break;
+    case "zoom":
+      wordSetZoomTo(value);
+      break;
+    case "ruler":
+      wordToggleRuler();
+      break;
+    case "navigation":
+      wordToggleNavigation();
+      break;
+    case "darkMode":
+      wordToggleDarkMode();
+      break;
+    case "searchTools":
+      wordOpenPalette();
+      break;
+    default:
+      break;
   }
 }
 
@@ -2788,6 +4486,7 @@ function wordWire() {
     };
     runFileAction("wordFileBlank", () => wordNewDoc());
     runFileAction("wordFileImport", () => $("wordDocxInput").click());
+    runFileAction("wordFileImportTop", () => $("wordDocxInput").click());
     runFileAction("wordFileOpen", () => wordSetTab("file"));
     runFileAction("wordFileCopy", wordDuplicateDoc);
     runFileAction("wordFileShareRich", wordCopyRichText);
@@ -2859,52 +4558,46 @@ function wordWire() {
   });
   $("wordColorPop").addEventListener("click", (event) => event.stopPropagation());
 
-  // Insert tab
-  $("wordInsertTableBtn").addEventListener("click", wordInsertTableDialog);
-  $("wordInsertImageBtn").addEventListener("click", wordInsertImageDialog);
-  $("wordInsertLinkBtn").addEventListener("click", wordInsertLinkDialog);
-  $("wordInsertDateBtn").addEventListener("click", () => {
-    if (wordReadOnlyBlock()) return;
-    const now = new Date();
-    wordRestoreSelection();
-    document.execCommand("insertText", false, now.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }));
-    wordAfterChange();
+  // Ribbon menus and tool actions
+  document.querySelectorAll("#wordRibbon [data-word-menu]").forEach((button) => {
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      wordToggleToolMenu(button.dataset.wordMenu, button);
+    });
   });
-  $("wordInsertRuleBtn").addEventListener("click", () => wordInsertHtml("<hr><p><br></p>"));
-  $("wordInsertPageBreakBtn").addEventListener("click", () => {
-    wordInsertHtml('<div class="word-page-break" contenteditable="false">Page break</div><p><br></p>');
-    wordFlash("Page break inserted");
+  document.querySelectorAll("#wordRibbon [data-word-action]").forEach((button) => {
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      wordRunAction(button.dataset.wordAction);
+    });
   });
-  $("wordInsertQuoteBtn").addEventListener("click", () => wordApplyBlockStyle("blockquote"));
-  $("wordInsertCodeBtn").addEventListener("click", () => wordApplyBlockStyle("pre"));
+  $("wordToolMenu").addEventListener("click", (event) => event.stopPropagation());
 
-  // Layout tab
-  $("wordPagePaper").addEventListener("change", (event) => {
-    wordState.prefs.paper = event.target.value;
-    wordSavePrefs();
-    wordApplyPrefs();
-    wordFlash("Page set to " + event.target.value);
-  });
-  $("wordRulerToggle").addEventListener("click", wordToggleRuler);
-  $("wordRulerToggle2").addEventListener("click", wordToggleRuler);
-  $("wordFocusModeBtn").addEventListener("click", wordToggleFocusMode);
-  $("wordFocusModeBtn2").addEventListener("click", wordToggleFocusMode);
+  // Layout number fields
+  const bindLayoutNumber = (id, apply) => {
+    const input = $(id);
+    if (!input) return;
+    input.addEventListener("keydown", (event) => event.stopPropagation());
+    input.addEventListener("change", () => apply(parseFloat(input.value) || 0));
+  };
+  bindLayoutNumber("wordIndentLeft", (value) => wordApplyIndent("left", value));
+  bindLayoutNumber("wordIndentRight", (value) => wordApplyIndent("right", value));
+  bindLayoutNumber("wordSpacingBefore", (value) => wordApplySpacing("before", value));
+  bindLayoutNumber("wordSpacingAfter", (value) => wordApplySpacing("after", value));
+
   $("wordFocusExit").addEventListener("click", wordToggleFocusMode);
-
-  // Review / view
-  $("wordStatsBtn").addEventListener("click", wordShowStats);
-  $("wordSpellcheckBtn").addEventListener("click", () => {
-    wordState.prefs.spellcheck = !wordState.prefs.spellcheck;
-    wordSavePrefs();
-    wordDocEl().spellcheck = wordState.prefs.spellcheck;
-    wordFlash("Spellcheck " + (wordState.prefs.spellcheck ? "on" : "off"));
+  $("wordReadingExit").addEventListener("click", () => wordToggleReadingView(false));
+  $("wordNavigationClose").addEventListener("click", () => wordToggleNavigation(false));
+  $("wordImmersiveClose").addEventListener("click", wordCloseImmersive);
+  $("wordImmersiveRead").addEventListener("click", wordToggleReadAloud);
+  $("wordImmersive").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      wordCloseImmersive();
+    }
   });
-  $("wordReadOnlyBtn").addEventListener("click", () => wordSetReadOnly());
-  $("wordReadOnlyBtn2").addEventListener("click", () => wordSetReadOnly());
-  $("wordZoomOut").addEventListener("click", () => wordSetZoom(wordState.zoom - 10));
-  $("wordZoomIn").addEventListener("click", () => wordSetZoom(wordState.zoom + 10));
-  $("wordZoomOut2").addEventListener("click", () => wordSetZoom(wordState.zoom - 10));
-  $("wordZoomIn2").addEventListener("click", () => wordSetZoom(wordState.zoom + 10));
   $("wordVimToggle").addEventListener("click", wordToggleVim);
   $("wordVimChip").addEventListener("click", () => wordToggleVimPanel(true));
   $("wordVimHelpBtn").addEventListener("click", () => wordToggleVimPanel());
@@ -2914,15 +4607,12 @@ function wordWire() {
   $("wordShortcutsBtn").addEventListener("click", wordShowShortcuts);
   $("wordAboutBtn").addEventListener("click", wordShowAbout);
 
-  // References
-  $("wordTocBtn").addEventListener("click", wordInsertTableOfContents);
-  $("wordLinkRefBtn").addEventListener("click", wordInsertLinkDialog);
+  // Logo: the same all-documents page the File tab opens
+  $("wordLogoBtn").addEventListener("click", () => wordSetTab("file"));
 
   // Home: the actions the File tab used to front
   $("wordHomeNewBtn").addEventListener("click", () => wordNewDoc());
   $("wordHomeOpenBtn").addEventListener("click", () => wordSetTab("file"));
-  $("wordHomeImportBtn").addEventListener("click", () => $("wordDocxInput").click());
-  $("wordHomePrintBtn").addEventListener("click", wordPrint);
   $("wordHomeExportHtml").addEventListener("click", () => wordExport("html"));
   $("wordHomeExportMd").addEventListener("click", () => wordExport("md"));
   $("wordHomeExportTxt").addEventListener("click", () => wordExport("txt"));
@@ -2930,8 +4620,6 @@ function wordWire() {
   // File backstage
   $("wordNewDocBtn").addEventListener("click", () => wordNewDoc());
   $("wordImportDocxBtn").addEventListener("click", () => $("wordDocxInput").click());
-  $("wordImportDocxBtn2").addEventListener("click", () => $("wordDocxInput").click());
-  $("wordImportHelpBtn").addEventListener("click", () => $("wordDocxInput").click());
   $("wordExportHtmlBtn").addEventListener("click", () => wordExport("html"));
   $("wordExportMdBtn").addEventListener("click", () => wordExport("md"));
   $("wordExportTxtBtn").addEventListener("click", () => wordExport("txt"));
@@ -3011,10 +4699,46 @@ function wordWire() {
     }
   });
 
-  wordDocEl().addEventListener("input", () => {
+  wordDocEl().addEventListener("input", (event) => {
+    if (wordState.prefs && wordState.prefs.suggesting && event.inputType === "insertText" && event.data) {
+      wordTrackInsertion(event.data.length);
+    }
     wordUpdateCounts();
     wordScheduleSave();
     wordScheduleVimCursor();
+    wordUpdateLayoutInputs();
+  });
+  wordDocEl().addEventListener("beforeinput", (event) => {
+    if (event.inputType && event.inputType.startsWith("delete")) wordTrackDeletion(event);
+  });
+
+  // Header and footer edit in place, but save with the document.
+  ["wordHeader", "wordFooter"].forEach((id) => {
+    const element = $(id);
+    if (!element) return;
+    const sync = () => {
+      if (!wordState.doc) return;
+      if (id === "wordHeader") {
+        wordState.doc.header = wordHeaderHtml();
+        wordState.doc.headerOn = !element.classList.contains("hidden");
+      } else {
+        wordState.doc.footer = wordFooterHtml();
+        wordState.doc.footerOn = !element.classList.contains("hidden");
+      }
+      wordScheduleSave();
+    };
+    element.addEventListener("input", sync);
+    element.addEventListener("blur", () => { sync(); wordSave(); });
+    element.addEventListener("paste", () => window.setTimeout(() => { sync(); wordAfterChange(); }, 0));
+  });
+
+  wordDocEl().addEventListener("click", (event) => {
+    const ref = event.target.closest ? event.target.closest(".word-note-ref") : null;
+    if (!ref) return;
+    const note = document.getElementById(ref.dataset.noteId || "");
+    if (!note) return;
+    note.scrollIntoView({ block: "center", behavior: "smooth" });
+    wordFlash("Note " + (ref.textContent || ""));
   });
   wordDocEl().addEventListener("blur", () => {
     if (!wordState.open) return;
@@ -3028,6 +4752,7 @@ function wordWire() {
   window.addEventListener("resize", () => {
     const menu = $("wordFileMenu");
     if (menu && !menu.classList.contains("hidden")) wordPositionFileMenu();
+    wordPositionToolMenu();
   });
   if (typeof ResizeObserver === "function") {
     const cursorObserver = new ResizeObserver(() => wordScheduleVimCursor());
@@ -3087,6 +4812,7 @@ function wordWire() {
     }
     wordUpdateCursorPos();
     wordUpdateToolbarState();
+    wordUpdateLayoutInputs();
   });
 
   // Command line
@@ -3170,6 +4896,9 @@ function wordWire() {
     if (!event.target.closest("#wordFileMenu") && !event.target.closest('#wordMenuTabs [data-word-menu="file"]')) {
       wordCloseFileMenu();
     }
+    if (!event.target.closest("#wordToolMenu") && !event.target.closest("#wordRibbon [data-word-menu]")) {
+      wordCloseToolMenu();
+    }
     if (event.target.closest(".sidebar")) {
       wordToggleSidebar(false);
       // The drawer is the task app: picking anything in it (Quick Add, Search,
@@ -3216,8 +4945,8 @@ function wordWire() {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      wordDialogClose();
       wordInsertHtml('<img src="' + reader.result + '" alt="">');
+      wordDialogClose();
       wordFlash("Image inserted");
     };
     reader.onerror = () => wordFlash("Could not read that image");
