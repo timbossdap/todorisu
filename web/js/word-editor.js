@@ -232,6 +232,20 @@ function wordNewDoc(title) {
   });
 }
 
+function wordDuplicateDoc() {
+  if (!wordState.doc) return;
+  wordSave();
+  const copy = wordBlankDoc((wordState.doc.title || "Untitled document") + " copy");
+  copy.html = wordState.doc.html || "";
+  copy.updatedAt = Date.now();
+  wordState.docs.unshift(copy);
+  wordPersistDocs();
+  wordOpenDoc(copy.id);
+  wordRenderDocList();
+  wordSetTab("home");
+  wordFlash("Made a copy");
+}
+
 function wordDeleteDoc(id) {
   const doc = wordState.docs.find((entry) => entry.id === id);
   if (!doc) return;
@@ -444,6 +458,7 @@ function wordCloseEditor() {
   $("wordPalette").classList.add("hidden");
   wordCloseCmdline();
   wordDialogClose();
+  wordCloseFileMenu();
   wordState.savedRange = null;
   wordHideVimCursor();
   wordState.mode = "normal";
@@ -492,6 +507,7 @@ function wordUpdateAvatar() {
 
 // ---------- Tabs, backstage and popovers ----------
 function wordSetTab(tab) {
+  wordCloseFileMenu();
   wordState.tab = tab;
   const page = $("wordPage");
   const isFile = tab === "file";
@@ -527,6 +543,46 @@ function wordToggleRibbon() {
     button.classList.toggle("active", !collapsed && button.dataset.wordMenu === wordState.tab);
   });
   wordScheduleVimCursor();
+}
+
+function wordPositionFileMenu() {
+  const menu = $("wordFileMenu");
+  const anchor = document.querySelector('#wordMenuTabs [data-word-menu="file"]');
+  if (!menu || !anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth || 316;
+  const height = menu.offsetHeight || 470;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
+  menu.style.left = Math.round(left) + "px";
+  menu.style.top = Math.round(top) + "px";
+}
+
+function wordToggleFileMenu(force) {
+  const menu = $("wordFileMenu");
+  const tab = document.querySelector('#wordMenuTabs [data-word-menu="file"]');
+  if (!menu) return;
+  const open = typeof force === "boolean" ? force : menu.classList.contains("hidden");
+  menu.classList.toggle("hidden", !open);
+  if (tab) {
+    tab.classList.toggle("is-open", open);
+    tab.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  if (open) {
+    wordPositionFileMenu();
+    menu.scrollTop = 0;
+  } else {
+    menu.querySelectorAll(".word-file-group").forEach((group) => {
+      group.classList.remove("is-open");
+      const button = group.querySelector(":scope > .word-file-item");
+      if (button) button.setAttribute("aria-expanded", "false");
+    });
+  }
+}
+
+function wordCloseFileMenu() {
+  const menu = $("wordFileMenu");
+  if (menu && !menu.classList.contains("hidden")) wordToggleFileMenu(false);
 }
 
 function wordTogglePop(pop, anchor) {
@@ -1091,11 +1147,23 @@ async function wordCopyRichText() {
       throw new Error("rich clipboard unavailable");
     }
     wordFlash("Copied the document");
-  } catch (e) {
+    } catch (e) {
     wordDownload(wordSafeFilename() + ".html", wordBuildExportHtml(), "text/html");
     wordFlash("Clipboard unavailable — downloaded it instead");
   }
 }
+
+function wordCopyPlainText() {
+  const text = wordBlocks().map((block) => block.textContent).join("\n\n");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(() => wordFlash("Copied the text"))
+      .catch(() => wordFlash("Clipboard unavailable"));
+  } else {
+    wordFlash("Clipboard unavailable");
+  }
+}
+
 
 // ---------- Zoom, focus mode, read-only ----------
 function wordUpdateZoomLabels() {
@@ -1720,17 +1788,21 @@ function wordEnterInsert(kind) {
     const index = point ? point.blockIndex : blocks.length - 1;
     const block = blocks[index];
     if (block) {
-      const range = document.createRange();
-      range.selectNodeContents(block);
-      range.collapse(kind === "O");
-      wordApplyRange(range);
-      document.execCommand("insertParagraph", false, null);
+      // Build the new line explicitly: execCommand("insertParagraph") at a
+      // caret parked on the block boundary was unreliable about whether the
+      // fresh line ended up above or below the current paragraph.
+      const paragraph = document.createElement("p");
+      paragraph.appendChild(document.createElement("br"));
+      if (kind === "O") block.before(paragraph);
+      else block.after(paragraph);
+      wordNormalizeDoc();
+      wordSelectPoint({ blockIndex: kind === "O" ? index : index + 1, offset: 0 });
+      wordAfterChange();
     } else {
       wordDocEl().innerHTML = "<p><br></p>";
       wordPlaceCaretAtStart();
+      wordAfterChange();
     }
-    wordNormalizeDoc();
-    wordAfterChange();
   }
   wordSetMode("insert");
   wordUpdateCursorPos();
@@ -2095,6 +2167,10 @@ function wordRunCommand(value) {
 
 // ---------- Vim key handling ----------
 function wordHandleEscape() {
+  if ($("wordFileMenu") && !$("wordFileMenu").classList.contains("hidden")) {
+    wordToggleFileMenu(false);
+    return true;
+  }
   if (!$("wordPalette").classList.contains("hidden")) {
     $("wordPalette").classList.add("hidden");
     wordFocusDoc();
@@ -2144,6 +2220,11 @@ function wordDocKeydown(event) {
     if (key === "s") {
       event.preventDefault();
       wordSave(true);
+      return;
+    }
+    if (key === "o") {
+      event.preventDefault();
+      wordSetTab("file");
       return;
     }
     if (key === "f") {
@@ -2388,8 +2469,10 @@ function wordVimVisualKey(key) {
 // ---------- Palette ----------
 function wordCommands() {
   return [
-    { title: "New document", hint: "File", run: () => wordNewDoc() },
-    { title: "Import a .docx file", hint: "File", run: () => $("wordDocxInput").click() },
+    { title: "New document", hint: "Home", run: () => wordNewDoc() },
+    { title: "Open recent documents", hint: "Home", run: () => wordSetTab("file") },
+    { title: "Make a copy", hint: "File", run: () => wordDuplicateDoc() },
+    { title: "Import a .docx file", hint: "Home", run: () => $("wordDocxInput").click() },
     { title: "Find in document", hint: "Ctrl F", run: () => wordOpenFind() },
     { title: "Toggle Vim motions", hint: "Vim", run: () => wordToggleVim() },
     { title: "Open the Vim cheat sheet", hint: "?", run: () => wordToggleVimPanel(true) },
@@ -2401,8 +2484,8 @@ function wordCommands() {
     { title: "Toggle focus mode", hint: "Layout", run: () => wordToggleFocusMode() },
     { title: "Toggle the ruler", hint: "Layout", run: () => wordToggleRuler() },
     { title: "Toggle read-only view", hint: "Review", run: () => wordSetReadOnly() },
-    { title: "Export as .html", hint: "File", run: () => wordExport("html") },
-    { title: "Export as Markdown", hint: "File", run: () => wordExport("md") },
+    { title: "Export as .html", hint: "Home", run: () => wordExport("html") },
+    { title: "Export as Markdown", hint: "Home", run: () => wordExport("md") },
     { title: "Print the document", hint: "Ctrl P", run: () => wordPrint() },
     { title: "Keyboard shortcuts", hint: "Help", run: () => wordShowShortcuts() },
   ];
@@ -2566,7 +2649,7 @@ function wordShowAbout() {
     confirmText: "Close",
     bodyHtml: `
       <p><strong>Word</strong> is Todorisu's local document editor: a full-screen page with a ribbon, Vim motions and Microsoft Word import, living beside your tasks.</p>
-      <p>Documents are saved in this browser only. Use <strong>File → Export</strong> to keep a copy, and import a <strong>.docx</strong> to bring an existing document in.</p>
+      <p>Documents are saved in this browser only. Use <strong>Home → Export</strong> or <strong>File → Download</strong> to keep a copy, and import a <strong>.docx</strong> to bring an existing document in.</p>
       <p>Vim is on by default: press <strong>i</strong> to write, <strong>Esc</strong> to return to normal mode, and <strong>?</strong> for every motion.</p>
     `,
   });
@@ -2668,8 +2751,62 @@ function wordWire() {
   $("wordRibbonToggle").addEventListener("click", wordToggleRibbon);
 
   document.querySelectorAll("#wordMenuTabs .word-menu-tab").forEach((button) => {
+    if (button.dataset.wordMenu === "file") {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        wordToggleFileMenu();
+      });
+      return;
+    }
     button.addEventListener("click", () => wordSetTab(button.dataset.wordMenu));
   });
+
+  // File dropdown
+  const fileMenu = $("wordFileMenu");
+  if (fileMenu) {
+    fileMenu.addEventListener("click", (event) => event.stopPropagation());
+    fileMenu.querySelectorAll(".word-file-group > .word-file-item").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const group = button.parentElement;
+        const open = !group.classList.contains("is-open");
+        fileMenu.querySelectorAll(".word-file-group").forEach((other) => {
+          other.classList.remove("is-open");
+          const otherButton = other.querySelector(":scope > .word-file-item");
+          if (otherButton) otherButton.setAttribute("aria-expanded", "false");
+        });
+        group.classList.toggle("is-open", open);
+        button.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+    });
+    const runFileAction = (id, action) => {
+      const button = $(id);
+      if (button) button.addEventListener("click", () => {
+        wordToggleFileMenu(false);
+        action();
+      });
+    };
+    runFileAction("wordFileBlank", () => wordNewDoc());
+    runFileAction("wordFileImport", () => $("wordDocxInput").click());
+    runFileAction("wordFileOpen", () => wordSetTab("file"));
+    runFileAction("wordFileCopy", wordDuplicateDoc);
+    runFileAction("wordFileShareRich", wordCopyRichText);
+    runFileAction("wordFileShareText", wordCopyPlainText);
+    runFileAction("wordFileDownloadHtml", () => wordExport("html"));
+    runFileAction("wordFileDownloadMd", () => wordExport("md"));
+    runFileAction("wordFileDownloadTxt", () => wordExport("txt"));
+    runFileAction("wordFileRename", () => {
+      $("wordDocTitle").focus();
+      $("wordDocTitle").select();
+      wordFlash("Rename the document in the title bar");
+    });
+    runFileAction("wordFileDelete", () => {
+      if (wordState.doc) wordDeleteDoc(wordState.doc.id);
+    });
+    runFileAction("wordFileDetails", wordShowStats);
+    runFileAction("wordFilePageSetup", () => wordSetTab("layout"));
+    runFileAction("wordFilePrint", wordPrint);
+  }
 
   // Formatting toolbar
   document.querySelectorAll("[data-word-cmd]").forEach((button) => {
@@ -2781,6 +2918,15 @@ function wordWire() {
   $("wordTocBtn").addEventListener("click", wordInsertTableOfContents);
   $("wordLinkRefBtn").addEventListener("click", wordInsertLinkDialog);
 
+  // Home: the actions the File tab used to front
+  $("wordHomeNewBtn").addEventListener("click", () => wordNewDoc());
+  $("wordHomeOpenBtn").addEventListener("click", () => wordSetTab("file"));
+  $("wordHomeImportBtn").addEventListener("click", () => $("wordDocxInput").click());
+  $("wordHomePrintBtn").addEventListener("click", wordPrint);
+  $("wordHomeExportHtml").addEventListener("click", () => wordExport("html"));
+  $("wordHomeExportMd").addEventListener("click", () => wordExport("md"));
+  $("wordHomeExportTxt").addEventListener("click", () => wordExport("txt"));
+
   // File backstage
   $("wordNewDocBtn").addEventListener("click", () => wordNewDoc());
   $("wordImportDocxBtn").addEventListener("click", () => $("wordDocxInput").click());
@@ -2879,6 +3025,10 @@ function wordWire() {
   // window changes size.
   $("wordCanvas").addEventListener("scroll", wordScheduleVimCursor, { passive: true });
   window.addEventListener("resize", wordScheduleVimCursor);
+  window.addEventListener("resize", () => {
+    const menu = $("wordFileMenu");
+    if (menu && !menu.classList.contains("hidden")) wordPositionFileMenu();
+  });
   if (typeof ResizeObserver === "function") {
     const cursorObserver = new ResizeObserver(() => wordScheduleVimCursor());
     cursorObserver.observe(wordDocEl());
@@ -2956,6 +3106,11 @@ function wordWire() {
   // Page-level Escape for inputs and open sheets
   $("wordPage").addEventListener("keydown", (event) => {
     if (!wordState.open) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "o") {
+      event.preventDefault();
+      wordSetTab("file");
+      return;
+    }
     if (event.altKey && event.key.toLowerCase() === "q") {
       event.preventDefault();
       wordOpenPalette();
@@ -2969,6 +3124,39 @@ function wordWire() {
     }
   });
 
+  // Vim motions must keep working when focus drifts to the page chrome (a
+  // ribbon button, the menubar, or the body after clicking the paper).
+  document.addEventListener("keydown", (event) => {
+    if (!wordState.open || event.defaultPrevented) return;
+    const menu = $("wordFileMenu");
+    if (menu && !menu.classList.contains("hidden")) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        wordCloseFileMenu();
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      if (event.target && event.target.closest && event.target.closest("#wordPage")) return;
+      event.preventDefault();
+      wordHandleEscape();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "o") {
+      event.preventDefault();
+      wordSetTab("file");
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!wordState.prefs || !wordState.prefs.vim || wordState.readOnly) return;
+    if (wordState.mode === "insert") return;
+    if (event.key.length !== 1 || event.key === " ") return;
+    const target = event.target;
+    if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true'], .word-dialog, #wordPalette, #wordFindBar, #wordCmdline, #wordFileMenu")) return;
+    wordFocusDoc();
+    wordDocKeydown(event);
+  });
+
   // Click-away for popovers and the palette
   document.addEventListener("click", (event) => {
     if (!wordState.open) return;
@@ -2978,6 +3166,9 @@ function wordWire() {
     }
     if (!event.target.closest(".word-commandbar") && !event.target.closest("#wordPalette")) {
       $("wordPalette").classList.add("hidden");
+    }
+    if (!event.target.closest("#wordFileMenu") && !event.target.closest('#wordMenuTabs [data-word-menu="file"]')) {
+      wordCloseFileMenu();
     }
     if (event.target.closest(".sidebar")) {
       wordToggleSidebar(false);

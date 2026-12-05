@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=31" />
-<script src="theme.js?v=31"></script>
+<link rel="stylesheet" href="style.css?v=32" />
+<script src="theme.js?v=32"></script>
 </head>
 <body>
 
@@ -662,8 +662,8 @@
   <!-- Menu bar -->
   <div class="word-menubar">
     <nav class="word-menu-tabs" id="wordMenuTabs" role="tablist" aria-label="Editor menu">
-      <button class="word-menu-tab" data-word-menu="file" role="tab">File</button>
       <button class="word-menu-tab active" data-word-menu="home" role="tab" aria-selected="true">Home</button>
+      <button class="word-menu-tab" data-word-menu="file" role="tab" aria-haspopup="menu" aria-expanded="false">File</button>
       <button class="word-menu-tab" data-word-menu="insert" role="tab">Insert</button>
       <button class="word-menu-tab" data-word-menu="layout" role="tab">Layout</button>
       <button class="word-menu-tab" data-word-menu="references" role="tab">References</button>
@@ -700,10 +700,114 @@
     </div>
   </div>
 
+  <!-- File menu: a Google Docs-style dropdown over the editor -->
+  <div id="wordFileMenu" class="word-file-menu hidden" role="menu" aria-label="File actions">
+    <div class="word-file-group">
+      <button id="wordFileNew" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></span>
+        <span class="word-file-label">New</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="New">
+        <button id="wordFileBlank" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Blank document</span></button>
+        <button id="wordFileImport" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Import .docx</span></button>
+      </div>
+    </div>
+    <button id="wordFileOpen" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
+      <span class="word-file-label">Open</span>
+      <span class="word-file-hint">Ctrl+O</span>
+    </button>
+    <button id="wordFileCopy" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span>
+      <span class="word-file-label">Make a copy</span>
+    </button>
+    <div class="word-file-sep" role="separator"></div>
+    <div class="word-file-group">
+      <button id="wordFileShare" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg></span>
+        <span class="word-file-label">Share</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="Share">
+        <button id="wordFileShareRich" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Copy as rich text</span></button>
+        <button id="wordFileShareText" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Copy as plain text</span></button>
+      </div>
+    </div>
+    <div class="word-file-group">
+      <button id="wordFileDownload" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span>
+        <span class="word-file-label">Download</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="Download">
+        <button id="wordFileDownloadHtml" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .html</span></button>
+        <button id="wordFileDownloadMd" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .md</span></button>
+        <button id="wordFileDownloadTxt" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .txt</span></button>
+      </div>
+    </div>
+    <div class="word-file-sep" role="separator"></div>
+    <button id="wordFileRename" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></span>
+      <span class="word-file-label">Rename</span>
+    </button>
+    <button id="wordFileDelete" class="word-file-item word-danger" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></span>
+      <span class="word-file-label">Move to bin</span>
+    </button>
+    <div class="word-file-sep" role="separator"></div>
+    <button id="wordFileDetails" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="16" x2="12" y2="11"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg></span>
+      <span class="word-file-label">Document details</span>
+    </button>
+    <button id="wordFilePageSetup" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg></span>
+      <span class="word-file-label">Page setup</span>
+    </button>
+    <button id="wordFilePrint" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg></span>
+      <span class="word-file-label">Print</span>
+      <span class="word-file-hint">Ctrl+P</span>
+    </button>
+  </div>
+
   <!-- Ribbon -->
   <div class="word-ribbon" id="wordRibbon">
     <!-- HOME -->
     <div class="word-ribbon-panel" data-word-panel="home">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordHomeNewBtn" title="New document">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            <span>New</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordHomeOpenBtn" title="Open recent documents (Ctrl+O)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <span>Open</span>
+          </button>
+        </div>
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordHomeImportBtn" title="Import a .docx file">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Import</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordHomePrintBtn" title="Print (Ctrl+P)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            <span>Print</span>
+          </button>
+        </div>
+        <span class="word-group-label">File</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordHomeExportHtml" title="Export as .html">HTML</button>
+          <button class="word-tool word-tool-wide" id="wordHomeExportMd" title="Export as Markdown">MD</button>
+          <button class="word-tool word-tool-wide" id="wordHomeExportTxt" title="Export as plain text">TXT</button>
+        </div>
+        <span class="word-group-label">Export</span>
+      </div>
+
       <div class="word-group">
         <div class="word-group-row">
           <button class="word-tool" id="wordUndoBtn" title="Undo (Ctrl+Z)">
@@ -1486,7 +1590,7 @@
   </div>
 </div>
 
-<script src="config.js?v=31"></script>
+<script src="config.js?v=32"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -1494,27 +1598,27 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=31"></script>
-<script src="js/calendar-manager.js?v=31"></script>
-<script src="js/date-utils.js?v=31"></script>
-<script src="js/notifications.js?v=31"></script>
-<script src="js/tasks-data.js?v=31"></script>
-<script src="js/date-picker.js?v=31"></script>
-<script src="js/smart-input.js?v=31"></script>
-<script src="js/task-edit.js?v=31"></script>
-<script src="js/view-upcoming.js?v=31"></script>
-<script src="js/view-standard.js?v=31"></script>
-<script src="js/view-filters.js?v=31"></script>
-<script src="js/view-reporting.js?v=31"></script>
-<script src="js/render-core.js?v=31"></script>
-<script src="js/nav-controls.js?v=31"></script>
-<script src="js/device-pairing.js?v=31"></script>
-<script src="js/profile-settings.js?v=31"></script>
-<script src="js/sidebar.js?v=31"></script>
-<script src="js/search.js?v=31"></script>
-<script src="js/word-editor.js?v=31"></script>
-<script src="js/export.js?v=31"></script>
-<script src="js/keyboard-shortcuts.js?v=31"></script>
-<script src="js/auth.js?v=31"></script>
+<script src="js/state.js?v=32"></script>
+<script src="js/calendar-manager.js?v=32"></script>
+<script src="js/date-utils.js?v=32"></script>
+<script src="js/notifications.js?v=32"></script>
+<script src="js/tasks-data.js?v=32"></script>
+<script src="js/date-picker.js?v=32"></script>
+<script src="js/smart-input.js?v=32"></script>
+<script src="js/task-edit.js?v=32"></script>
+<script src="js/view-upcoming.js?v=32"></script>
+<script src="js/view-standard.js?v=32"></script>
+<script src="js/view-filters.js?v=32"></script>
+<script src="js/view-reporting.js?v=32"></script>
+<script src="js/render-core.js?v=32"></script>
+<script src="js/nav-controls.js?v=32"></script>
+<script src="js/device-pairing.js?v=32"></script>
+<script src="js/profile-settings.js?v=32"></script>
+<script src="js/sidebar.js?v=32"></script>
+<script src="js/search.js?v=32"></script>
+<script src="js/word-editor.js?v=32"></script>
+<script src="js/export.js?v=32"></script>
+<script src="js/keyboard-shortcuts.js?v=32"></script>
+<script src="js/auth.js?v=32"></script>
 </body>
 </html>

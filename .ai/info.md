@@ -169,13 +169,13 @@ The application logic was modularized into 19 focused JavaScript files loaded in
 - **Purpose**: Full-screen Word-style document editor opened from the draggable **Word** sidebar row (between Inbox and Upcoming) or `G then W`.
 - **Key Functions**:
   - `wordOpenEditor()`, `wordCloseEditor()`: full-screen page lifecycle; collapses the sidebar into its own burger and restores the previous sidebar state on close.
-  - `wordSave()`, `wordScheduleSave()`, `wordOpenDoc(id)`, `wordNewDoc()`, `wordDeleteDoc(id)`: local documents in `tasks_word_docs` with autosave, pin and the File backstage document list.
-  - `wordSetTab(tab)`: File, Home, Insert, Layout, References, Review, View and Help ribbon tabs.
+  - `wordSave()`, `wordScheduleSave()`, `wordOpenDoc(id)`, `wordNewDoc()`, `wordDuplicateDoc()`, `wordDeleteDoc(id)`: local documents in `tasks_word_docs` with autosave, pin, duplication and the Home → Open backstage document list.
+  - `wordSetTab(tab)`: Home, Insert, Layout, References, Review, View and Help ribbon tabs; `wordSetTab("file")` shows the recent-documents backstage, while `wordToggleFileMenu()` opens the Google Docs-style File dropdown.
   - `wordExec()`, `wordApplyBlockStyle()`, `wordApplyFontSize()`, `wordApplyColor()`: formatting through `document.execCommand`.
   - `wordInsertTable()`, `wordInsertLink()`, `wordInsertTableOfContents()`, `wordInsertHtml()`: document blocks, tables, images and contents.
   - `wordImportDocx(file)`: mammoth `.docx` conversion, sanitizing and oversize-image trimming.
-  - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`: `.html`, `.md`, `.txt` and print.
-  - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet. `wordCaretBox()`/`wordDrawVimCursor()` position the block cursor overlay (`#wordVimCursor`) in normal and visual modes.
+  - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`, `wordCopyPlainText()`: `.html`, `.md`, `.txt` and print.
+  - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `O` opens a line above and `o` below. A document-level keydown fallback routes normal-mode keys when focus drifts to the page chrome. `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet. `wordCaretBox()`/`wordDrawVimCursor()` position the block cursor overlay (`#wordVimCursor`) in normal and visual modes.
   - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the View/Layout controls.
 
 ### `web/js/export.js`
