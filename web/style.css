@@ -1,11 +1,35 @@
+/* Cherry Bomb One (SIL Open Font License), latin subsets bundled locally so
+   the app keeps its typeface offline instead of depending on Google Fonts. */
+@font-face {
+  font-family: "Cherry Bomb One";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/cherry-bomb-one-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Cherry Bomb One";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/cherry-bomb-one-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 24px;
 
-  --font-body: "Google Sans Flex", "Google Sans", "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* Cherry Bomb One is the app typeface. It only ships a 400 weight, so bold
+     text is deliberately not synthesised: the UI stays thin instead of the
+     browser smearing a fake bold over every heading and label. */
+  --font-body: "Cherry Bomb One", "Google Sans Flex", "Google Sans", "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-display: "Cherry Bomb One", "Google Sans Flex", "Noto Sans", sans-serif;
-  --font-label: "Maple Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-label: "Cherry Bomb One", "Google Sans Flex", "Noto Sans", sans-serif;
+  --font-reading: "Google Sans Flex", "Google Sans", "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "Maple Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Mizuki Atelier defaults; theme.js overwrites the --md-* tokens. */
   --app-bg: var(--md-background, #171015);
@@ -24,6 +48,10 @@
   --app-hover: var(--md-surface-container-high, #2d2028);
 
   font-family: var(--font-body);
+  font-synthesis: none;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   color-scheme: dark;
   /* Fix for Android WebView: prevent scroll bounce and ensure proper sizing */
   -webkit-text-size-adjust: 100%;
@@ -4021,11 +4049,13 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   background-size: 24px 24px;
 }
 .word-sheet-wrap {
-  width: var(--word-sheet-width, 860px);
+  /* Zoom scales the paper's width as well as its height. */
+  width: calc(var(--word-sheet-width, 860px) * var(--word-zoom-scale, 1));
   max-width: 100%;
   margin: 0 auto;
   transition: width .2s ease;
 }
+.word-page.is-zoomed .word-sheet-wrap { max-width: none; }
 .word-page[data-width="narrow"] { --word-sheet-width: 680px; }
 .word-page[data-width="standard"] { --word-sheet-width: 860px; }
 .word-page[data-width="wide"] { --word-sheet-width: 1060px; }
@@ -4083,6 +4113,8 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   caret-color: var(--app-primary);
   overflow-wrap: break-word;
   position: relative;
+  /* Documents keep the reading face; the ribbon and chrome use Cherry Bomb. */
+  font-family: var(--font-reading);
 }
 .word-doc.is-empty::before {
   content: attr(data-placeholder);
@@ -4135,14 +4167,14 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   padding: 14px 16px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--word-ink) 8%, transparent);
-  font-family: var(--font-label);
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-x: auto;
 }
 .word-doc code {
-  font-family: var(--font-label);
+  font-family: var(--font-mono);
   font-size: .92em;
   padding: 1px 5px;
   border-radius: 5px;
@@ -4204,9 +4236,40 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   height: 1px;
   background: color-mix(in srgb, var(--word-ink) 22%, transparent);
 }
-.word-page[data-mode="normal"] .word-doc { caret-color: color-mix(in srgb, var(--app-primary) 80%, transparent); }
+/* Normal and visual modes use the Vim block instead of the browser caret. */
+.word-page[data-mode="normal"] .word-doc,
+.word-page[data-mode^="visual"] .word-doc { caret-color: transparent; }
 .word-page[data-mode="insert"] .word-doc { caret-color: var(--app-primary); }
 .word-page[data-mode^="visual"] .word-doc ::selection { background: color-mix(in srgb, var(--app-primary) 34%, transparent); }
+
+.word-vim-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 8px;
+  height: 20px;
+  pointer-events: none;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--app-primary) 46%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-primary) 72%, transparent);
+  opacity: 0;
+  will-change: transform, width, height;
+}
+.word-vim-cursor.is-visible {
+  opacity: 1;
+  animation: word-vim-blink 1.05s steps(1, end) infinite;
+}
+@keyframes word-vim-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: .32; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word-vim-cursor.is-visible { animation: none; }
+}
+@media print {
+  .word-vim-cursor { display: none !important; }
+}
 
 .word-sheet-foot {
   display: flex;
@@ -4623,6 +4686,10 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
     padding: 0;
     background: #fff;
     height: auto;
+  }
+  .word-page .word-sheet-wrap {
+    width: 100%;
+    max-width: none;
   }
   .word-page .word-sheet {
     width: 100%;

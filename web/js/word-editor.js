@@ -52,6 +52,7 @@ const wordState = {
   count: "",
   vimCaret: null,
   visualAnchor: null,
+  cursorFrame: 0,
   register: { html: "", text: "", linewise: false },
   saveTimer: null,
   flashTimer: null,
@@ -133,7 +134,7 @@ function wordApplyPrefs() {
   page.dataset.paper = prefs.paper;
   page.dataset.width = prefs.width;
   page.classList.toggle("no-ruler", !prefs.ruler);
-  page.style.setProperty("--word-zoom", wordState.zoom + "%");
+  wordApplyZoom();
   document.querySelectorAll("[data-word-width]").forEach((button) => {
     button.classList.toggle("is-on", button.dataset.wordWidth === prefs.width);
   });
@@ -444,6 +445,7 @@ function wordCloseEditor() {
   wordCloseCmdline();
   wordDialogClose();
   wordState.savedRange = null;
+  wordHideVimCursor();
   wordState.mode = "normal";
   wordState.pending = null;
   wordState.count = "";
@@ -510,6 +512,7 @@ function wordSetTab(tab) {
     wordRenderDocList();
     wordSave();
   }
+  wordScheduleVimCursor();
 }
 
 function wordToggleRibbon() {
@@ -523,6 +526,7 @@ function wordToggleRibbon() {
   document.querySelectorAll("#wordMenuTabs .word-menu-tab").forEach((button) => {
     button.classList.toggle("active", !collapsed && button.dataset.wordMenu === wordState.tab);
   });
+  wordScheduleVimCursor();
 }
 
 function wordTogglePop(pop, anchor) {
@@ -550,6 +554,7 @@ function wordFocusDoc() {
   } catch (e) {
     doc.focus();
   }
+  wordScheduleVimCursor();
 }
 
 function wordSelectionInDoc() {
@@ -1101,16 +1106,26 @@ function wordUpdateZoomLabels() {
   if (ribbonValue) ribbonValue.textContent = value;
 }
 
+function wordApplyZoom() {
+  const page = $("wordPage");
+  if (!page) return;
+  page.style.setProperty("--word-zoom", wordState.zoom + "%");
+  page.style.setProperty("--word-zoom-scale", String(wordState.zoom / 100));
+  page.classList.toggle("is-zoomed", wordState.zoom > 100);
+}
+
 function wordSetZoom(zoom) {
   wordState.zoom = Math.max(50, Math.min(160, Math.round(zoom / 10) * 10));
   wordUpdateZoomLabels();
-  $("wordPage").style.setProperty("--word-zoom", wordState.zoom + "%");
+  wordApplyZoom();
+  wordScheduleVimCursor();
 }
 
 function wordToggleFocusMode() {
   const page = $("wordPage");
   const on = page.classList.toggle("focus-mode");
   $("wordFocusExit").classList.toggle("hidden", !on);
+  wordScheduleVimCursor();
   if (!on) window.requestAnimationFrame(() => wordUpdateCounts());
 }
 
@@ -1118,6 +1133,7 @@ function wordToggleRuler() {
   wordState.prefs.ruler = !wordState.prefs.ruler;
   wordSavePrefs();
   wordApplyPrefs();
+  wordScheduleVimCursor();
   wordFlash(wordState.prefs.ruler ? "Ruler shown" : "Ruler hidden");
 }
 
@@ -1274,6 +1290,7 @@ function wordUpdateCounts() {
 }
 
 function wordUpdateCursorPos() {
+  wordScheduleVimCursor();
   const point = wordState.mode.startsWith("visual") ? wordState.vimCaret : wordCaretPoint();
   const label = $("wordCursorPos");
   if (!label) return;
@@ -1424,6 +1441,107 @@ function wordSelectLinewise(firstIndex, lastIndex) {
   range.setStart(first.node, first.offset);
   range.setEnd(last.node, last.offset);
   wordApplyRange(range);
+  wordScheduleVimCursor();
+}
+
+// ---------- Vim block cursor ----------
+// The native caret is a thin bar that disappears as soon as the page loses
+// focus, which makes Vim navigation feel blind. Normal and visual modes draw
+// their own block over the character instead.
+function wordVimCursorEligible() {
+  const prefs = wordState.prefs || wordDefaultPrefs();
+  const mode = wordState.mode || "normal";
+  if (!wordState.open || !prefs.vim || wordState.readOnly) return false;
+  return mode === "normal" || mode === "visual" || mode === "visual-line";
+}
+
+function wordCaretBox(point) {
+  const blocks = wordBlocks();
+  const block = point ? blocks[point.blockIndex] : null;
+  if (!block) return null;
+  const style = window.getComputedStyle(block);
+  const fontSize = parseFloat(style.fontSize) || 16;
+  const lineHeight = parseFloat(style.lineHeight) || Math.round(fontSize * 1.7);
+  const text = block.textContent || "";
+  const offset = Math.max(0, Math.min(point.offset, text.length));
+  let rect = null;
+  if (text.length) {
+    try {
+      // Sitting after the last character ("$", "l" at the end) still shows a
+      // block on that last character, the way Vim does, instead of a 1px sliver.
+      const from = Math.min(offset, text.length - 1);
+      const start = wordPointAtOffset(block, from);
+      const end = wordPointAtOffset(block, from + 1);
+      const range = document.createRange();
+      range.setStart(start.node, start.offset);
+      range.setEnd(end.node, end.offset);
+      const box = range.getBoundingClientRect();
+      if (box && box.height) rect = box;
+    } catch (e) {}
+  }
+  const blockRect = block.getBoundingClientRect();
+  // Empty paragraphs and non-text blocks have no character box to measure.
+  if (!rect) {
+    return {
+      left: blockRect.left,
+      top: blockRect.top,
+      width: Math.max(6, Math.round(fontSize * 0.55)),
+      height: lineHeight,
+    };
+  }
+  // An element-level range reports the whole paragraph; keep only its left
+  // edge so the block never stretches across the page.
+  if (rect.width > fontSize * 3) {
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: Math.max(6, Math.round(fontSize * 0.55)),
+      height: rect.height || lineHeight,
+    };
+  }
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: Math.max(1, rect.width),
+    height: rect.height || lineHeight,
+  };
+}
+
+function wordHideVimCursor() {
+  const el = $("wordVimCursor");
+  if (el) el.classList.remove("is-visible");
+}
+
+function wordDrawVimCursor() {
+  wordState.cursorFrame = 0;
+  const el = $("wordVimCursor");
+  if (!el) return;
+  const active = document.activeElement;
+  if (!wordVimCursorEligible() || (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) {
+    wordHideVimCursor();
+    return;
+  }
+  const point = wordState.mode.startsWith("visual") ? wordState.vimCaret : (wordCaretPoint() || wordState.vimCaret);
+  const box = wordCaretBox(point);
+  if (!box || ![box.left, box.top, box.width, box.height].every(Number.isFinite)) {
+    wordHideVimCursor();
+    return;
+  }
+  const canvas = $("wordCanvas");
+  const bounds = canvas ? canvas.getBoundingClientRect() : null;
+  if (bounds && (box.top + box.height < bounds.top + 4 || box.top > bounds.bottom - 4 || box.left + box.width < bounds.left || box.left > bounds.right)) {
+    wordHideVimCursor();
+    return;
+  }
+  el.style.transform = "translate3d(" + Math.round(box.left) + "px, " + Math.round(box.top) + "px, 0)";
+  el.style.width = Math.max(1, Math.round(box.width)) + "px";
+  el.style.height = Math.max(10, Math.round(box.height)) + "px";
+  el.classList.add("is-visible");
+}
+
+function wordScheduleVimCursor() {
+  if (wordState.cursorFrame) return;
+  wordState.cursorFrame = window.requestAnimationFrame(wordDrawVimCursor);
 }
 
 function wordPlaceCaretAtStart() {
@@ -2750,12 +2868,22 @@ function wordWire() {
   wordDocEl().addEventListener("input", () => {
     wordUpdateCounts();
     wordScheduleSave();
+    wordScheduleVimCursor();
   });
   wordDocEl().addEventListener("blur", () => {
     if (!wordState.open) return;
     wordSave();
   });
   wordDocEl().addEventListener("keydown", wordDocKeydown);
+  // Keep the Vim block cursor glued to the text while the page scrolls or the
+  // window changes size.
+  $("wordCanvas").addEventListener("scroll", wordScheduleVimCursor, { passive: true });
+  window.addEventListener("resize", wordScheduleVimCursor);
+  if (typeof ResizeObserver === "function") {
+    const cursorObserver = new ResizeObserver(() => wordScheduleVimCursor());
+    cursorObserver.observe(wordDocEl());
+    cursorObserver.observe($("wordCanvas"));
+  }
   wordDocEl().addEventListener("paste", (event) => {
     const html = event.clipboardData ? event.clipboardData.getData("text/html") : "";
     if (html && /<script|<iframe|on\w+=/i.test(html)) {

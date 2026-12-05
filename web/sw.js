@@ -1,7 +1,7 @@
-const CACHE = "tasks-v30";
+const CACHE = "tasks-v31";
 // Must match the ?v= in index.html, otherwise a phone can precache one build
 // and run another, which is how a shipped fix keeps producing the old toast.
-const V = "30";
+const V = "31";
 const FILES = [
   "./index.html",
   "./idle-game.html",
@@ -34,6 +34,9 @@ const FILES = [
     "js/notifications.js",
     "js/auth.js",
   ].map((file) => `./${file}?v=${V}`),
+  // No ?v= on the fonts: style.css requests them by plain path.
+  "./fonts/cherry-bomb-one-latin.woff2",
+  "./fonts/cherry-bomb-one-latin-ext.woff2",
 ];
 
 self.addEventListener("install", (e) => {

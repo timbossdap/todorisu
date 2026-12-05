@@ -175,7 +175,7 @@ The application logic was modularized into 19 focused JavaScript files loaded in
   - `wordInsertTable()`, `wordInsertLink()`, `wordInsertTableOfContents()`, `wordInsertHtml()`: document blocks, tables, images and contents.
   - `wordImportDocx(file)`: mammoth `.docx` conversion, sanitizing and oversize-image trimming.
   - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`: `.html`, `.md`, `.txt` and print.
-  - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet.
+  - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet. `wordCaretBox()`/`wordDrawVimCursor()` position the block cursor overlay (`#wordVimCursor`) in normal and visual modes.
   - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the View/Layout controls.
 
 ### `web/js/export.js`
