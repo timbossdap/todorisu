@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=35" />
-<script src="theme.js?v=35"></script>
+<link rel="stylesheet" href="style.css?v=36" />
+<script src="theme.js?v=36"></script>
 </head>
 <body>
 
@@ -789,6 +789,9 @@
       <span class="word-file-hint">Ctrl+P</span>
     </button>
   </div>
+
+  <!-- Per-document actions in the file opener -->
+  <div id="wordDocRowMenu" class="word-file-menu word-doc-menu hidden" role="menu" aria-label="Document actions"></div>
 
   <!-- Ribbon tool menus (table size, margins, zoom, …) -->
   <div id="wordToolMenu" class="word-tool-menu hidden" role="menu" aria-label="Tool options"></div>
@@ -1809,7 +1812,7 @@
   </div>
 </div>
 
-<script src="config.js?v=35"></script>
+<script src="config.js?v=36"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -1817,27 +1820,27 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=35"></script>
-<script src="js/calendar-manager.js?v=35"></script>
-<script src="js/date-utils.js?v=35"></script>
-<script src="js/notifications.js?v=35"></script>
-<script src="js/tasks-data.js?v=35"></script>
-<script src="js/date-picker.js?v=35"></script>
-<script src="js/smart-input.js?v=35"></script>
-<script src="js/task-edit.js?v=35"></script>
-<script src="js/view-upcoming.js?v=35"></script>
-<script src="js/view-standard.js?v=35"></script>
-<script src="js/view-filters.js?v=35"></script>
-<script src="js/view-reporting.js?v=35"></script>
-<script src="js/render-core.js?v=35"></script>
-<script src="js/nav-controls.js?v=35"></script>
-<script src="js/device-pairing.js?v=35"></script>
-<script src="js/profile-settings.js?v=35"></script>
-<script src="js/sidebar.js?v=35"></script>
-<script src="js/search.js?v=35"></script>
-<script src="js/word-editor.js?v=35"></script>
-<script src="js/export.js?v=35"></script>
-<script src="js/keyboard-shortcuts.js?v=35"></script>
-<script src="js/auth.js?v=35"></script>
+<script src="js/state.js?v=36"></script>
+<script src="js/calendar-manager.js?v=36"></script>
+<script src="js/date-utils.js?v=36"></script>
+<script src="js/notifications.js?v=36"></script>
+<script src="js/tasks-data.js?v=36"></script>
+<script src="js/date-picker.js?v=36"></script>
+<script src="js/smart-input.js?v=36"></script>
+<script src="js/task-edit.js?v=36"></script>
+<script src="js/view-upcoming.js?v=36"></script>
+<script src="js/view-standard.js?v=36"></script>
+<script src="js/view-filters.js?v=36"></script>
+<script src="js/view-reporting.js?v=36"></script>
+<script src="js/render-core.js?v=36"></script>
+<script src="js/nav-controls.js?v=36"></script>
+<script src="js/device-pairing.js?v=36"></script>
+<script src="js/profile-settings.js?v=36"></script>
+<script src="js/sidebar.js?v=36"></script>
+<script src="js/search.js?v=36"></script>
+<script src="js/word-editor.js?v=36"></script>
+<script src="js/export.js?v=36"></script>
+<script src="js/keyboard-shortcuts.js?v=36"></script>
+<script src="js/auth.js?v=36"></script>
 </body>
 </html>

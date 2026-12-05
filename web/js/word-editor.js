@@ -23,6 +23,8 @@ const WORD_DOCX_STYLESHEET = `
 // the whole write.
 const WORD_MAX_HTML = 1400000;
 
+let wordDocMenuAnchor = null;
+
 const WORD_PAPERS = {
   plum: { bg: "#241722", ink: "#f7e7ef" },
   midnight: { bg: "#141018", ink: "#efe6f0" },
@@ -378,17 +380,18 @@ function wordNewDoc(title) {
   });
 }
 
-function wordDuplicateDoc() {
-  if (!wordState.doc) return;
+function wordDuplicateDoc(id) {
+  const source = id ? wordState.docs.find((entry) => entry.id === id) : wordState.doc;
+  if (!source) return;
   wordSave();
-  const copy = wordBlankDoc((wordState.doc.title || "Untitled document") + " copy");
-  copy.html = wordState.doc.html || "";
-  copy.header = wordState.doc.header || "";
-  copy.footer = wordState.doc.footer || "";
-  copy.headerOn = !!wordState.doc.headerOn;
-  copy.footerOn = !!wordState.doc.footerOn;
-  copy.pageNumbers = wordState.doc.pageNumbers || "none";
-  copy.citations = [...(wordState.doc.citations || [])];
+  const copy = wordBlankDoc((source.title || "Untitled document") + " copy");
+  copy.html = source.html || "";
+  copy.header = source.header || "";
+  copy.footer = source.footer || "";
+  copy.headerOn = !!source.headerOn;
+  copy.footerOn = !!source.footerOn;
+  copy.pageNumbers = source.pageNumbers || "none";
+  copy.citations = [...(source.citations || [])];
   copy.folderFile = "";
   copy.updatedAt = Date.now();
   wordState.docs.unshift(copy);
@@ -454,9 +457,131 @@ function wordRelativeTime(timestamp) {
   return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+function wordCloseDocRowMenu() {
+  const menu = $("wordDocRowMenu");
+  if (wordDocMenuAnchor) {
+    wordDocMenuAnchor.setAttribute("aria-expanded", "false");
+    wordDocMenuAnchor = null;
+  }
+  if (!menu) return;
+  menu.classList.add("hidden");
+  menu.innerHTML = "";
+  delete menu.dataset.docId;
+  delete menu.dataset.kind;
+}
+
+function wordPositionDocRowMenu(anchor) {
+  const menu = $("wordDocRowMenu");
+  if (!menu || !anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth || 214;
+  const height = menu.offsetHeight || 240;
+  const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+  const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
+  menu.style.left = Math.round(left) + "px";
+  menu.style.top = Math.round(top) + "px";
+}
+
+function wordOpenDocRowMenu(button, doc, kind) {
+  const menu = $("wordDocRowMenu");
+  if (!menu || !doc) return;
+  const wasSame = !menu.classList.contains("hidden") && menu.dataset.docId === doc.id && menu.dataset.kind === kind;
+  wordCloseDocRowMenu();
+  if (wasSame) return;
+  const item = (action, label, danger) =>
+    `<button class="word-file-item word-doc-menu-item${danger ? " word-danger" : ""}" type="button" role="menuitem" data-doc-action="${action}"><span class="word-file-label">${label}</span></button>`;
+  menu.innerHTML = kind === "share"
+    ? [
+        item("copy-text", "Copy as plain text"),
+        item("copy-html", "Copy as rich text"),
+        `<div class="word-file-sep" role="separator"></div>`,
+        item("docx", "Download .docx"),
+        item("html", "Download .html"),
+        item("print", "Print document"),
+      ].join("")
+    : [
+        item("open", "Open"),
+        item("duplicate", "Make a copy"),
+        item("rename", "Rename"),
+        item("docx", "Download .docx"),
+        item("pin", doc.starred ? "Unpin" : "Pin to top"),
+        `<div class="word-file-sep" role="separator"></div>`,
+        item("delete", "Delete", true),
+      ].join("");
+  menu.dataset.docId = doc.id;
+  menu.dataset.kind = kind;
+  menu.classList.remove("hidden");
+  wordDocMenuAnchor = button;
+  button.setAttribute("aria-expanded", "true");
+  wordPositionDocRowMenu(button);
+}
+
+function wordRunDocRowAction(action, doc) {
+  if (!doc) return;
+  const useDoc = (callback) => {
+    if (!wordState.doc || wordState.doc.id !== doc.id) {
+      wordOpenDoc(doc.id);
+      wordRenderDocList();
+    }
+    callback();
+  };
+  switch (action) {
+    case "open":
+      wordOpenDoc(doc.id);
+      wordSetTab("home");
+      window.requestAnimationFrame(() => {
+        wordFocusDoc();
+        wordPlaceCaretAtEnd();
+        wordSetMode(wordState.prefs.vim ? "normal" : "insert");
+      });
+      break;
+    case "duplicate":
+      wordDuplicateDoc(doc.id);
+      break;
+    case "rename":
+      wordOpenDoc(doc.id);
+      wordSetTab("home");
+      window.requestAnimationFrame(() => {
+        const input = $("wordDocTitle");
+        input.focus();
+        input.select();
+      });
+      break;
+    case "pin":
+      doc.starred = !doc.starred;
+      doc.updatedAt = Date.now();
+      wordPersistDocs();
+      wordRenderDocList();
+      if (wordState.doc && wordState.doc.id === doc.id) wordUpdateDocChrome();
+      wordFlash(doc.starred ? "Document pinned" : "Document unpinned");
+      break;
+    case "delete":
+      wordDeleteDoc(doc.id);
+      break;
+    case "docx":
+      useDoc(() => wordExport("docx"));
+      break;
+    case "html":
+      useDoc(() => wordExport("html"));
+      break;
+    case "copy-text":
+      useDoc(() => wordCopyPlainText());
+      break;
+    case "copy-html":
+      useDoc(() => wordCopyRichText());
+      break;
+    case "print":
+      useDoc(() => wordPrint());
+      break;
+    default:
+      break;
+  }
+}
+
 function wordRenderDocList() {
   const list = $("wordDocList");
   if (!list) return;
+  wordCloseDocRowMenu();
   list.innerHTML = "";
   const docs = [...wordState.docs].sort((a, b) => {
     if (!!b.starred !== !!a.starred) return b.starred ? 1 : -1;
@@ -467,6 +592,9 @@ function wordRenderDocList() {
     const row = document.createElement("div");
     row.className = "word-doc-row" + (wordState.doc && wordState.doc.id === doc.id ? " is-open" : "");
     const words = wordHtmlWordCount(doc.html);
+    const place = doc.folderFile
+      ? (wordState.folderName || "Auto-save folder") + " · " + doc.folderFile
+      : "Todorisu Word · " + words + " word" + (words === 1 ? "" : "s");
     row.innerHTML = `
       <button class="word-doc-open" type="button">
         <span class="word-doc-row-icon">
@@ -474,16 +602,20 @@ function wordRenderDocList() {
         </span>
         <span class="word-doc-row-text">
           <span class="word-doc-row-title">${escapeHtml(doc.title)}</span>
-          <span class="word-doc-row-meta">${words} word${words === 1 ? "" : "s"} · edited ${wordRelativeTime(doc.updatedAt)}</span>
+          <span class="word-doc-row-meta">${escapeHtml(place)}</span>
         </span>
       </button>
       <span class="word-doc-row-actions">
-        <button class="word-icon-btn word-doc-star${doc.starred ? " is-on" : ""}" type="button" title="${doc.starred ? "Unpin" : "Pin"} document">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="${doc.starred ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+        <button class="word-icon-btn word-doc-more" type="button" title="More options" aria-label="More options for ${escapeHtml(doc.title)}" aria-haspopup="menu" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
         </button>
-        <button class="word-icon-btn word-doc-delete" type="button" title="Delete document">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <button class="word-icon-btn word-doc-share-btn" type="button" title="Share and export" aria-label="Share and export ${escapeHtml(doc.title)}" aria-haspopup="menu" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
         </button>
+        <button class="word-icon-btn word-doc-star${doc.starred ? " is-on" : ""}" type="button" title="${doc.starred ? "Unpin" : "Pin"} document" aria-label="${doc.starred ? "Unpin" : "Pin"} ${escapeHtml(doc.title)}" aria-pressed="${doc.starred ? "true" : "false"}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="${doc.starred ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+        </button>
+        <span class="word-doc-row-time">${escapeHtml(wordRelativeTime(doc.updatedAt))}</span>
       </span>
     `;
     row.querySelector(".word-doc-open").addEventListener("click", () => {
@@ -495,14 +627,22 @@ function wordRenderDocList() {
         wordSetMode(wordState.prefs.vim ? "normal" : "insert");
       });
     });
+    row.querySelector(".word-doc-more").addEventListener("click", (event) => {
+      event.stopPropagation();
+      wordOpenDocRowMenu(event.currentTarget, doc, "more");
+    });
+    row.querySelector(".word-doc-share-btn").addEventListener("click", (event) => {
+      event.stopPropagation();
+      wordOpenDocRowMenu(event.currentTarget, doc, "share");
+    });
     row.querySelector(".word-doc-star").addEventListener("click", () => {
       doc.starred = !doc.starred;
       doc.updatedAt = Date.now();
       wordPersistDocs();
       wordRenderDocList();
       if (wordState.doc && wordState.doc.id === doc.id) wordUpdateDocChrome();
+      wordFlash(doc.starred ? "Document pinned" : "Document unpinned");
     });
-    row.querySelector(".word-doc-delete").addEventListener("click", () => wordDeleteDoc(doc.id));
     list.appendChild(row);
   });
 }
@@ -950,6 +1090,7 @@ function wordCloseEditor() {
   wordDialogClose();
   wordCloseFileMenu();
   wordCloseToolMenu();
+  wordCloseDocRowMenu();
   wordToggleNavigation(false);
   wordCloseImmersive();
   wordState.savedRange = null;
@@ -1002,6 +1143,7 @@ function wordUpdateAvatar() {
 function wordSetTab(tab) {
   wordCloseFileMenu();
   wordCloseToolMenu();
+  wordCloseDocRowMenu();
   wordState.tab = tab;
   const page = $("wordPage");
   const isFile = tab === "file";
@@ -5036,6 +5178,21 @@ function wordWire() {
   $("wordSettingsBtn").addEventListener("click", () => wordSetTab("view"));
   $("wordRibbonToggle").addEventListener("click", wordToggleRibbon);
 
+  const docRowMenu = $("wordDocRowMenu");
+  docRowMenu.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-doc-action]");
+    if (!button) return;
+    const doc = wordState.docs.find((entry) => entry.id === docRowMenu.dataset.docId);
+    const action = button.dataset.docAction;
+    wordCloseDocRowMenu();
+    wordRunDocRowAction(action, doc);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") wordCloseDocRowMenu();
+  });
+  $("wordBackstage").addEventListener("scroll", wordCloseDocRowMenu, true);
+  window.addEventListener("resize", wordCloseDocRowMenu);
+
   document.querySelectorAll("#wordMenuTabs .word-menu-tab").forEach((button) => {
     if (button.dataset.wordMenu === "file") {
       button.addEventListener("click", (event) => {
@@ -5494,6 +5651,7 @@ function wordWire() {
     if (!event.target.closest("#wordToolMenu") && !event.target.closest("#wordRibbon [data-word-menu]")) {
       wordCloseToolMenu();
     }
+    if (!event.target.closest("#wordDocRowMenu")) wordCloseDocRowMenu();
     if (event.target.closest(".sidebar")) {
       wordToggleSidebar(false);
       // The drawer is the task app: picking anything in it (Quick Add, Search,
