@@ -52,14 +52,6 @@ function mailSetRailActive(active) {
   });
 }
 
-function mailAvatarInitial() {
-  const avatar = $("userAvatar");
-  if (avatar && avatar.textContent && avatar.textContent.trim()) {
-    return avatar.textContent.trim().charAt(0).toUpperCase();
-  }
-  return mailMe().name.charAt(0).toUpperCase() || "T";
-}
-
 function mailUpdateRailBadge() {
   const badges = [$("railMailBadge"), $("wordRailMailBadge")].filter(Boolean);
   if (!badges.length) return;
@@ -81,7 +73,7 @@ function mailUpdateRailBadge() {
 function mailRenderFolders() {
   const list = $("mailFolderList");
   if (!list) return;
-  list.innerHTML = MAIL_FOLDERS.map((folder) => {
+  list.innerHTML = mailFolderList().map((folder) => {
     const count = mailFolderBadge(folder.id);
     const active = folder.id === mailActiveFolder ? " active" : "";
     const badge = count > 0 ? `<span class="mail-folder-count">${count > 99 ? "99+" : count}</span>` : "";
@@ -114,6 +106,35 @@ function mailGmailAccounts() {
     : [];
 }
 
+let mailAccountsOpen = false;
+
+function mailFolderList() {
+  return mailGmailAccounts().length > 1
+    ? [{ id: "all", label: "All inboxes" }, ...MAIL_FOLDERS]
+    : MAIL_FOLDERS;
+}
+
+function mailAccountInfo(account) {
+  const email = String((account && account.email) || "").trim();
+  const name = String((account && account.name) || "").trim();
+  return {
+    email,
+    name: name && name.toLowerCase() !== email.toLowerCase() ? name : "",
+    initial: (name || email || "?").charAt(0).toUpperCase(),
+  };
+}
+
+function mailAccountAvatar(account) {
+  return `<span class="mail-account-avatar" aria-hidden="true">${escapeHtml(mailAccountInfo(account).initial)}</span>`;
+}
+
+function mailSetAccountsOpen(open) {
+  mailAccountsOpen = !!open;
+  mailRenderAccounts();
+  const toggle = $("mailAccountCurrent");
+  if (toggle) toggle.focus();
+}
+
 function mailRenderAccounts() {
   const box = $("mailAccounts");
   if (!box) return;
@@ -121,44 +142,96 @@ function mailRenderAccounts() {
   const activeId = window.MailGmail ? window.MailGmail.activeId() : null;
   const connected = mailGmailReady();
   const me = mailMe();
-  const rows = accounts.map((account) => {
-    const initial = (account.email || account.name || "?").charAt(0).toUpperCase();
-    const state = account.id === activeId ? (connected ? " active" : " needs-reconnect") : "";
-    return `<div class="mail-account${state}">
-      <button type="button" class="mail-account-main" data-mail-account="${escapeHtml(account.id)}" title="Switch to ${escapeHtml(account.email || account.name || "this account")}">
-        <span class="mail-account-avatar">${escapeHtml(initial)}</span>
-        <span class="mail-account-email">${escapeHtml(account.email || account.name || "Gmail")}</span>
-      </button>
-      <button type="button" class="mail-account-remove" data-mail-account-remove="${escapeHtml(account.id)}" title="Remove this account" aria-label="Remove ${escapeHtml(account.email || "this account")}">×</button>
-    </div>`;
-  });
-  if (!rows.length) {
-    rows.push(`<div class="mail-account local">
-      <span class="mail-account-avatar">${escapeHtml(mailAvatarInitial())}</span>
+
+  if (!accounts.length) {
+    mailAccountsOpen = false;
+    box.innerHTML = `<div class="mail-account local">
+      ${mailAccountAvatar({ email: me.email })}
       <span class="mail-account-email">${escapeHtml(me.email || "you@todorisu.app")}</span>
-    </div>`);
-  }
-  box.innerHTML =
-    rows.join("") +
-    `<button type="button" class="mail-account-add" id="mailAddAccountBtn">
+    </div>
+    <button type="button" class="mail-account-add" id="mailAddAccountBtn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
       <span>Add Gmail account</span>
     </button>`;
+    const add = $("mailAddAccountBtn");
+    if (add) add.addEventListener("click", () => mailOpenGmailAccountDialog(""));
+    return;
+  }
+
+  const active = accounts.find((account) => account.id === activeId) || accounts[0];
+  const current = mailAccountInfo(active);
+  const options = accounts.map((account) => {
+    const info = mailAccountInfo(account);
+    const isActive = account.id === active.id;
+    const needs = isActive && !connected;
+    return `<div class="mail-account-option${isActive ? " active" : ""}${needs ? " needs-reconnect" : ""}">
+      <button type="button" class="mail-account-main" data-mail-account="${escapeHtml(account.id)}" role="menuitem" title="Switch to ${escapeHtml(info.email || info.name)}">
+        ${mailAccountAvatar(account)}
+        <span class="mail-account-text">
+          ${info.name ? `<span class="mail-account-name">${escapeHtml(info.name)}</span>` : ""}
+          <span class="mail-account-email">${escapeHtml(info.email || "Gmail")}</span>
+        </span>
+        ${isActive ? `<span class="mail-account-check" aria-label="Current account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></span>` : ""}
+      </button>
+      <button type="button" class="mail-account-remove" data-mail-account-remove="${escapeHtml(account.id)}" title="Remove this account" aria-label="Remove ${escapeHtml(info.email || "this account")}">×</button>
+    </div>`;
+  }).join("");
+
+  box.innerHTML = `<button type="button" class="mail-account-current" id="mailAccountCurrent" aria-expanded="${mailAccountsOpen ? "true" : "false"}" aria-haspopup="menu" aria-controls="mailAccountMenu" title="Switch Gmail account">
+      ${mailAccountAvatar(active)}
+      <span class="mail-account-current-text">
+        ${current.name ? `<span class="mail-account-name">${escapeHtml(current.name)}</span>` : ""}
+        <span class="mail-account-email">${escapeHtml(current.email || "Gmail")}</span>
+      </span>
+      <svg class="mail-account-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    ${mailAccountsOpen ? `<div class="mail-account-menu" id="mailAccountMenu" role="menu" aria-label="Gmail accounts">
+      ${options}
+      <button type="button" class="mail-account-add" id="mailAddAccountBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>Add another account</span>
+      </button>
+    </div>` : ""}`;
+
+  const toggle = $("mailAccountCurrent");
+  if (toggle) toggle.addEventListener("click", () => mailSetAccountsOpen(!mailAccountsOpen));
   box.querySelectorAll("[data-mail-account]").forEach((button) => {
     button.addEventListener("click", () => mailSwitchAccount(button.dataset.mailAccount));
   });
   box.querySelectorAll("[data-mail-account-remove]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.stopPropagation();
+      mailAccountsOpen = false;
       mailRemoveAccount(button.dataset.mailAccountRemove);
     });
   });
   const add = $("mailAddAccountBtn");
-  if (add) add.addEventListener("click", () => mailOpenGmailAccountDialog(""));
+  if (add) {
+    add.addEventListener("click", () => {
+      mailAccountsOpen = false;
+      mailOpenGmailAccountDialog("");
+    });
+  }
+}
+
+function mailBindAccountsOnce() {
+  document.addEventListener("click", (event) => {
+    if (!mailAccountsOpen) return;
+    // The toggle re-renders itself, so by the time the click bubbles here it
+    // may already be detached from #mailAccounts. Match it on its own too.
+    if (event.target.closest("#mailAccounts, .mail-account-current")) return;
+    mailAccountsOpen = false;
+    mailRenderAccounts();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !mailAccountsOpen) return;
+    mailSetAccountsOpen(false);
+  });
 }
 
 async function mailSwitchAccount(accountId) {
   if (!window.MailGmail || !accountId) return;
+  mailAccountsOpen = false;
   const result = await window.MailGmail.switchAccount(accountId);
   if (result && result.error && typeof showSyncToast === "function") showSyncToast(result.error, "warning");
   mailActiveMessageId = null;
@@ -188,6 +261,15 @@ function mailRenderConnection() {
   }
   const accounts = mailGmailAccounts();
   const active = window.MailGmail.account();
+  if (window.MailGmail.restoring && window.MailGmail.restoring()) {
+    const pending = accounts.find((entry) => entry.id === window.MailGmail.activeId()) || accounts[0];
+    box.innerHTML = `<div class="mail-connection-card connected">
+      <div class="mail-connection-line"><span class="mail-connection-dot"></span><strong>Gmail</strong><span class="mail-connection-state">Connecting</span></div>
+      <span class="mail-connection-email">${escapeHtml((pending && pending.email) || "Google Account")}</span>
+      <span class="mail-connection-sync">Checking your Gmail session…</span>
+    </div>`;
+    return;
+  }
   if (mailGmailReady()) {
     const folderState = window.MailGmail.folderState(mailActiveFolder);
     const syncError = window.MailGmail.foldersError() || folderState.error || "";
@@ -239,7 +321,7 @@ function mailRenderConnection() {
 }
 
 function mailRenderToolbar() {
-  const folder = MAIL_FOLDERS.find((entry) => entry.id === mailActiveFolder);
+  const folder = mailFolderList().find((entry) => entry.id === mailActiveFolder);
   const title = $("mailFolderTitle");
   const sub = $("mailFolderSub");
   if (title) title.textContent = folder ? folder.label : "Mail";
@@ -249,7 +331,9 @@ function mailRenderToolbar() {
   const total = meta ? meta.total : messages.length;
   const unread = meta ? meta.unread : messages.filter((message) => !message.read).length;
   if (sub) {
-    if (gmailState && !gmailState.error && !gmailState.loaded) sub.textContent = "Loading messages…";
+    if (mailGmailPending()) {
+      sub.textContent = mailGmailRestoring() ? "Loading messages…" : "Sign in to Gmail to load messages";
+    } else if (gmailState && !gmailState.error && !gmailState.loaded) sub.textContent = "Loading messages…";
     else if (gmailState && gmailState.error && !gmailState.loaded) sub.textContent = "Could not load this folder";
     else if (total) {
       sub.textContent = `${total} message${total === 1 ? "" : "s"}${
@@ -347,6 +431,7 @@ function mailListRow(message) {
       <div class="mail-row-tags">
         ${event && event.date ? `<span class="mail-tag event">${MAIL_ICONS.calendar}${escapeHtml(mailFormatDate(event.date))}</span>` : ""}
         ${hasAttachments ? `<span class="mail-tag">${MAIL_ICONS.clip}${attachments || ""}</span>` : ""}
+        ${message.accountEmail ? `<span class="mail-tag account" title="${escapeHtml(message.accountEmail)}">${escapeHtml(message.accountEmail)}</span>` : ""}
       </div>
     </div>
     <button class="mail-star-btn${message.starred ? " starred" : ""}" data-mail-star="${message.id}" title="${message.starred ? "Unstar" : "Star"}" aria-label="${message.starred ? "Unstar" : "Star"}">
@@ -386,6 +471,15 @@ function mailRenderList() {
   const messages = mailFolderMessages(mailActiveFolder);
   list.innerHTML = "";
   const gmailState = mailGmailReady() ? window.MailGmail.folderState(mailActiveFolder) : null;
+  if (mailGmailPending() && !messages.length) {
+    if (empty) {
+      empty.classList.remove("hidden");
+      empty.innerHTML = mailGmailRestoring()
+        ? `<span class="mail-list-loading"><span class="mail-loading-dot"></span>Loading messages…</span>`
+        : `<span>Gmail needs a fresh sign-in.</span><span class="mail-empty-error">Reconnect the account from the sidebar to load this folder.</span>`;
+    }
+    return;
+  }
   if (gmailState && !gmailState.loaded && !messages.length) {
     if (empty) {
       empty.classList.remove("hidden");
@@ -417,6 +511,15 @@ function mailRenderList() {
     return;
   }
   if (empty) empty.classList.add("hidden");
+  if (mailActiveFolder === "all" && gmailState && gmailState.errors) {
+    const failed = Object.values(gmailState.errors).filter(Boolean);
+    if (failed.length) {
+      const note = document.createElement("div");
+      note.className = "mail-all-errors";
+      note.textContent = "Some accounts could not load: " + failed.join(" · ");
+      list.appendChild(note);
+    }
+  }
   messages.forEach((message) => list.appendChild(mailListRow(message)));
 }
 
@@ -669,6 +772,7 @@ window.mailGmailDidChange = function () {
 
 function mailRenderAll() {
   if (!mailGmailReady() && !mailLoad()) return;
+  if (mailActiveFolder === "all" && mailGmailAccounts().length < 2) mailActiveFolder = "inbox";
   mailRenderFolders();
   mailRenderConnection();
   mailRenderToolbar();
@@ -680,7 +784,7 @@ function mailRenderAll() {
 }
 
 function mailSetFolder(folder) {
-  mailActiveFolder = MAIL_FOLDERS.some((entry) => entry.id === folder) ? folder : "inbox";
+  mailActiveFolder = mailFolderList().some((entry) => entry.id === folder) ? folder : "inbox";
   mailActiveMessageId = null;
   const main = $("mailMain");
   if (main) main.classList.remove("reading");
@@ -690,6 +794,10 @@ function mailSetFolder(folder) {
 async function mailOpenMessage(id) {
   const message = mailFind(id);
   if (!message) return;
+  if (mailActiveFolder === "all" || message.accountId) {
+    await mailOpenUnifiedMessage(message);
+    return;
+  }
   if (message.folder === "drafts") {
     await mailComposeOpen(message);
     return;
@@ -706,6 +814,37 @@ async function mailOpenMessage(id) {
       mailRenderToolbar();
     }
   }
+  mailRenderList();
+  mailRenderReader();
+  const main = $("mailMain");
+  if (main) main.classList.add("reading");
+}
+
+async function mailOpenUnifiedMessage(message) {
+  if (!window.MailGmail || typeof window.MailGmail.openUnified !== "function") return;
+  if (message.folder === "drafts") return;
+  // Open the message where it lives: switch to its account and use that
+  // account's normal inbox from here on, so replies and actions are routed
+  // to the mailbox that owns it.
+  mailActiveFolder = "inbox";
+  let target = null;
+  try {
+    target = await window.MailGmail.openUnified(message);
+  } catch (error) {
+    if (typeof showSyncToast === "function") {
+      showSyncToast((error && error.message) || "That message could not be opened", "warning");
+    }
+    if (mailIsOpen()) mailRenderAll();
+    return;
+  }
+  if (!target) {
+    if (typeof showSyncToast === "function") showSyncToast("That message is no longer in its inbox", "warning");
+    if (mailIsOpen()) mailRenderAll();
+    return;
+  }
+  mailActiveMessageId = target.id;
+  mailRenderAll();
+  if (!target.read) window.MailGmail.markRead(target, true);
   mailRenderList();
   mailRenderReader();
   const main = $("mailMain");
@@ -740,6 +879,7 @@ function mailOpen(folder) {
 function mailClose(options = {}) {
   const app = $("app");
   if (!app || !mailIsOpen()) return;
+  mailAccountsOpen = false;
   const composeOverlay = $("mailComposeOverlay");
   if (composeOverlay && !composeOverlay.classList.contains("hidden")) {
     if (mailCompose.busy) return;
@@ -1557,6 +1697,7 @@ function mailInitSidebarResizer() {
   mailBindCompose();
   mailBindGmailSetup();
   mailBindGmailAccountDialog();
+  mailBindAccountsOnce();
   mailInitSidebarResizer();
   mailUpdateRailBadge();
 })();

@@ -29,6 +29,27 @@ function mailUsingGmail() {
   );
 }
 
+// A Gmail account is stored but has not finished restoring (or needs a fresh
+// sign-in). The local demo mailbox stays out of the way meanwhile, so its
+// sample messages never flash before the real inbox arrives.
+function mailGmailPending() {
+  return !!(
+    window.MailGmail &&
+    typeof window.MailGmail.hasAccounts === "function" &&
+    window.MailGmail.hasAccounts() &&
+    !mailUsingGmail()
+  );
+}
+
+function mailGmailRestoring() {
+  return !!(
+    mailGmailPending() &&
+    window.MailGmail &&
+    typeof window.MailGmail.restoring === "function" &&
+    window.MailGmail.restoring()
+  );
+}
+
 function mailNewId() {
   if (window.crypto && typeof window.crypto.randomUUID === "function") {
     return window.crypto.randomUUID();
@@ -426,7 +447,13 @@ function mailAll() {
 }
 
 function mailFolderMessages(folder) {
+  if (folder === "all") {
+    return window.MailGmail && typeof window.MailGmail.allInboxMessages === "function"
+      ? window.MailGmail.allInboxMessages()
+      : [];
+  }
   if (mailUsingGmail()) return window.MailGmail.folderMessages(folder);
+  if (mailGmailPending()) return [];
   return mailLoad()
     .filter((message) => message.folder === folder)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -434,6 +461,7 @@ function mailFolderMessages(folder) {
 
 function mailFind(id) {
   if (mailUsingGmail()) return window.MailGmail.find(id);
+  if (mailGmailPending()) return null;
   return mailLoad().find((message) => message.id === id) || null;
 }
 
@@ -441,11 +469,13 @@ function mailUnreadCount(folder) {
   if (mailUsingGmail()) {
     return mailFolderMessages(folder).filter((message) => !message.read).length;
   }
+  if (mailGmailPending()) return 0;
   return mailLoad().filter((message) => message.folder === folder && !message.read).length;
 }
 
 function mailFolderBadge(folder) {
   if (mailUsingGmail()) return window.MailGmail.folderBadge(folder);
+  if (mailGmailPending()) return 0;
   if (folder === "inbox") return mailUnreadCount("inbox");
   if (folder === "drafts") return mailFolderMessages("drafts").length;
   if (folder === "deleted") return mailFolderMessages("deleted").length;
@@ -455,6 +485,7 @@ function mailFolderBadge(folder) {
 
 function mailTotalUnread() {
   if (mailUsingGmail()) return window.MailGmail.unreadCount();
+  if (mailGmailPending()) return 0;
   return mailUnreadCount("inbox");
 }
 

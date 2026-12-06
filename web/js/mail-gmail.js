@@ -41,6 +41,7 @@ const mailGmailState = {
   labelsLoading: null,
   labelMeta: {},
   messages: {},
+  allInbox: { messages: [], loaded: false, loading: null, error: "", totals: {}, errors: {} },
   loaded: {},
   loading: {},
   errors: {},
@@ -387,7 +388,12 @@ function mailGmailRememberAccount(account) {
   return meta;
 }
 
+function mailGmailResetUnifiedInbox() {
+  mailGmailState.allInbox = { messages: [], loaded: false, loading: null, error: "", totals: {}, errors: {} };
+}
+
 function mailGmailResetMailboxState() {
+  mailGmailResetUnifiedInbox();
   mailGmailState.labelMeta = {};
   mailGmailState.messages = {};
   mailGmailState.loaded = {};
@@ -429,6 +435,9 @@ function mailGmailClearTokens(options = {}) {
 
 function mailGmailExpireSession(message) {
   mailGmailClearTokens();
+  // Keep the account listed and surface the reconnect card instead of leaving
+  // the UI in a permanent "Connecting" state.
+  mailGmailState.needsReconnect = !!mailGmailState.activeId;
   mailGmailNotify();
   if (typeof showSyncToast === "function") {
     showSyncToast(message || "Gmail session expired — reconnect it from Mail", "warning");
@@ -587,8 +596,30 @@ async function mailGmailAccessToken(forceRefresh) {
   return next.access_token;
 }
 
-async function mailGmailRequest(path, options = {}, retried = false) {
-  const token = await mailGmailAccessToken(!!options.forceRefresh);
+// A token for any connected mailbox, not just the active one, so "All
+// inboxes" can read several accounts side by side.
+async function mailGmailAccessTokenFor(account, forceRefresh) {
+  if (!account || !account.id) throw new Error("Gmail is not connected");
+  const stored =
+    account.id === mailGmailState.activeId && mailGmailState.tokens
+      ? mailGmailState.tokens
+      : mailGmailLoadStoredTokens(account.id);
+  if (!stored || !stored.access_token) {
+    throw new Error("Sign in to " + (account.email || "this account") + " again from the account menu.");
+  }
+  if (!forceRefresh && Number(stored.expires_at) > Date.now() + 120000) {
+    return stored.access_token;
+  }
+  const response = await mailGmailSilentToken(account.email || "");
+  const next = mailGmailStoreTokens(response, account.id);
+  if (!next) throw new Error("Gmail session could not be saved");
+  return next.access_token;
+}
+
+async function mailGmailRequest(path, options = {}, retried = false, account = null) {
+  const token = account
+    ? await mailGmailAccessTokenFor(account, !!options.forceRefresh)
+    : await mailGmailAccessToken(!!options.forceRefresh);
   const headers = { Authorization: "Bearer " + token };
   const init = { method: options.method || "GET", headers };
   if (options.body !== undefined) {
@@ -598,12 +629,13 @@ async function mailGmailRequest(path, options = {}, retried = false) {
   const response = await fetch(MAIL_GMAIL_API + path, init);
   if (response.status === 401 && !retried) {
     try {
-      await mailGmailAccessToken(true);
+      if (account) await mailGmailAccessTokenFor(account, true);
+      else await mailGmailAccessToken(true);
     } catch (error) {
-      mailGmailExpireSession();
+      if (!account) mailGmailExpireSession();
       throw error;
     }
-    return mailGmailRequest(path, { ...options, forceRefresh: false }, true);
+    return mailGmailRequest(path, { ...options, forceRefresh: false }, true, account);
   }
   if (response.status === 204) return null;
   const text = await response.text().catch(() => "");
@@ -709,6 +741,8 @@ function mailGmailFolderState(folder) {
 }
 
 function mailGmailFind(id) {
+  const unified = (mailGmailState.allInbox.messages || []).find((message) => message.id === id);
+  if (unified) return unified;
   for (const folder of Object.keys(mailGmailState.messages)) {
     const found = (mailGmailState.messages[folder] || []).find((message) => message.id === id);
     if (found) return found;
@@ -872,6 +906,161 @@ async function mailGmailLoadMessages(folder, force) {
   return promise;
 }
 
+// ---------- All inboxes ----------
+function mailGmailUnifiedMessage(raw, account) {
+  const message = mailGmailMapMessage(raw, "inbox");
+  return {
+    ...message,
+    id: "all:" + account.id + ":" + raw.id,
+    gmailId: raw.id,
+    accountId: account.id,
+    accountEmail: account.email || "",
+    accountName: account.name || "",
+    webLink: raw.id
+      ? "https://mail.google.com/mail/u/?authuser=" +
+        encodeURIComponent(account.email || "") +
+        "#all/" +
+        encodeURIComponent(raw.id)
+      : "",
+  };
+}
+
+// Fetches one account's inbox with that account's own token. A failure here is
+// kept per account so the other inboxes still appear.
+async function mailGmailFetchAccountInbox(account) {
+  const list = await mailGmailRequest(
+    `/messages?labelIds=INBOX&maxResults=${Math.min(MAIL_GMAIL_PAGE_SIZE, 20)}`,
+    {},
+    false,
+    account
+  );
+  const refs = (list && list.messages ? list.messages : []).filter((ref) => ref && ref.id);
+  const [rawMessages, label] = await Promise.all([
+    mailGmailMapPool(refs, async (ref) => {
+      const params = new URLSearchParams({ format: "metadata" });
+      ["Subject", "From", "To", "Date"].forEach((header) => params.append("metadataHeaders", header));
+      return mailGmailRequest(
+        `/messages/${encodeURIComponent(ref.id)}?${params.toString()}`,
+        {},
+        false,
+        account
+      );
+    }),
+    mailGmailRequest("/labels/INBOX", {}, false, account).catch(() => null),
+  ]);
+  const messages = rawMessages.map((raw) => mailGmailUnifiedMessage(raw, account));
+  return {
+    messages,
+    total: label && Number.isFinite(Number(label.messagesTotal)) ? Number(label.messagesTotal) : messages.length,
+    unread:
+      label && Number.isFinite(Number(label.messagesUnread))
+        ? Number(label.messagesUnread)
+        : messages.filter((message) => !message.read).length,
+  };
+}
+
+function mailGmailAllInboxMeta() {
+  const totals = mailGmailState.allInbox.totals || {};
+  return Object.keys(totals).reduce(
+    (acc, id) => {
+      acc.total += Number(totals[id].total) || 0;
+      acc.unread += Number(totals[id].unread) || 0;
+      return acc;
+    },
+    { total: 0, unread: 0 }
+  );
+}
+
+function mailGmailAllInboxState() {
+  const state = mailGmailState.allInbox;
+  return {
+    loaded: !!state.loaded,
+    loading: !!state.loading,
+    error: state.error || "",
+    errors: { ...(state.errors || {}) },
+  };
+}
+
+function mailGmailLoadAllInbox(force) {
+  const state = mailGmailState.allInbox;
+  if (state.loading) return state.loading;
+  if (state.loaded && !force) return Promise.resolve(state.messages);
+  if (!mailGmailState.connected) return Promise.resolve([]);
+  const session = mailGmailState.session;
+  const accounts = mailGmailEnsureAccounts().slice();
+  const promise = Promise.all(
+    accounts.map(async (account) => {
+      try {
+        return { account, ...(await mailGmailFetchAccountInbox(account)) };
+      } catch (error) {
+        return {
+          account,
+          messages: [],
+          total: 0,
+          unread: 0,
+          error: (account.email ? account.email + ": " : "") + mailGmailErrorText(error),
+        };
+      }
+    })
+  )
+    .then((results) => {
+      if (session !== mailGmailState.session) return state.messages;
+      const messages = [];
+      const totals = {};
+      const errors = {};
+      results.forEach((result) => {
+        messages.push(...result.messages);
+        totals[result.account.id] = { total: result.total, unread: result.unread };
+        if (result.error) errors[result.account.id] = result.error;
+      });
+      messages.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+      state.messages = messages;
+      state.totals = totals;
+      state.errors = errors;
+      state.error =
+        accounts.length && Object.keys(errors).length === accounts.length
+          ? Object.values(errors)[0]
+          : "";
+      state.loaded = true;
+      mailGmailNotify();
+      return messages;
+    })
+    .catch((error) => {
+      if (session !== mailGmailState.session) throw error;
+      state.loaded = false;
+      state.error = mailGmailErrorText(error);
+      mailGmailShowError(error, "warning");
+      throw error;
+    })
+    .finally(() => {
+      if (state.loading === promise) state.loading = null;
+    });
+  state.loading = promise;
+  return promise;
+}
+
+// Opens a message from the merged list in the account that owns it. The Mail
+// UI switches to that account's normal inbox, so every later action is routed
+// by the provider's existing single-account path.
+async function mailGmailOpenUnified(message) {
+  if (!message || !message.accountId) return null;
+  const account = mailGmailAccountMeta(message.accountId);
+  if (!account) throw new Error("That Gmail account is no longer connected.");
+  if (account.id !== mailGmailState.activeId || !mailGmailState.connected) {
+    const result = await mailGmailSwitchAccount(account.id);
+    if (result && result.error) throw new Error(result.error);
+    if (result && result.needsReconnect) {
+      throw new Error("Sign in to " + (account.email || "this account") + " again to open it.");
+    }
+  }
+  await mailGmailLoadMessages("inbox");
+  return (
+    (mailGmailState.messages.inbox || []).find(
+      (entry) => entry.id === (message.gmailId || message.id)
+    ) || null
+  );
+}
+
 // ---------- Reading ----------
 function mailGmailParsePayload(payload) {
   const state = { html: [], text: [], attachments: [] };
@@ -986,11 +1175,16 @@ async function mailGmailFetchAttachmentFile(attachment) {
 }
 
 // ---------- Actions ----------
-async function mailGmailModify(id, addLabelIds, removeLabelIds) {
-  return mailGmailRequest(`/messages/${encodeURIComponent(id)}/modify`, {
-    method: "POST",
-    body: { addLabelIds: addLabelIds || [], removeLabelIds: removeLabelIds || [] },
-  });
+async function mailGmailModify(id, addLabelIds, removeLabelIds, accountId) {
+  return mailGmailRequest(
+    `/messages/${encodeURIComponent(id)}/modify`,
+    {
+      method: "POST",
+      body: { addLabelIds: addLabelIds || [], removeLabelIds: removeLabelIds || [] },
+    },
+    false,
+    accountId ? mailGmailAccountMeta(accountId) : null
+  );
 }
 
 async function mailGmailMarkRead(message, read) {
@@ -1002,7 +1196,12 @@ async function mailGmailMarkRead(message, read) {
   mailGmailAdjustFolder(folder, 0, next ? -1 : 1);
   mailGmailNotify();
   try {
-    await mailGmailModify(message.id, next ? [] : ["UNREAD"], next ? ["UNREAD"] : []);
+    await mailGmailModify(
+      message.gmailId || message.id,
+      next ? [] : ["UNREAD"],
+      next ? ["UNREAD"] : [],
+      message.accountId
+    );
   } catch (error) {
     message.read = !next;
     mailGmailAdjustFolder(folder, 0, next ? 1 : -1);
@@ -1017,7 +1216,12 @@ async function mailGmailSetFlag(message, starred) {
   message.starred = next;
   mailGmailNotify();
   try {
-    await mailGmailModify(message.id, next ? ["STARRED"] : [], next ? [] : ["STARRED"]);
+    await mailGmailModify(
+      message.gmailId || message.id,
+      next ? ["STARRED"] : [],
+      next ? [] : ["STARRED"],
+      message.accountId
+    );
   } catch (error) {
     message.starred = !next;
     mailGmailNotify();
@@ -1465,8 +1669,18 @@ window.addEventListener("pageshow", () => {
 window.MailGmail = {
   isConnected: () => mailGmailState.connected && !!mailGmailState.tokens,
   account: () => mailGmailState.profile || mailGmailAccountMeta(),
-  accounts: () => mailGmailState.accounts.map((account) => ({ ...account })),
-  activeId: () => mailGmailState.activeId,
+  accounts: () => mailGmailEnsureAccounts().map((account) => ({ ...account })),
+  activeId: () => (mailGmailEnsureAccounts(), mailGmailState.activeId),
+  hasAccounts: () => mailGmailEnsureAccounts().length > 0,
+  restoring: () =>
+    mailGmailEnsureAccounts().length > 0 &&
+    !mailGmailState.connected &&
+    !mailGmailState.needsReconnect,
+  allInboxMessages: () => mailGmailState.allInbox.messages,
+  allInboxState: mailGmailAllInboxState,
+  allInboxMeta: mailGmailAllInboxMeta,
+  ensureAllInbox: mailGmailLoadAllInbox,
+  openUnified: mailGmailOpenUnified,
   switchAccount: mailGmailSwitchAccount,
   removeAccount: mailGmailDisconnect,
   needsReconnect: () =>
@@ -1482,12 +1696,16 @@ window.MailGmail = {
   foldersLoaded: () => mailGmailState.labelsLoaded,
   foldersError: () => mailGmailState.errors.labels || "",
   ensureFolders: (force) => mailGmailLoadLabels(!!force),
-  folderMeta: mailGmailFolderMeta,
-  folderMessages: mailGmailFolderMessages,
-  folderBadge: mailGmailFolderBadge,
+  folderMeta: (folder) => (folder === "all" ? mailGmailAllInboxMeta() : mailGmailFolderMeta(folder)),
+  folderMessages: (folder) =>
+    folder === "all" ? mailGmailState.allInbox.messages : mailGmailFolderMessages(folder),
+  folderBadge: (folder) =>
+    folder === "all" ? mailGmailAllInboxMeta().unread : mailGmailFolderBadge(folder),
   unreadCount: mailGmailUnreadCount,
-  folderState: mailGmailFolderState,
-  ensureFolder: (folder, force) => mailGmailLoadMessages(folder, !!force),
+  folderState: (folder) =>
+    folder === "all" ? mailGmailAllInboxState() : mailGmailFolderState(folder),
+  ensureFolder: (folder, force) =>
+    folder === "all" ? mailGmailLoadAllInbox(!!force) : mailGmailLoadMessages(folder, !!force),
   find: mailGmailFind,
   hydrate: mailGmailHydrateMessage,
   fetchAttachmentFile: mailGmailFetchAttachmentFile,
