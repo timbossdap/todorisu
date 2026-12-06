@@ -1155,6 +1155,119 @@ function mailBindGmailSetup() {
   });
 }
 
+// ---------- Folder column width ----------
+const MAIL_SIDEBAR_WIDTH_KEY = "tasks_mail_sidebar_width";
+const MAIL_SIDEBAR_MIN = 200;
+const MAIL_SIDEBAR_MAX = 460;
+const MAIL_SIDEBAR_DEFAULT = 246;
+
+function mailSidebarWidthBounds() {
+  // Never let the folder column squeeze the message list out of the window.
+  const room = Math.max(MAIL_SIDEBAR_MIN + 20, window.innerWidth - 560);
+  return { min: MAIL_SIDEBAR_MIN, max: Math.min(MAIL_SIDEBAR_MAX, room) };
+}
+
+function mailApplySidebarWidth(width) {
+  const sidebar = $("mailSidebar");
+  if (!sidebar) return null;
+  const bounds = mailSidebarWidthBounds();
+  const next = Math.max(bounds.min, Math.min(bounds.max, Math.round(Number(width) || MAIL_SIDEBAR_DEFAULT)));
+  sidebar.style.setProperty("--mail-sidebar-w", next + "px");
+  const resizer = $("mailResizer");
+  if (resizer) {
+    resizer.setAttribute("aria-valuemin", String(bounds.min));
+    resizer.setAttribute("aria-valuemax", String(bounds.max));
+    resizer.setAttribute("aria-valuenow", String(next));
+  }
+  return next;
+}
+
+function mailSidebarLiveWidth() {
+  const sidebar = $("mailSidebar");
+  if (!sidebar) return MAIL_SIDEBAR_DEFAULT;
+  const stored = parseFloat(sidebar.style.getPropertyValue("--mail-sidebar-w"));
+  return stored || sidebar.getBoundingClientRect().width || MAIL_SIDEBAR_DEFAULT;
+}
+
+function mailSaveSidebarWidth() {
+  try {
+    localStorage.setItem(MAIL_SIDEBAR_WIDTH_KEY, String(Math.round(mailSidebarLiveWidth())));
+  } catch (error) {
+    // Private modes can refuse storage; the width still holds for this session.
+  }
+}
+
+function mailStoredSidebarWidth() {
+  try {
+    return Number(localStorage.getItem(MAIL_SIDEBAR_WIDTH_KEY)) || 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+function mailInitSidebarResizer() {
+  const resizer = $("mailResizer");
+  if (!resizer || !$("mailSidebar")) return;
+  const saved = mailStoredSidebarWidth();
+  if (saved) mailApplySidebarWidth(saved);
+
+  let dragging = false;
+  let startX = 0;
+  let startWidth = 0;
+
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove("dragging");
+    document.body.classList.remove("mail-resizing");
+    mailSaveSidebarWidth();
+  };
+
+  resizer.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    dragging = true;
+    startX = event.clientX;
+    startWidth = mailSidebarLiveWidth();
+    resizer.classList.add("dragging");
+    document.body.classList.add("mail-resizing");
+    try {
+      resizer.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // Capture is a nicety; the drag works without it.
+    }
+    event.preventDefault();
+  });
+  resizer.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    mailApplySidebarWidth(startWidth + event.clientX - startX);
+  });
+  resizer.addEventListener("pointerup", stop);
+  resizer.addEventListener("pointercancel", stop);
+  resizer.addEventListener("lostpointercapture", stop);
+  resizer.addEventListener("dblclick", () => {
+    mailApplySidebarWidth(MAIL_SIDEBAR_DEFAULT);
+    mailSaveSidebarWidth();
+  });
+  resizer.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 40 : 12;
+    const bounds = mailSidebarWidthBounds();
+    let next = null;
+    if (event.key === "ArrowLeft") next = mailSidebarLiveWidth() - step;
+    else if (event.key === "ArrowRight") next = mailSidebarLiveWidth() + step;
+    else if (event.key === "Home") next = bounds.min;
+    else if (event.key === "End") next = bounds.max;
+    if (next === null) return;
+    event.preventDefault();
+    mailApplySidebarWidth(next);
+    mailSaveSidebarWidth();
+  });
+  // A narrower window can strand a width that no longer fits.
+  window.addEventListener("resize", () => {
+    const stored = parseFloat($("mailSidebar").style.getPropertyValue("--mail-sidebar-w"));
+    if (stored) mailApplySidebarWidth(stored);
+  });
+}
+
 // ---------- Wiring ----------
 (function mailWire() {
   const railTasks = $("railTasksBtn");
@@ -1240,5 +1353,6 @@ function mailBindGmailSetup() {
 
   mailBindCompose();
   mailBindGmailSetup();
+  mailInitSidebarResizer();
   mailUpdateRailBadge();
 })();

@@ -5523,8 +5523,8 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 
 /* ---------- Mail folder sidebar ---------- */
 .mail-sidebar {
-  width: 246px;
-  flex: 0 0 246px;
+  width: var(--mail-sidebar-w, 246px);
+  flex: 0 0 var(--mail-sidebar-w, 246px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -5627,7 +5627,7 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 .mail-folder-icon { display: inline-flex; width: 18px; height: 18px; flex: 0 0 18px; }
 .mail-folder-icon svg { width: 18px; height: 18px; }
 .mail-folder.active .mail-folder-icon svg { stroke: var(--app-primary); }
-.mail-folder-label { flex: 1; min-width: 0; }
+.mail-folder-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-folder-count { font-size: 11px; color: var(--app-text-muted); }
 .mail-folder.active .mail-folder-count { color: var(--app-primary); }
 .mail-sidebar-note {
@@ -5642,8 +5642,39 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 }
 .mail-sidebar-note strong { color: var(--app-text-secondary); font-weight: 600; font-size: 11px; }
 
+/* Drag handle for the folder column. It lives inside the mail pane so it
+   cannot be scrolled away with the folder list. */
+.mail-resizer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 6;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+.mail-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background .14s ease;
+}
+.mail-resizer:hover::after, .mail-resizer:focus-visible::after, .mail-resizer.dragging::after {
+  background: color-mix(in srgb, var(--app-primary) 72%, transparent);
+}
+.mail-resizer:focus-visible { outline: none; }
+body.mail-resizing { cursor: col-resize; }
+body.mail-resizing * { cursor: col-resize !important; user-select: none !important; }
+
 /* ---------- Mail main / toolbar ---------- */
 .mail-main {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -6138,6 +6169,9 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
     background: rgba(9, 4, 8, .52);
   }
   .mail-folders-btn { display: inline-flex; }
+  /* The folder column is an overlay drawer here, so a drag handle has nothing
+     to resize; its width stays fixed in this layout. */
+  .mail-resizer { display: none; }
   .mail-toolbar { padding: 12px 12px; }
   .mail-toolbar h1 { font-size: 22px; }
   .mail-toolbar-btn span { display: none; }

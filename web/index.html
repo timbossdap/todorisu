@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=42" />
-<script src="theme.js?v=42"></script>
+<link rel="stylesheet" href="style.css?v=43" />
+<script src="theme.js?v=43"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -629,6 +629,7 @@
 
   <!-- MAIL CLIENT -->
   <main class="mail-main hidden" id="mailMain" aria-label="Mail client">
+    <div id="mailResizer" class="mail-resizer" role="separator" aria-orientation="vertical" aria-label="Resize mail folders" aria-valuemin="200" aria-valuemax="460" aria-valuenow="246" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <header class="mail-toolbar">
       <div class="mail-toolbar-left">
         <button id="mailFoldersBtn" class="mail-toolbar-btn mail-folders-btn" title="Mail folders" aria-label="Mail folders">
@@ -1982,7 +1983,7 @@
   </div>
 </div>
 
-<script src="config.js?v=42"></script>
+<script src="config.js?v=43"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -1990,30 +1991,30 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=42"></script>
-<script src="js/calendar-manager.js?v=42"></script>
-<script src="js/date-utils.js?v=42"></script>
-<script src="js/notifications.js?v=42"></script>
-<script src="js/tasks-data.js?v=42"></script>
-<script src="js/date-picker.js?v=42"></script>
-<script src="js/smart-input.js?v=42"></script>
-<script src="js/task-edit.js?v=42"></script>
-<script src="js/view-upcoming.js?v=42"></script>
-<script src="js/view-standard.js?v=42"></script>
-<script src="js/view-filters.js?v=42"></script>
-<script src="js/view-reporting.js?v=42"></script>
-<script src="js/render-core.js?v=42"></script>
-<script src="js/nav-controls.js?v=42"></script>
-<script src="js/device-pairing.js?v=42"></script>
-<script src="js/profile-settings.js?v=42"></script>
-<script src="js/sidebar.js?v=42"></script>
-  <script src="js/mail-data.js?v=42"></script>
-  <script src="js/mail-gmail.js?v=42"></script>
-  <script src="js/mail.js?v=42"></script>
-<script src="js/search.js?v=42"></script>
-<script src="js/word-editor.js?v=42"></script>
-<script src="js/export.js?v=42"></script>
-<script src="js/keyboard-shortcuts.js?v=42"></script>
-<script src="js/auth.js?v=42"></script>
+<script src="js/state.js?v=43"></script>
+<script src="js/calendar-manager.js?v=43"></script>
+<script src="js/date-utils.js?v=43"></script>
+<script src="js/notifications.js?v=43"></script>
+<script src="js/tasks-data.js?v=43"></script>
+<script src="js/date-picker.js?v=43"></script>
+<script src="js/smart-input.js?v=43"></script>
+<script src="js/task-edit.js?v=43"></script>
+<script src="js/view-upcoming.js?v=43"></script>
+<script src="js/view-standard.js?v=43"></script>
+<script src="js/view-filters.js?v=43"></script>
+<script src="js/view-reporting.js?v=43"></script>
+<script src="js/render-core.js?v=43"></script>
+<script src="js/nav-controls.js?v=43"></script>
+<script src="js/device-pairing.js?v=43"></script>
+<script src="js/profile-settings.js?v=43"></script>
+<script src="js/sidebar.js?v=43"></script>
+  <script src="js/mail-data.js?v=43"></script>
+  <script src="js/mail-gmail.js?v=43"></script>
+  <script src="js/mail.js?v=43"></script>
+<script src="js/search.js?v=43"></script>
+<script src="js/word-editor.js?v=43"></script>
+<script src="js/export.js?v=43"></script>
+<script src="js/keyboard-shortcuts.js?v=43"></script>
+<script src="js/auth.js?v=43"></script>
 </body>
 </html>
