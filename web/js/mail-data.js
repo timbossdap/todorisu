@@ -6,6 +6,36 @@
 // and "Send" files a message into Sent instead of contacting a provider.
 // mail-gmail.js supplies the real Gmail provider when the user connects it.
 const MAIL_STORE_PREFIX = "tasks_mail_v1_";
+const MAIL_SORT_KEY_PREFIX = "tasks_mail_sort_v1_";
+const MAIL_JUNK_THRESHOLD = 35;
+const MAIL_SORT_MODES = ["smart", "newest", "oldest", "unread"];
+const MAIL_JUNK_PHRASES = [
+  "you have won",
+  "claim your prize",
+  "claim your reward",
+  "free money",
+  "risk-free",
+  "risk free",
+  "act now",
+  "limited time offer",
+  "guaranteed income",
+  "work from home",
+  "make money fast",
+  "no credit check",
+  "wire transfer",
+  "unclaimed funds",
+  "crypto giveaway",
+  "bitcoin giveaway",
+  "miracle cure",
+  "lose weight fast",
+  "exclusive deal",
+  "click here to claim",
+  "verify your account",
+  "account suspended",
+  "viagra",
+  "casino",
+  "lottery",
+];
 const MAIL_MAX_ATTACHMENT_BYTES = 1100 * 1024;
 const MAIL_FOLDERS = [
   { id: "inbox", label: "Inbox" },
@@ -446,17 +476,106 @@ function mailAll() {
   return mailLoad();
 }
 
+function mailSortStoreKey() {
+  const userId = currentUser && currentUser.id ? currentUser.id : "local";
+  return MAIL_SORT_KEY_PREFIX + userId;
+}
+
+function mailSortMode() {
+  let saved = "";
+  try {
+    saved = localStorage.getItem(mailSortStoreKey()) || "";
+  } catch (error) {
+    saved = "";
+  }
+  return MAIL_SORT_MODES.includes(saved) ? saved : "smart";
+}
+
+function mailSetSortMode(mode) {
+  if (!MAIL_SORT_MODES.includes(mode)) return mailSortMode();
+  try {
+    localStorage.setItem(mailSortStoreKey(), mode);
+  } catch (error) {
+    // Private modes can refuse storage; sorting still applies this session.
+  }
+  return mode;
+}
+
+// Deliberately conservative: a single marketing phrase or a no-reply sender is
+// not enough. Only a combination crosses the threshold and earns the badge or
+// the bottom slot in Smart sort.
+function mailJunkScore(message) {
+  if (!message) return 0;
+  if (message.folder === "junk") return 100;
+  if (message.folder === "sent" || message.folder === "drafts") return 0;
+  const subject = String(message.subject || "");
+  const lowerSubject = subject.toLowerCase();
+  const from = String(message.fromEmail || "").toLowerCase();
+  const preview = String(message.preview || "");
+  const body =
+    typeof message.body === "string" ? message.body.replace(/<[^>]*>/g, " ").slice(0, 2000) : "";
+  const text = (lowerSubject + " " + preview + " " + body).toLowerCase();
+  let score = 0;
+  MAIL_JUNK_PHRASES.forEach((phrase) => {
+    if (text.includes(phrase)) score += 12;
+  });
+  const local = from.split("@")[0] || "";
+  if (
+    /^(winner|winnings|promo|promotions?|marketing|offers?|deals?|prize|lottery|noreply|no-reply|mailer-daemon)$/.test(
+      local
+    )
+  ) {
+    score += 15;
+  }
+  const domain = from.split("@")[1] || "";
+  if (/\.(top|xyz|click|loan|win|work|zip|country|buzz)$/.test(domain)) score += 20;
+  if (
+    subject.replace(/[^A-Za-z]/g, "").length > 10 &&
+    subject === subject.toUpperCase()
+  ) {
+    score += 10;
+  }
+  if (/!{2,}|\${2,}/.test(subject)) score += 6;
+  if (/\b(verify your account|account suspended|final notice|urgent action|act immediately)\b/.test(lowerSubject)) {
+    score += 12;
+  }
+  return Math.min(100, score);
+}
+
+function mailIsLikelyJunk(message) {
+  return mailJunkScore(message) >= MAIL_JUNK_THRESHOLD;
+}
+
+function mailSortMessages(messages) {
+  const list = Array.isArray(messages) ? messages.slice() : [];
+  const mode = mailSortMode();
+  const dateDesc = (a, b) => new Date(b.date || 0) - new Date(a.date || 0);
+  if (mode === "oldest") {
+    list.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+  } else if (mode === "unread") {
+    list.sort((a, b) => (a.read === b.read ? 0 : a.read ? 1 : -1) || dateDesc(a, b));
+  } else if (mode === "smart") {
+    list.sort(
+      (a, b) =>
+        (mailIsLikelyJunk(a) ? 1 : 0) - (mailIsLikelyJunk(b) ? 1 : 0) || dateDesc(a, b)
+    );
+  } else {
+    list.sort(dateDesc);
+  }
+  return list;
+}
+
 function mailFolderMessages(folder) {
   if (folder === "all") {
-    return window.MailGmail && typeof window.MailGmail.allInboxMessages === "function"
-      ? window.MailGmail.allInboxMessages()
-      : [];
+    return mailSortMessages(
+      window.MailGmail && typeof window.MailGmail.allInboxMessages === "function"
+        ? window.MailGmail.allInboxMessages()
+        : []
+    );
   }
-  if (mailUsingGmail()) return window.MailGmail.folderMessages(folder);
+  if (mailUsingGmail()) return mailSortMessages(window.MailGmail.folderMessages(folder));
   if (mailGmailPending()) return [];
-  return mailLoad()
-    .filter((message) => message.folder === folder)
-    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+  return mailSortMessages(mailLoad().filter((message) => message.folder === folder));
 }
 
 function mailFind(id) {

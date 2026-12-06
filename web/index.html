@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=47" />
-<script src="theme.js?v=47"></script>
+<link rel="stylesheet" href="style.css?v=48" />
+<script src="theme.js?v=48"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -638,6 +638,18 @@
         </div>
       </div>
       <div class="mail-toolbar-right">
+        <div class="mail-sort" id="mailSort">
+          <button id="mailSortBtn" class="mail-toolbar-btn" title="Sort messages" aria-haspopup="menu" aria-expanded="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="14" y2="12"></line><line x1="4" y1="18" x2="9" y2="18"></line></svg>
+            <span>Sort</span>
+          </button>
+          <div id="mailSortMenu" class="mail-sort-menu hidden" role="menu" aria-label="Sort messages">
+            <button type="button" class="mail-sort-option" data-mail-sort="smart" role="menuitemradio" aria-checked="true">Smart <small>junk last</small></button>
+            <button type="button" class="mail-sort-option" data-mail-sort="newest" role="menuitemradio" aria-checked="false">Newest first</button>
+            <button type="button" class="mail-sort-option" data-mail-sort="oldest" role="menuitemradio" aria-checked="false">Oldest first</button>
+            <button type="button" class="mail-sort-option" data-mail-sort="unread" role="menuitemradio" aria-checked="false">Unread first</button>
+          </div>
+        </div>
         <button id="mailRefreshBtn" class="mail-toolbar-btn hidden" title="Refresh mailbox">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
           <span>Refresh</span>
@@ -2011,7 +2023,7 @@
   </div>
 </div>
 
-<script src="config.js?v=47"></script>
+<script src="config.js?v=48"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -2019,30 +2031,30 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=47"></script>
-<script src="js/calendar-manager.js?v=47"></script>
-<script src="js/date-utils.js?v=47"></script>
-<script src="js/notifications.js?v=47"></script>
-<script src="js/tasks-data.js?v=47"></script>
-<script src="js/date-picker.js?v=47"></script>
-<script src="js/smart-input.js?v=47"></script>
-<script src="js/task-edit.js?v=47"></script>
-<script src="js/view-upcoming.js?v=47"></script>
-<script src="js/view-standard.js?v=47"></script>
-<script src="js/view-filters.js?v=47"></script>
-<script src="js/view-reporting.js?v=47"></script>
-<script src="js/render-core.js?v=47"></script>
-<script src="js/nav-controls.js?v=47"></script>
-<script src="js/device-pairing.js?v=47"></script>
-<script src="js/profile-settings.js?v=47"></script>
-<script src="js/sidebar.js?v=47"></script>
-  <script src="js/mail-data.js?v=47"></script>
-  <script src="js/mail-gmail.js?v=47"></script>
-  <script src="js/mail.js?v=47"></script>
-<script src="js/search.js?v=47"></script>
-<script src="js/word-editor.js?v=47"></script>
-<script src="js/export.js?v=47"></script>
-<script src="js/keyboard-shortcuts.js?v=47"></script>
-<script src="js/auth.js?v=47"></script>
+<script src="js/state.js?v=48"></script>
+<script src="js/calendar-manager.js?v=48"></script>
+<script src="js/date-utils.js?v=48"></script>
+<script src="js/notifications.js?v=48"></script>
+<script src="js/tasks-data.js?v=48"></script>
+<script src="js/date-picker.js?v=48"></script>
+<script src="js/smart-input.js?v=48"></script>
+<script src="js/task-edit.js?v=48"></script>
+<script src="js/view-upcoming.js?v=48"></script>
+<script src="js/view-standard.js?v=48"></script>
+<script src="js/view-filters.js?v=48"></script>
+<script src="js/view-reporting.js?v=48"></script>
+<script src="js/render-core.js?v=48"></script>
+<script src="js/nav-controls.js?v=48"></script>
+<script src="js/device-pairing.js?v=48"></script>
+<script src="js/profile-settings.js?v=48"></script>
+<script src="js/sidebar.js?v=48"></script>
+  <script src="js/mail-data.js?v=48"></script>
+  <script src="js/mail-gmail.js?v=48"></script>
+  <script src="js/mail.js?v=48"></script>
+<script src="js/search.js?v=48"></script>
+<script src="js/word-editor.js?v=48"></script>
+<script src="js/export.js?v=48"></script>
+<script src="js/keyboard-shortcuts.js?v=48"></script>
+<script src="js/auth.js?v=48"></script>
 </body>
 </html>

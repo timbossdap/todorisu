@@ -214,12 +214,70 @@ function mailRenderAccounts() {
   }
 }
 
+function mailApplySortMenu() {
+  const mode = mailSortMode();
+  const labels = {
+    smart: "Smart · junk last",
+    newest: "Newest first",
+    oldest: "Oldest first",
+    unread: "Unread first",
+  };
+  document.querySelectorAll("[data-mail-sort]").forEach((option) => {
+    const active = option.dataset.mailSort === mode;
+    option.classList.toggle("active", active);
+    option.setAttribute("aria-checked", active ? "true" : "false");
+  });
+  const button = $("mailSortBtn");
+  if (button) button.title = "Sort: " + labels[mode];
+}
+
+function mailBindSortMenu() {
+  const button = $("mailSortBtn");
+  const menu = $("mailSortMenu");
+  if (!button || !menu) return;
+  mailApplySortMenu();
+  const close = (focus) => {
+    menu.classList.add("hidden");
+    button.setAttribute("aria-expanded", "false");
+    if (focus) button.focus();
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const nowHidden = menu.classList.toggle("hidden");
+    button.setAttribute("aria-expanded", nowHidden ? "false" : "true");
+  });
+  menu.querySelectorAll("[data-mail-sort]").forEach((option) => {
+    option.addEventListener("click", (event) => {
+      event.stopPropagation();
+      mailSetSortMode(option.dataset.mailSort);
+      close(true);
+      mailApplySortMenu();
+      mailRenderList();
+    });
+  });
+  document.addEventListener("click", (event) => {
+    if (menu.classList.contains("hidden")) return;
+    if (event.target && event.target.closest && event.target.closest("#mailSort")) return;
+    close(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || menu.classList.contains("hidden")) return;
+    close(true);
+  });
+}
+
 function mailBindAccountsOnce() {
   document.addEventListener("click", (event) => {
     if (!mailAccountsOpen) return;
     // The toggle re-renders itself, so by the time the click bubbles here it
     // may already be detached from #mailAccounts. Match it on its own too.
-    if (event.target.closest("#mailAccounts, .mail-account-current")) return;
+    if (
+      event.target &&
+      event.target.closest &&
+      event.target.closest("#mailAccounts, .mail-account-current")
+    ) {
+      return;
+    }
     mailAccountsOpen = false;
     mailRenderAccounts();
   });
@@ -413,6 +471,7 @@ function mailListRow(message) {
   const event = mailEventInfo(message);
   const attachments = (message.attachments || []).length;
   const hasAttachments = attachments || message.hasAttachments;
+  const likelyJunk = message.folder !== "junk" && mailIsLikelyJunk(message);
   const row = document.createElement("div");
   row.className = "mail-row" + (unread ? " unread" : "") + (message.id === mailActiveMessageId ? " selected" : "");
   row.tabIndex = 0;
@@ -432,6 +491,7 @@ function mailListRow(message) {
         ${event && event.date ? `<span class="mail-tag event">${MAIL_ICONS.calendar}${escapeHtml(mailFormatDate(event.date))}</span>` : ""}
         ${hasAttachments ? `<span class="mail-tag">${MAIL_ICONS.clip}${attachments || ""}</span>` : ""}
         ${message.accountEmail ? `<span class="mail-tag account" title="${escapeHtml(message.accountEmail)}">${escapeHtml(message.accountEmail)}</span>` : ""}
+        ${likelyJunk ? `<span class="mail-tag junk" title="Matched the junk heuristic">${MAIL_ICONS.junk}Likely junk</span>` : ""}
       </div>
     </div>
     <button class="mail-star-btn${message.starred ? " starred" : ""}" data-mail-star="${message.id}" title="${message.starred ? "Unstar" : "Star"}" aria-label="${message.starred ? "Unstar" : "Star"}">
@@ -1698,6 +1758,7 @@ function mailInitSidebarResizer() {
   mailBindGmailSetup();
   mailBindGmailAccountDialog();
   mailBindAccountsOnce();
+  mailBindSortMenu();
   mailInitSidebarResizer();
   mailUpdateRailBadge();
 })();
