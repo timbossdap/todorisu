@@ -154,7 +154,7 @@ function mailRenderAccounts() {
     });
   });
   const add = $("mailAddAccountBtn");
-  if (add) add.addEventListener("click", () => mailGmailConnectFlow());
+  if (add) add.addEventListener("click", () => mailOpenGmailAccountDialog(""));
 }
 
 async function mailSwitchAccount(accountId) {
@@ -1133,6 +1133,37 @@ function mailBindCompose() {
 }
 
 // ---------- Gmail connection ----------
+function mailHandleGmailConnect(result) {
+  if (!result) return;
+  if (result.needsSetup) {
+    mailOpenGmailSetup();
+    return;
+  }
+  if (result.blocked) {
+    mailOpenGmailAccountDialog(
+      "",
+      "Google blocked the account it picked. Type the Gmail address you want to use — a personal account works even when a school or work admin blocks third-party apps."
+    );
+    return;
+  }
+  if (result.error) {
+    if (typeof showSyncToast === "function") showSyncToast(result.error, "warning");
+    return;
+  }
+  if (result.started) {
+    mailActiveMessageId = null;
+    mailRenderAll();
+    mailUpdateRailBadge();
+  }
+}
+
+function mailGmailActiveEmail() {
+  const active = window.MailGmail && typeof window.MailGmail.account === "function"
+    ? window.MailGmail.account()
+    : null;
+  return active && active.email ? active.email : "";
+}
+
 function mailGmailConnectFlow() {
   if (!window.MailGmail) {
     if (typeof showSyncToast === "function") showSyncToast("The Gmail connector is still loading — try again", "warning");
@@ -1142,16 +1173,52 @@ function mailGmailConnectFlow() {
     mailOpenGmailSetup();
     return;
   }
-  window.MailGmail.connect().then((result) => {
-    if (result && result.needsSetup) mailOpenGmailSetup();
-    else if (result && result.error && typeof showSyncToast === "function") {
-      showSyncToast(result.error, "warning");
-    } else if (result && result.started) {
-      mailActiveMessageId = null;
-      mailRenderAll();
-      mailUpdateRailBadge();
-    }
+  // Ask first: Google would otherwise use the browser's default Google
+  // session, which is a dead end when that session is a blocked school account.
+  mailOpenGmailAccountDialog(mailGmailActiveEmail());
+}
+
+function mailOpenGmailAccountDialog(prefill, note) {
+  const overlay = $("mailGmailAccountOverlay");
+  if (!overlay) return;
+  const input = $("mailGmailAccountEmail");
+  if (input) input.value = prefill || "";
+  const hint = $("mailGmailAccountNote");
+  if (hint) {
+    hint.textContent = note ||
+      "Leave this blank to use the account the browser already has, or type an address to send Google straight to that account.";
+  }
+  const error = $("mailGmailAccountError");
+  if (error) {
+    error.textContent = "";
+    error.classList.add("hidden");
+  }
+  overlay.classList.remove("hidden");
+  window.requestAnimationFrame(() => {
+    if (input) input.focus();
   });
+}
+
+function mailCloseGmailAccountDialog() {
+  const overlay = $("mailGmailAccountOverlay");
+  if (overlay) overlay.classList.add("hidden");
+}
+
+function mailSubmitGmailAccount() {
+  if (!window.MailGmail) return;
+  const input = $("mailGmailAccountEmail");
+  const error = $("mailGmailAccountError");
+  const value = input ? input.value.trim() : "";
+  if (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+    if (error) {
+      error.textContent = "Enter a full address like you@gmail.com, or leave it blank.";
+      error.classList.remove("hidden");
+    }
+    if (input) input.focus();
+    return;
+  }
+  mailCloseGmailAccountDialog();
+  window.MailGmail.connect(value).then(mailHandleGmailConnect);
 }
 
 function mailOpenGmailSetup() {
@@ -1192,16 +1259,7 @@ function mailSaveGmailSetup() {
   }
   window.MailGmail.setClientId(value);
   mailCloseGmailSetup();
-  window.MailGmail.connect().then((result) => {
-    if (result && result.needsSetup) mailOpenGmailSetup();
-    else if (result && result.error && typeof showSyncToast === "function") {
-      showSyncToast(result.error, "warning");
-    } else if (result && result.started) {
-      mailActiveMessageId = null;
-      mailRenderAll();
-      mailUpdateRailBadge();
-    }
-  });
+  mailOpenGmailAccountDialog("");
 }
 
 async function mailCopyGmailOrigin() {
@@ -1213,6 +1271,35 @@ async function mailCopyGmailOrigin() {
   } catch (error) {
     if (typeof showSyncToast === "function") showSyncToast("Select the JavaScript origin and copy it", "warning");
   }
+}
+
+function mailBindGmailAccountDialog() {
+  const overlay = $("mailGmailAccountOverlay");
+  if (!overlay) return;
+  const cancel = $("mailGmailAccountCancel");
+  if (cancel) cancel.addEventListener("click", mailCloseGmailAccountDialog);
+  const close = $("mailGmailAccountClose");
+  if (close) close.addEventListener("click", mailCloseGmailAccountDialog);
+  const cont = $("mailGmailAccountContinue");
+  if (cont) cont.addEventListener("click", mailSubmitGmailAccount);
+  const input = $("mailGmailAccountEmail");
+  if (input) {
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        mailSubmitGmailAccount();
+      }
+    });
+  }
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) mailCloseGmailAccountDialog();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !overlay.classList.contains("hidden")) {
+      event.preventDefault();
+      mailCloseGmailAccountDialog();
+    }
+  });
 }
 
 function mailBindGmailSetup() {
@@ -1435,6 +1522,7 @@ function mailInitSidebarResizer() {
 
   mailBindCompose();
   mailBindGmailSetup();
+  mailBindGmailAccountDialog();
   mailInitSidebarResizer();
   mailUpdateRailBadge();
 })();

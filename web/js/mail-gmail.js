@@ -522,6 +522,11 @@ function mailGmailRequestToken(mode, hint) {
           settled = true;
           fn(value);
         };
+        const fail = (code, description) => {
+          const error = new Error(mailGmailOAuthMessage(code, description));
+          error.code = String(code || "").toLowerCase();
+          done(reject, error);
+        };
         try {
           const config = {
             client_id: mailGmailClientId(),
@@ -529,7 +534,7 @@ function mailGmailRequestToken(mode, hint) {
             ux_mode: "popup",
             callback: (response) => {
               if (response && response.error) {
-                done(reject, new Error(mailGmailOAuthMessage(response.error, response.error_description)));
+                fail(response.error, response.error_description);
                 return;
               }
               if (!response || !response.access_token) {
@@ -539,7 +544,7 @@ function mailGmailRequestToken(mode, hint) {
               done(resolve, response);
             },
             error_callback: (error) => {
-              done(reject, new Error(mailGmailOAuthMessage(error && error.type, error && error.message)));
+              fail(error && error.type, error && error.message);
             },
           };
           // The hint keeps a silent renewal on the mailbox the user picked when
@@ -573,7 +578,10 @@ async function mailGmailAccessToken(forceRefresh) {
   if (!forceRefresh && Number(tokens.expires_at) > Date.now() + 120000) {
     return tokens.access_token;
   }
-  const response = await mailGmailSilentToken();
+  // Name the mailbox being renewed: with several Google sessions signed in,
+  // a bare silent request can hand back the browser's default account.
+  const active = mailGmailState.profile || mailGmailAccountMeta();
+  const response = await mailGmailSilentToken(active && active.email ? active.email : "");
   const next = mailGmailStoreTokens(response);
   if (!next) throw new Error("Gmail session could not be saved");
   return next.access_token;
@@ -1255,20 +1263,30 @@ async function mailGmailRefreshTokensFor(meta) {
   return mailGmailStoreTokens(response, meta.id);
 }
 
-async function mailGmailConnect() {
+async function mailGmailConnect(hint) {
   if (!currentUser) return { error: "Sign in to Todorisu before connecting Gmail." };
   if (mailGmailState.connecting) return { started: false };
   const clientId = mailGmailClientId();
   if (!clientId || !mailGmailIsClientId(clientId)) {
     return { needsSetup: true };
   }
+  // Google uses the browser's signed-in account unless it is told which one to
+  // use. A school account that an admin blocks otherwise wins by default and
+  // the popup dies before it can offer a chooser, so the address is passed as
+  // a login hint.
+  const wanted = String(hint || "").trim();
   mailGmailState.connecting = true;
   try {
     mailGmailEnsureAccounts();
-    const response = await mailGmailRequestToken("select_account");
+    const response = await mailGmailRequestToken("select_account", wanted);
     const profile = await mailGmailFetchProfile(response.access_token);
     const meta = mailGmailNormalizeAccount(profile);
     if (!meta) throw new Error("Google did not say which account signed in");
+    if (wanted && meta.email && meta.email.toLowerCase() !== wanted.toLowerCase()) {
+      throw new Error(
+        "Google signed in " + meta.email + " instead of " + wanted + " — try again and pick that account in the Google window"
+      );
+    }
     const known = mailGmailState.accounts.some((account) => account.id === meta.id);
     mailGmailRememberAccount(meta);
     mailGmailWriteIndex(mailGmailState.accounts, meta.id);
@@ -1289,7 +1307,11 @@ async function mailGmailConnect() {
     }
     return { started: true, account: meta };
   } catch (error) {
-    return { error: mailGmailErrorText(error) };
+    const code = String((error && error.code) || "");
+    return {
+      error: mailGmailErrorText(error),
+      blocked: code === "admin_policy_enforced" || code === "access_denied",
+    };
   } finally {
     mailGmailState.connecting = false;
   }

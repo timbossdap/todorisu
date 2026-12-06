@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=44" />
-<script src="theme.js?v=44"></script>
+<link rel="stylesheet" href="style.css?v=45" />
+<script src="theme.js?v=45"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -723,7 +723,7 @@
           </li>
           <li>Copy the <strong>OAuth 2.0 Client ID</strong> (it ends with <code>.apps.googleusercontent.com</code>) and paste it below. No client secret is needed.</li>
         </ol>
-        <p class="mail-setup-note"><strong>Using a school or work Google account?</strong> Sign in with that account when Google asks. You can create the Cloud project and OAuth client with a personal Google account; it can still authorize a school mailbox if IT allows the app. If your Workspace admin blocks third-party apps, Google returns <em>Access blocked</em> (<code>admin_policy_enforced</code> or <code>access_denied</code>): ask IT to allow this OAuth client and the Gmail scopes above. If the consent screen is still in Testing, only the test users you added can connect. Publishing an External app with the Gmail scope requires Google's verification review, so for personal use keeping it in Testing is usually easier.</p>
+        <p class="mail-setup-note"><strong>Using a school or work Google account?</strong> Sign in with that account when Google asks. You can create the Cloud project and OAuth client with a personal Google account; it can still authorize a school mailbox if IT allows the app. If your Workspace admin blocks third-party apps, Google returns <em>Access blocked</em> (<code>admin_policy_enforced</code> or <code>access_denied</code>): ask IT to allow this OAuth client and the Gmail scopes above. If the consent screen is still in Testing, only the test users you added can connect. Publishing an External app with the Gmail scope requires Google's verification review, so for personal use keeping it in Testing is usually easier. <strong>When you connect, Mail asks which address to use:</strong> type your personal address there so Google opens that account even if the browser is signed in to a school account.</p>
         <label class="mail-compose-field">
           <span>OAuth 2.0 Client ID</span>
           <input id="mailGmailClientId" type="text" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false" />
@@ -734,7 +734,34 @@
       <div class="mail-compose-foot">
         <button id="mailGmailSetupCancel" class="btn-ghost" type="button">Cancel</button>
         <div class="mail-compose-foot-right">
-          <button id="mailGmailSetupSave" class="btn-primary" type="button">Connect</button>
+          <button id="mailGmailSetupSave" class="btn-primary" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GMAIL ACCOUNT CHOOSER -->
+  <div id="mailGmailAccountOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card mail-setup-card mail-account-card" role="dialog" aria-modal="true" aria-labelledby="mailGmailAccountHeading">
+      <div class="mail-compose-head">
+        <h2 id="mailGmailAccountHeading">Which Google account?</h2>
+        <button id="mailGmailAccountClose" class="mail-compose-close" title="Close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="mail-compose-fields">
+        <p class="mail-setup-intro">Google opens whichever account your browser is already signed in to. If that is a school or work account whose admin blocks this app, type the Gmail address you actually want and Google will go straight to it.</p>
+        <label class="mail-compose-field">
+          <span>Gmail address (optional)</span>
+          <input id="mailGmailAccountEmail" type="email" placeholder="you@gmail.com" autocomplete="off" spellcheck="false" />
+        </label>
+        <p id="mailGmailAccountNote" class="mail-setup-note"></p>
+        <p id="mailGmailAccountError" class="mail-compose-error hidden"></p>
+      </div>
+      <div class="mail-compose-foot">
+        <button id="mailGmailAccountCancel" class="btn-ghost" type="button">Cancel</button>
+        <div class="mail-compose-foot-right">
+          <button id="mailGmailAccountContinue" class="btn-primary" type="button">Continue</button>
         </div>
       </div>
     </div>
@@ -1980,7 +2007,7 @@
   </div>
 </div>
 
-<script src="config.js?v=44"></script>
+<script src="config.js?v=45"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -1988,30 +2015,30 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=44"></script>
-<script src="js/calendar-manager.js?v=44"></script>
-<script src="js/date-utils.js?v=44"></script>
-<script src="js/notifications.js?v=44"></script>
-<script src="js/tasks-data.js?v=44"></script>
-<script src="js/date-picker.js?v=44"></script>
-<script src="js/smart-input.js?v=44"></script>
-<script src="js/task-edit.js?v=44"></script>
-<script src="js/view-upcoming.js?v=44"></script>
-<script src="js/view-standard.js?v=44"></script>
-<script src="js/view-filters.js?v=44"></script>
-<script src="js/view-reporting.js?v=44"></script>
-<script src="js/render-core.js?v=44"></script>
-<script src="js/nav-controls.js?v=44"></script>
-<script src="js/device-pairing.js?v=44"></script>
-<script src="js/profile-settings.js?v=44"></script>
-<script src="js/sidebar.js?v=44"></script>
-  <script src="js/mail-data.js?v=44"></script>
-  <script src="js/mail-gmail.js?v=44"></script>
-  <script src="js/mail.js?v=44"></script>
-<script src="js/search.js?v=44"></script>
-<script src="js/word-editor.js?v=44"></script>
-<script src="js/export.js?v=44"></script>
-<script src="js/keyboard-shortcuts.js?v=44"></script>
-<script src="js/auth.js?v=44"></script>
+<script src="js/state.js?v=45"></script>
+<script src="js/calendar-manager.js?v=45"></script>
+<script src="js/date-utils.js?v=45"></script>
+<script src="js/notifications.js?v=45"></script>
+<script src="js/tasks-data.js?v=45"></script>
+<script src="js/date-picker.js?v=45"></script>
+<script src="js/smart-input.js?v=45"></script>
+<script src="js/task-edit.js?v=45"></script>
+<script src="js/view-upcoming.js?v=45"></script>
+<script src="js/view-standard.js?v=45"></script>
+<script src="js/view-filters.js?v=45"></script>
+<script src="js/view-reporting.js?v=45"></script>
+<script src="js/render-core.js?v=45"></script>
+<script src="js/nav-controls.js?v=45"></script>
+<script src="js/device-pairing.js?v=45"></script>
+<script src="js/profile-settings.js?v=45"></script>
+<script src="js/sidebar.js?v=45"></script>
+  <script src="js/mail-data.js?v=45"></script>
+  <script src="js/mail-gmail.js?v=45"></script>
+  <script src="js/mail.js?v=45"></script>
+<script src="js/search.js?v=45"></script>
+<script src="js/word-editor.js?v=45"></script>
+<script src="js/export.js?v=45"></script>
+<script src="js/keyboard-shortcuts.js?v=45"></script>
+<script src="js/auth.js?v=45"></script>
 </body>
 </html>
