@@ -5572,16 +5572,69 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 .mail-compose-new:hover { background: linear-gradient(135deg, color-mix(in srgb, var(--app-primary) 36%, var(--app-card)), var(--app-card)); }
+.mail-accounts { display: flex; flex-direction: column; gap: 5px; }
 .mail-account {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 9px 8px;
+  gap: 4px;
+  padding: 6px 6px 6px 8px;
   border: 1px solid var(--app-border-soft);
   border-radius: 14px;
   background: color-mix(in srgb, var(--app-card) 56%, transparent);
   min-width: 0;
 }
+.mail-account.active {
+  border-color: color-mix(in srgb, var(--app-primary) 46%, var(--app-border));
+  background: color-mix(in srgb, var(--app-primary) 14%, transparent);
+}
+.mail-account.needs-reconnect { border-color: color-mix(in srgb, #ffb4ab 45%, var(--app-border)); }
+.mail-account-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mail-account-main:hover { background: var(--app-hover); }
+.mail-account-remove {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--app-text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mail-account-remove:hover { color: #ffb4ab; background: var(--app-hover); }
+.mail-account-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px dashed var(--app-border);
+  border-radius: 12px;
+  background: none;
+  color: var(--app-text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.mail-account-add:hover { color: var(--app-text-primary); border-color: color-mix(in srgb, var(--app-primary) 45%, var(--app-border)); }
+.mail-account-add svg { width: 14px; height: 14px; flex: 0 0 14px; }
 .mail-account-avatar {
   width: 26px;
   height: 26px;
@@ -5596,12 +5649,15 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   font-weight: 700;
 }
 .mail-account-email {
+  flex: 1;
+  min-width: 0;
   font-size: 11.5px;
   color: var(--app-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.mail-account.active .mail-account-email { color: var(--app-text-primary); }
 .mail-folders { display: flex; flex-direction: column; gap: 3px; margin-top: 14px; }
 .mail-folder {
   display: flex;

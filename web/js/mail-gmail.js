@@ -14,6 +14,7 @@ const MAIL_GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/userinfo.profile",
 ];
 const MAIL_GMAIL_TOKENS_PREFIX = "tasks_mail_gmail_tokens_";
+const MAIL_GMAIL_ACCOUNTS_PREFIX = "tasks_mail_gmail_accounts_";
 const MAIL_GMAIL_CLIENT_ID_KEY = "tasks_mail_gmail_client_id";
 const MAIL_GMAIL_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAIL_GMAIL_PAGE_SIZE = 30;
@@ -28,6 +29,11 @@ const MAIL_GMAIL_FOLDERS = [
 const mailGmailState = {
   tokens: null,
   profile: null,
+  accounts: [],
+  accountsLoaded: false,
+  activeId: null,
+  needsReconnect: false,
+  session: 0,
   connected: false,
   connecting: false,
   initializedFor: null,
@@ -209,13 +215,123 @@ function mailGmailFileBytes(file) {
   });
 }
 
-function mailGmailTokenKey() {
-  const userId = currentUser && currentUser.id ? currentUser.id : null;
-  return userId ? MAIL_GMAIL_TOKENS_PREFIX + userId : null;
+function mailGmailUserId() {
+  return currentUser && currentUser.id ? currentUser.id : null;
 }
 
-function mailGmailLoadTokens() {
-  const key = mailGmailTokenKey();
+function mailGmailNormalizeAccount(account) {
+  if (!account) return null;
+  const id = String(account.id || account.sub || account.email || "").trim();
+  const email = String(account.email || "").trim();
+  if (!id) return null;
+  return {
+    id,
+    email,
+    name: String(account.name || email || "Gmail").trim(),
+  };
+}
+
+function mailGmailIndexKey() {
+  const userId = mailGmailUserId();
+  return userId ? MAIL_GMAIL_ACCOUNTS_PREFIX + userId : null;
+}
+
+// Tokens are per mailbox, so connecting a second account leaves the first one
+// signed in.
+function mailGmailTokenKey(accountId) {
+  const userId = mailGmailUserId();
+  const id = String(accountId || "").trim();
+  if (!userId || !id) return null;
+  return MAIL_GMAIL_TOKENS_PREFIX + userId + "_" + id;
+}
+
+function mailGmailReadIndex() {
+  const key = mailGmailIndexKey();
+  const empty = { activeId: null, accounts: [] };
+  if (!key) return empty;
+  let raw = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(key) || "null");
+  } catch (error) {
+    raw = null;
+  }
+  const accounts = (raw && Array.isArray(raw.accounts) ? raw.accounts : [])
+    .map(mailGmailNormalizeAccount)
+    .filter(Boolean);
+  const wanted = raw && raw.activeId;
+  const activeId = accounts.some((account) => account.id === wanted)
+    ? wanted
+    : accounts.length
+      ? accounts[0].id
+      : null;
+  return { activeId, accounts };
+}
+
+function mailGmailWriteIndex(accounts, activeId) {
+  const key = mailGmailIndexKey();
+  const list = (accounts || []).map(mailGmailNormalizeAccount).filter(Boolean);
+  const active = list.some((account) => account.id === activeId)
+    ? activeId
+    : list.length
+      ? list[0].id
+      : null;
+  if (key) {
+    try {
+      localStorage.setItem(key, JSON.stringify({ activeId: active, accounts: list }));
+    } catch (error) {
+      // Private modes can refuse storage; the accounts still work this session.
+    }
+  }
+  mailGmailState.accounts = list;
+  mailGmailState.activeId = active;
+  return { activeId: active, accounts: list };
+}
+
+// Builds before multiple accounts kept one signed-in mailbox under a single
+// key. Move it into the list so connecting another account does not drop it.
+function mailGmailMigrateLegacyAccount() {
+  const userId = mailGmailUserId();
+  if (!userId) return;
+  const legacyKey = MAIL_GMAIL_TOKENS_PREFIX + userId;
+  let legacy = null;
+  try {
+    legacy = JSON.parse(localStorage.getItem(legacyKey) || "null");
+  } catch (error) {
+    legacy = null;
+  }
+  if (!legacy || !legacy.access_token) return;
+  const account = mailGmailNormalizeAccount(legacy.account || {});
+  const index = mailGmailReadIndex();
+  if (account && !index.accounts.some((entry) => entry.id === account.id)) {
+    index.accounts.push(account);
+  }
+  const targetKey = account ? mailGmailTokenKey(account.id) : null;
+  try {
+    if (targetKey) localStorage.setItem(targetKey, JSON.stringify(legacy));
+    localStorage.removeItem(legacyKey);
+  } catch (error) {}
+  mailGmailWriteIndex(index.accounts, index.activeId || (account && account.id));
+}
+
+function mailGmailEnsureAccounts() {
+  if (!mailGmailState.accountsLoaded) {
+    mailGmailMigrateLegacyAccount();
+    const index = mailGmailReadIndex();
+    mailGmailState.accounts = index.accounts;
+    mailGmailState.activeId = index.activeId;
+    mailGmailState.accountsLoaded = true;
+  }
+  return mailGmailState.accounts;
+}
+
+function mailGmailAccountMeta(accountId) {
+  mailGmailEnsureAccounts();
+  const id = accountId || mailGmailState.activeId;
+  return mailGmailState.accounts.find((account) => account.id === id) || null;
+}
+
+function mailGmailLoadStoredTokens(accountId) {
+  const key = mailGmailTokenKey(accountId);
   if (!key) return null;
   let tokens = null;
   try {
@@ -231,34 +347,44 @@ function mailGmailLoadTokens() {
   return tokens;
 }
 
-function mailGmailStoreTokens(tokenResponse, account) {
-  const key = mailGmailTokenKey();
-  if (!key) return null;
-  const previous = mailGmailState.tokens || mailGmailLoadTokens() || {};
+function mailGmailLoadTokens() {
+  return mailGmailState.activeId ? mailGmailLoadStoredTokens(mailGmailState.activeId) : null;
+}
+
+function mailGmailStoreTokens(tokenResponse, accountId) {
+  const id = accountId || mailGmailState.activeId;
+  const previous =
+    (id && id === mailGmailState.activeId ? mailGmailState.tokens : null) ||
+    (id ? mailGmailLoadStoredTokens(id) : null) ||
+    {};
   const tokens = {
     access_token: tokenResponse.access_token,
     expires_at: Date.now() + (Number(tokenResponse.expires_in) || 3600) * 1000 - 60000,
     scope: tokenResponse.scope || previous.scope || MAIL_GMAIL_SCOPES.join(" "),
     client_id: mailGmailClientId(),
-    account: account || previous.account || mailGmailState.profile || null,
   };
-  mailGmailState.tokens = tokens;
-  try {
-    localStorage.setItem(key, JSON.stringify(tokens));
-  } catch (error) {
-    mailGmailShowError("This browser could not remember the Gmail session", "warning");
+  if (id && id === mailGmailState.activeId) mailGmailState.tokens = tokens;
+  const key = id ? mailGmailTokenKey(id) : null;
+  if (key) {
+    try {
+      localStorage.setItem(key, JSON.stringify(tokens));
+    } catch (error) {
+      mailGmailShowError("This browser could not remember the Gmail session", "warning");
+    }
   }
   return tokens;
 }
 
-function mailGmailSetAccount(account) {
-  if (!mailGmailState.tokens) return;
-  mailGmailState.tokens.account = account || null;
-  const key = mailGmailTokenKey();
-  if (!key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(mailGmailState.tokens));
-  } catch (error) {}
+function mailGmailRememberAccount(account) {
+  const meta = mailGmailNormalizeAccount(account);
+  if (!meta) return null;
+  mailGmailEnsureAccounts();
+  const accounts = mailGmailState.accounts.slice();
+  const index = accounts.findIndex((entry) => entry.id === meta.id);
+  if (index === -1) accounts.push(meta);
+  else accounts[index] = { ...accounts[index], ...meta };
+  mailGmailWriteIndex(accounts, mailGmailState.activeId || meta.id);
+  return meta;
 }
 
 function mailGmailResetMailboxState() {
@@ -270,10 +396,26 @@ function mailGmailResetMailboxState() {
   mailGmailState.labelsLoaded = false;
   mailGmailState.labelsLoading = null;
   mailGmailState.silentPromise = null;
+  mailGmailState.lastSync = 0;
 }
 
+// Drops the tokens for the active mailbox but keeps the account in the list, so
+// the sidebar can offer a reconnect instead of silently forgetting it.
+function mailGmailClearActiveSession() {
+  const key = mailGmailTokenKey(mailGmailState.activeId);
+  if (key) {
+    try { localStorage.removeItem(key); } catch (error) {}
+  }
+  mailGmailState.tokens = null;
+  mailGmailState.connected = false;
+  mailGmailState.needsReconnect = !!mailGmailState.activeId;
+  mailGmailResetMailboxState();
+}
+
+// Kept for callers that only want the provider to stop using the current
+// tokens; the account list itself is managed by connect/remove.
 function mailGmailClearTokens(options = {}) {
-  const key = mailGmailTokenKey();
+  const key = mailGmailTokenKey(mailGmailState.activeId);
   if (key) {
     try { localStorage.removeItem(key); } catch (error) {}
   }
@@ -281,11 +423,8 @@ function mailGmailClearTokens(options = {}) {
     mailGmailState.tokens = null;
     mailGmailState.connected = false;
     mailGmailState.profile = null;
-    mailGmailResetMailboxState();
-  } else {
-    mailGmailState.connected = false;
-    mailGmailResetMailboxState();
   }
+  mailGmailResetMailboxState();
 }
 
 function mailGmailExpireSession(message) {
@@ -369,7 +508,7 @@ function mailGmailOAuthMessage(type, description) {
   return String(description || type || "Google sign-in did not finish").slice(0, 240);
 }
 
-function mailGmailRequestToken(mode) {
+function mailGmailRequestToken(mode, hint) {
   return mailGmailLoadGis().then(
     () =>
       new Promise((resolve, reject) => {
@@ -384,7 +523,7 @@ function mailGmailRequestToken(mode) {
           fn(value);
         };
         try {
-          const client = window.google.accounts.oauth2.initTokenClient({
+          const config = {
             client_id: mailGmailClientId(),
             scope: MAIL_GMAIL_SCOPES.join(" "),
             ux_mode: "popup",
@@ -402,7 +541,11 @@ function mailGmailRequestToken(mode) {
             error_callback: (error) => {
               done(reject, new Error(mailGmailOAuthMessage(error && error.type, error && error.message)));
             },
-          });
+          };
+          // The hint keeps a silent renewal on the mailbox the user picked when
+          // several Google accounts are signed in to the browser.
+          if (hint) config.hint = hint;
+          const client = window.google.accounts.oauth2.initTokenClient(config);
           client.requestAccessToken(mode === "silent" ? { prompt: "" } : { prompt: "select_account" });
         } catch (error) {
           done(reject, error);
@@ -411,14 +554,16 @@ function mailGmailRequestToken(mode) {
   );
 }
 
-function mailGmailSilentToken() {
-  if (mailGmailState.silentPromise) return mailGmailState.silentPromise;
-  const promise = mailGmailRequestToken("silent");
-  mailGmailState.silentPromise = promise;
-  const clear = () => {
-    if (mailGmailState.silentPromise === promise) mailGmailState.silentPromise = null;
-  };
-  promise.then(clear, clear);
+function mailGmailSilentToken(hint) {
+  if (!hint && mailGmailState.silentPromise) return mailGmailState.silentPromise;
+  const promise = mailGmailRequestToken("silent", hint);
+  if (!hint) {
+    mailGmailState.silentPromise = promise;
+    const clear = () => {
+      if (mailGmailState.silentPromise === promise) mailGmailState.silentPromise = null;
+    };
+    promise.then(clear, clear);
+  }
   return promise;
 }
 
@@ -485,12 +630,15 @@ function mailGmailApiError(response, data) {
   return response.statusText || "Gmail request failed";
 }
 
-async function mailGmailFetchProfile() {
-  let token = await mailGmailAccessToken(false);
+async function mailGmailFetchProfile(accessTokenOverride) {
+  let token = accessTokenOverride || (await mailGmailAccessToken(false));
   let response = await fetch(MAIL_GMAIL_USERINFO, {
     headers: { Authorization: "Bearer " + token },
   });
   if (response.status === 401) {
+    // A just-issued token cannot be renewed from the active account, so a
+    // failed call with an override means the new sign-in itself was rejected.
+    if (accessTokenOverride) throw new Error("Google rejected the new sign-in — try connecting again");
     token = await mailGmailAccessToken(true);
     response = await fetch(MAIL_GMAIL_USERINFO, {
       headers: { Authorization: "Bearer " + token },
@@ -499,8 +647,10 @@ async function mailGmailFetchProfile() {
   if (!response.ok) throw new Error("Could not read the connected Google account");
   const data = await response.json().catch(() => ({}));
   return {
+    id: String(data.sub || data.email || ""),
     name: data.name || data.email || "Gmail",
     email: data.email || "",
+    picture: data.picture || "",
   };
 }
 
@@ -561,8 +711,12 @@ function mailGmailFind(id) {
 async function mailGmailLoadLabels(force) {
   if (mailGmailState.labelsLoading) return mailGmailState.labelsLoading;
   if (mailGmailState.labelsLoaded && !force) return mailGmailState.labelMeta;
+  const session = mailGmailState.session;
   const promise = mailGmailRequest("/labels")
     .then((data) => {
+      // A mailbox switch while this was in flight must not feed the new
+      // account's folder counts with the old account's numbers.
+      if (session !== mailGmailState.session) return mailGmailState.labelMeta;
       const meta = {};
       (data && data.labels ? data.labels : []).forEach((label) => {
         const known = MAIL_GMAIL_FOLDERS.find((entry) => entry.labelId === label.id);
@@ -582,7 +736,7 @@ async function mailGmailLoadLabels(force) {
       return meta;
     })
     .catch((error) => {
-      mailGmailState.errors.labels = mailGmailErrorText(error);
+      if (session === mailGmailState.session) mailGmailState.errors.labels = mailGmailErrorText(error);
       throw error;
     })
     .finally(() => {
@@ -685,8 +839,10 @@ async function mailGmailFetchFolder(folder) {
 async function mailGmailLoadMessages(folder, force) {
   if (mailGmailState.loading[folder]) return mailGmailState.loading[folder];
   if (mailGmailState.loaded[folder] && !force) return mailGmailState.messages[folder] || [];
+  const session = mailGmailState.session;
   const promise = mailGmailFetchFolder(folder)
     .then((messages) => {
+      if (session !== mailGmailState.session) return messages;
       mailGmailState.messages[folder] = messages;
       mailGmailState.loaded[folder] = true;
       mailGmailState.errors[folder] = "";
@@ -695,6 +851,7 @@ async function mailGmailLoadMessages(folder, force) {
       return messages;
     })
     .catch((error) => {
+      if (session !== mailGmailState.session) throw error;
       mailGmailState.loaded[folder] = false;
       mailGmailState.errors[folder] = mailGmailErrorText(error);
       mailGmailShowError(error, "warning");
@@ -1084,7 +1241,20 @@ async function mailGmailDeleteDraft(id) {
   }
 }
 
-// ---------- Connect / restore ----------
+// ---------- Connect / accounts ----------
+async function mailGmailRefreshTokensFor(meta) {
+  const response = await mailGmailSilentToken(meta.email || "");
+  if (meta.email) {
+    const profile = await mailGmailFetchProfile(response.access_token);
+    if (profile.email && profile.email.toLowerCase() !== meta.email.toLowerCase()) {
+      throw new Error(
+        "Google signed in " + profile.email + " instead of " + meta.email + " — reconnect that account"
+      );
+    }
+  }
+  return mailGmailStoreTokens(response, meta.id);
+}
+
 async function mailGmailConnect() {
   if (!currentUser) return { error: "Sign in to Todorisu before connecting Gmail." };
   if (mailGmailState.connecting) return { started: false };
@@ -1094,21 +1264,30 @@ async function mailGmailConnect() {
   }
   mailGmailState.connecting = true;
   try {
-    const response = await mailGmailRequestToken("consent");
-    mailGmailStoreTokens(response);
+    mailGmailEnsureAccounts();
+    const response = await mailGmailRequestToken("select_account");
+    const profile = await mailGmailFetchProfile(response.access_token);
+    const meta = mailGmailNormalizeAccount(profile);
+    if (!meta) throw new Error("Google did not say which account signed in");
+    const known = mailGmailState.accounts.some((account) => account.id === meta.id);
+    mailGmailRememberAccount(meta);
+    mailGmailWriteIndex(mailGmailState.accounts, meta.id);
+    mailGmailState.session += 1;
+    mailGmailResetMailboxState();
+    mailGmailStoreTokens(response, meta.id);
+    mailGmailState.profile = meta;
     mailGmailState.connected = true;
+    mailGmailState.needsReconnect = false;
     mailGmailState.initializedFor = currentUser.id;
-    try {
-      const profile = await mailGmailFetchProfile();
-      mailGmailState.profile = profile;
-      mailGmailSetAccount(profile);
-    } catch (error) {
-      // The mailbox still works even if the profile call is transiently down.
-    }
     await mailGmailLoadLabels(true);
     mailGmailNotify();
-    if (typeof showSyncToast === "function") showSyncToast("Gmail connected", "success");
-    return { started: true };
+    if (typeof showSyncToast === "function") {
+      showSyncToast(
+        known ? "Signed in again to " + meta.email : "Gmail connected: " + meta.email,
+        "success"
+      );
+    }
+    return { started: true, account: meta };
   } catch (error) {
     return { error: mailGmailErrorText(error) };
   } finally {
@@ -1118,45 +1297,86 @@ async function mailGmailConnect() {
 
 async function mailGmailRestore() {
   if (!currentUser) return false;
-  const tokens = mailGmailLoadTokens();
+  mailGmailEnsureAccounts();
+  const meta = mailGmailAccountMeta();
+  mailGmailState.initializedFor = currentUser.id;
+  if (!meta) {
+    mailGmailState.tokens = null;
+    mailGmailState.connected = false;
+    mailGmailState.profile = null;
+    mailGmailState.needsReconnect = false;
+    return false;
+  }
+  mailGmailState.profile = meta;
+  const tokens = mailGmailLoadStoredTokens(meta.id);
   if (!tokens) {
-    mailGmailClearTokens();
+    mailGmailState.tokens = null;
+    mailGmailState.connected = false;
+    mailGmailState.needsReconnect = true;
+    mailGmailNotify();
     return false;
   }
   mailGmailState.tokens = tokens;
-  mailGmailState.profile = tokens.account || null;
-  mailGmailState.initializedFor = currentUser.id;
   try {
     if ((Number(tokens.expires_at) || 0) <= Date.now() + 120000) {
-      const response = await mailGmailSilentToken();
-      mailGmailStoreTokens(response);
+      await mailGmailRefreshTokensFor(meta);
     }
     mailGmailState.connected = true;
-    if (!mailGmailState.profile || !mailGmailState.profile.email) {
-      try {
-        mailGmailState.profile = await mailGmailFetchProfile();
-        mailGmailSetAccount(mailGmailState.profile);
-      } catch (error) {
-        // Label sync below surfaces a more useful error if the token is dead.
-      }
-    }
+    mailGmailState.needsReconnect = false;
     await mailGmailLoadLabels(true);
     mailGmailNotify();
     return true;
   } catch (error) {
     const message = mailGmailErrorText(error);
-    mailGmailClearTokens();
+    mailGmailClearActiveSession();
     mailGmailState.errors.labels = message;
     mailGmailNotify();
     if (typeof showSyncToast === "function") {
-      showSyncToast("Gmail could not reconnect — open Mail and connect it again", "warning");
+      showSyncToast(
+        "Gmail could not reconnect " + (meta.email || "this account") + " — open Mail and connect it again",
+        "warning"
+      );
     }
     return false;
   }
 }
 
+async function mailGmailSwitchAccount(accountId) {
+  const meta = mailGmailAccountMeta(accountId);
+  if (!meta) return { error: "That Gmail account is not connected." };
+  if (meta.id === mailGmailState.activeId && mailGmailState.connected) return { started: true };
+  mailGmailWriteIndex(mailGmailState.accounts, meta.id);
+  mailGmailState.session += 1;
+  mailGmailResetMailboxState();
+  mailGmailState.profile = meta;
+  mailGmailState.tokens = mailGmailLoadStoredTokens(meta.id);
+  mailGmailState.connected = false;
+  mailGmailState.needsReconnect = !mailGmailState.tokens;
+  mailGmailState.initializedFor = currentUser ? currentUser.id : null;
+  mailGmailNotify();
+  if (!mailGmailState.tokens) return { needsReconnect: true, account: meta };
+  try {
+    if ((Number(mailGmailState.tokens.expires_at) || 0) <= Date.now() + 120000) {
+      await mailGmailRefreshTokensFor(meta);
+    }
+    mailGmailState.connected = true;
+    mailGmailState.needsReconnect = false;
+    await mailGmailLoadLabels(true);
+    mailGmailNotify();
+    return { started: true, account: meta };
+  } catch (error) {
+    const message = mailGmailErrorText(error);
+    mailGmailClearActiveSession();
+    mailGmailState.errors.labels = message;
+    mailGmailNotify();
+    return { error: message, account: meta };
+  }
+}
+
 async function mailGmailOnSignedIn() {
   if (!currentUser) return;
+  // A different Todorisu account means a different list of mailboxes.
+  if (mailGmailState.initializedFor !== currentUser.id) mailGmailState.accountsLoaded = false;
   if (mailGmailState.initializedFor === currentUser.id && mailGmailState.connected) {
     if (typeof mailUpdateRailBadge === "function") mailUpdateRailBadge();
     return;
@@ -1168,19 +1388,50 @@ async function mailGmailOnSignedIn() {
   }
 }
 
-function mailGmailDisconnect() {
-  const token = mailGmailState.tokens && mailGmailState.tokens.access_token;
+function mailGmailDisconnect(accountId) {
+  mailGmailEnsureAccounts();
+  const id = accountId || mailGmailState.activeId;
+  if (!id) return;
+  const wasActive = id === mailGmailState.activeId;
+  const tokens = mailGmailLoadStoredTokens(id) || (wasActive ? mailGmailState.tokens : null);
+  const token = tokens && tokens.access_token;
   if (token && mailGmailGisReady() && typeof window.google.accounts.oauth2.revoke === "function") {
     try {
       window.google.accounts.oauth2.revoke(token, () => {});
     } catch (error) {}
   }
-  mailGmailClearTokens();
-  mailGmailState.initializedFor = null;
-  mailGmailNotify();
-  if (typeof showSyncToast === "function") {
-    showSyncToast("Gmail disconnected — the local demo mailbox is back", "success");
+  const key = mailGmailTokenKey(id);
+  if (key) {
+    try { localStorage.removeItem(key); } catch (error) {}
   }
+  const remaining = mailGmailState.accounts.filter((account) => account.id !== id);
+  const nextActive = !remaining.length
+    ? null
+    : wasActive
+      ? remaining[0].id
+      : mailGmailState.activeId;
+  mailGmailWriteIndex(remaining, nextActive);
+  if (!nextActive) {
+    mailGmailState.session += 1;
+    mailGmailState.tokens = null;
+    mailGmailState.connected = false;
+    mailGmailState.profile = null;
+    mailGmailState.needsReconnect = false;
+    mailGmailState.initializedFor = null;
+    mailGmailResetMailboxState();
+    mailGmailNotify();
+    if (typeof showSyncToast === "function") {
+      showSyncToast("Gmail disconnected — the local demo mailbox is back", "success");
+    }
+    return;
+  }
+  if (wasActive) {
+    mailGmailState.connected = false;
+    mailGmailSwitchAccount(nextActive);
+  } else {
+    mailGmailNotify();
+  }
+  if (typeof showSyncToast === "function") showSyncToast("Gmail account removed", "success");
 }
 
 // Returning from the Google popup through the back/forward cache should not
@@ -1191,10 +1442,13 @@ window.addEventListener("pageshow", () => {
 
 window.MailGmail = {
   isConnected: () => mailGmailState.connected && !!mailGmailState.tokens,
-  account: () =>
-    mailGmailState.profile ||
-    (mailGmailState.tokens && mailGmailState.tokens.account) ||
-    null,
+  account: () => mailGmailState.profile || mailGmailAccountMeta(),
+  accounts: () => mailGmailState.accounts.map((account) => ({ ...account })),
+  activeId: () => mailGmailState.activeId,
+  switchAccount: mailGmailSwitchAccount,
+  removeAccount: mailGmailDisconnect,
+  needsReconnect: () =>
+    !!mailGmailState.activeId && !(mailGmailState.connected && !!mailGmailState.tokens),
   connect: mailGmailConnect,
   disconnect: mailGmailDisconnect,
   onSignedIn: mailGmailOnSignedIn,

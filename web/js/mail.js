@@ -105,12 +105,78 @@ function mailRenderFolders() {
     });
   });
 
+  mailRenderAccounts();
+}
+
+function mailGmailAccounts() {
+  return window.MailGmail && typeof window.MailGmail.accounts === "function"
+    ? window.MailGmail.accounts()
+    : [];
+}
+
+function mailRenderAccounts() {
+  const box = $("mailAccounts");
+  if (!box) return;
+  const accounts = mailGmailAccounts();
+  const activeId = window.MailGmail ? window.MailGmail.activeId() : null;
+  const connected = mailGmailReady();
   const me = mailMe();
-  const gmailAccount = mailGmailReady() ? window.MailGmail.account() : null;
-  const avatar = $("mailAccountAvatar");
-  const email = $("mailAccountEmail");
-  if (avatar) avatar.textContent = mailAvatarInitial();
-  if (email) email.textContent = (gmailAccount && gmailAccount.email) || me.email;
+  const rows = accounts.map((account) => {
+    const initial = (account.email || account.name || "?").charAt(0).toUpperCase();
+    const state = account.id === activeId ? (connected ? " active" : " needs-reconnect") : "";
+    return `<div class="mail-account${state}">
+      <button type="button" class="mail-account-main" data-mail-account="${escapeHtml(account.id)}" title="Switch to ${escapeHtml(account.email || account.name || "this account")}">
+        <span class="mail-account-avatar">${escapeHtml(initial)}</span>
+        <span class="mail-account-email">${escapeHtml(account.email || account.name || "Gmail")}</span>
+      </button>
+      <button type="button" class="mail-account-remove" data-mail-account-remove="${escapeHtml(account.id)}" title="Remove this account" aria-label="Remove ${escapeHtml(account.email || "this account")}">×</button>
+    </div>`;
+  });
+  if (!rows.length) {
+    rows.push(`<div class="mail-account local">
+      <span class="mail-account-avatar">${escapeHtml(mailAvatarInitial())}</span>
+      <span class="mail-account-email">${escapeHtml(me.email || "you@todorisu.app")}</span>
+    </div>`);
+  }
+  box.innerHTML =
+    rows.join("") +
+    `<button type="button" class="mail-account-add" id="mailAddAccountBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      <span>Add Gmail account</span>
+    </button>`;
+  box.querySelectorAll("[data-mail-account]").forEach((button) => {
+    button.addEventListener("click", () => mailSwitchAccount(button.dataset.mailAccount));
+  });
+  box.querySelectorAll("[data-mail-account-remove]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      mailRemoveAccount(button.dataset.mailAccountRemove);
+    });
+  });
+  const add = $("mailAddAccountBtn");
+  if (add) add.addEventListener("click", () => mailGmailConnectFlow());
+}
+
+async function mailSwitchAccount(accountId) {
+  if (!window.MailGmail || !accountId) return;
+  const result = await window.MailGmail.switchAccount(accountId);
+  if (result && result.error && typeof showSyncToast === "function") showSyncToast(result.error, "warning");
+  mailActiveMessageId = null;
+  mailCompose.remoteDraftId = null;
+  if (mailIsOpen()) mailRenderAll();
+  mailUpdateRailBadge();
+}
+
+function mailRemoveAccount(accountId) {
+  if (!window.MailGmail || !accountId) return;
+  const account = mailGmailAccounts().find((entry) => entry.id === accountId);
+  const label = account && account.email ? account.email : "this account";
+  if (!window.confirm("Remove " + label + " from Mail? Its messages stay in Gmail.")) return;
+  mailActiveMessageId = null;
+  mailCompose.remoteDraftId = null;
+  window.MailGmail.removeAccount(accountId);
+  if (mailIsOpen()) mailRenderAll();
+  mailUpdateRailBadge();
 }
 
 function mailRenderConnection() {
@@ -120,33 +186,41 @@ function mailRenderConnection() {
     box.innerHTML = `<div class="mail-connection-card"><strong>Mail unavailable</strong><span>The mail provider script did not load.</span></div>`;
     return;
   }
+  const accounts = mailGmailAccounts();
+  const active = window.MailGmail.account();
   if (mailGmailReady()) {
-    const account = window.MailGmail.account() || {};
     const folderState = window.MailGmail.folderState(mailActiveFolder);
     const syncError = window.MailGmail.foldersError() || folderState.error || "";
     const loading = !window.MailGmail.foldersLoaded() || (folderState.loading && !folderState.loaded);
     box.innerHTML = `<div class="mail-connection-card connected">
       <div class="mail-connection-line"><span class="mail-connection-dot"></span><strong>Gmail</strong><span class="mail-connection-state">Connected</span></div>
-      <span class="mail-connection-email">${escapeHtml(account.email || account.name || "Google Account")}</span>
+      <span class="mail-connection-email">${escapeHtml((active && active.email) || "Google Account")}${accounts.length > 1 ? ` · ${accounts.length} accounts` : ""}</span>
       ${loading ? `<span class="mail-connection-sync">Syncing messages…</span>` : ""}
       ${syncError ? `<span class="mail-connection-error">${escapeHtml(syncError)}</span>` : ""}
       <div class="mail-connection-actions">
         <button id="mailGmailRefreshBtn" class="mail-mini-btn" type="button">Refresh</button>
-        <button id="mailGmailDisconnectBtn" class="mail-mini-btn" type="button">Disconnect</button>
+        <button id="mailGmailDisconnectBtn" class="mail-mini-btn" type="button">Remove</button>
       </div>
     </div>`;
     const refresh = $("mailGmailRefreshBtn");
     if (refresh) refresh.addEventListener("click", mailRefreshMailbox);
-    const disconnect = $("mailGmailDisconnectBtn");
-    if (disconnect) {
-      disconnect.addEventListener("click", () => {
-        if (!window.confirm("Disconnect Gmail? Mail goes back to the local demo mailbox.")) return;
-        window.MailGmail.disconnect();
-        mailActiveMessageId = null;
-        mailActiveFolder = "inbox";
-        mailRenderAll();
-      });
-    }
+    const remove = $("mailGmailDisconnectBtn");
+    if (remove) remove.addEventListener("click", () => mailRemoveAccount(window.MailGmail.activeId()));
+    return;
+  }
+  if (accounts.length && active) {
+    box.innerHTML = `<div class="mail-connection-card needs-reconnect">
+      <div class="mail-connection-line"><span class="mail-connection-dot local"></span><strong>${escapeHtml(active.email || "Gmail")}</strong><span class="mail-connection-state">Sign in again</span></div>
+      <span class="mail-connection-email">This mailbox needs a fresh Google sign-in.</span>
+      <div class="mail-connection-actions">
+        <button id="mailGmailConnectBtn" class="mail-mini-btn primary" type="button">Reconnect</button>
+        <button id="mailGmailSetupBtn" class="mail-mini-btn" type="button">Setup</button>
+      </div>
+    </div>`;
+    const connect = $("mailGmailConnectBtn");
+    if (connect) connect.addEventListener("click", () => mailGmailConnectFlow());
+    const setup = $("mailGmailSetupBtn");
+    if (setup) setup.addEventListener("click", mailOpenGmailSetup);
     return;
   }
   const needsSetup = window.MailGmail.needsSetup();
@@ -1072,6 +1146,10 @@ function mailGmailConnectFlow() {
     if (result && result.needsSetup) mailOpenGmailSetup();
     else if (result && result.error && typeof showSyncToast === "function") {
       showSyncToast(result.error, "warning");
+    } else if (result && result.started) {
+      mailActiveMessageId = null;
+      mailRenderAll();
+      mailUpdateRailBadge();
     }
   });
 }
@@ -1118,6 +1196,10 @@ function mailSaveGmailSetup() {
     if (result && result.needsSetup) mailOpenGmailSetup();
     else if (result && result.error && typeof showSyncToast === "function") {
       showSyncToast(result.error, "warning");
+    } else if (result && result.started) {
+      mailActiveMessageId = null;
+      mailRenderAll();
+      mailUpdateRailBadge();
     }
   });
 }
