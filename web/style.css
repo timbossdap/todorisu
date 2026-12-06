@@ -6349,6 +6349,10 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 .mail-reader-loading.error .mail-mini-btn { margin-top: 4px; }
 .mail-setup-card { width: min(600px, 100%); }
 .mail-account-card { width: min(460px, 100%); }
+.mail-setup-launch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.mail-setup-console { display: inline-flex; align-items: center; text-decoration: none; font-size: 12.5px; }
+.mail-setup-console-hint { font-size: 10.5px; color: var(--app-text-muted); }
+.mail-setup-console-hint strong { color: var(--app-text-secondary); font-weight: 600; }
 .mail-setup-intro { margin: 6px 0 12px; font-size: 12px; line-height: 1.55; color: var(--app-text-secondary); }
 .mail-setup-steps {
   margin: 0 0 14px;

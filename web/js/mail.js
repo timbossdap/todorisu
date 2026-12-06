@@ -1302,9 +1302,43 @@ function mailBindGmailAccountDialog() {
   });
 }
 
+function mailGmailCloudAccount() {
+  return typeof GOOGLE_CLOUD_ACCOUNT === "string" ? GOOGLE_CLOUD_ACCOUNT.trim() : "";
+}
+
+// Send the console to a named Google account. accountchooser.com's Email
+// parameter switches Google away from whichever session the browser defaulted
+// to, which a bare console link cannot do.
+function mailGmailConsoleUrl(target) {
+  const base = target || "https://console.cloud.google.com/";
+  const email = mailGmailCloudAccount();
+  if (!email) return base;
+  let next = base;
+  try {
+    const url = new URL(base);
+    url.searchParams.set("authuser", email);
+    next = url.toString();
+  } catch (error) {
+    next = base;
+  }
+  return (
+    "https://accounts.google.com/AccountChooser?Email=" + encodeURIComponent(email) +
+    "&continue=" + encodeURIComponent(next)
+  );
+}
+
+function mailApplyGmailConsoleLinks() {
+  document.querySelectorAll("[data-gcloud]").forEach((link) => {
+    link.href = mailGmailConsoleUrl(link.dataset.gcloud);
+  });
+  const label = $("mailGmailConsoleAccount");
+  if (label) label.textContent = mailGmailCloudAccount() || "your Google account";
+}
+
 function mailBindGmailSetup() {
   const overlay = $("mailGmailSetupOverlay");
   if (!overlay) return;
+  mailApplyGmailConsoleLinks();
   const cancel = $("mailGmailSetupCancel");
   if (cancel) cancel.addEventListener("click", mailCloseGmailSetup);
   const close = $("mailGmailSetupClose");

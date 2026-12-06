@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=45" />
-<script src="theme.js?v=45"></script>
+<link rel="stylesheet" href="style.css?v=46" />
+<script src="theme.js?v=46"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -714,11 +714,15 @@
       </div>
       <div class="mail-compose-fields">
         <p class="mail-setup-intro">Mail can sync a real Gmail or Google Workspace mailbox through the Gmail API. The app talks to Google directly from this page; no mail server is involved.</p>
+        <div class="mail-setup-launch">
+          <a id="mailGmailConsoleBtn" class="btn-primary mail-setup-console" data-gcloud="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Open Google Cloud Console</a>
+          <span class="mail-setup-console-hint">as <strong id="mailGmailConsoleAccount">your Google account</strong></span>
+        </div>
         <ol class="mail-setup-steps">
-          <li>Open the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create or select a project, and click <strong>Enable</strong> for the Gmail API.</li>
-          <li>Open the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> (older projects may still say <em>OAuth consent screen</em>). Under <strong>Branding</strong> fill in the app name and support email, then under <strong>Audience</strong> choose <strong>External</strong> (or Internal for a Workspace domain) and add your address under <strong>Test users</strong> while the app is in Testing.</li>
+          <li>Open the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" data-gcloud="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create or select a project, and click <strong>Enable</strong> for the Gmail API.</li>
+          <li>Open the <a href="https://console.cloud.google.com/auth/overview" data-gcloud="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> (older projects may still say <em>OAuth consent screen</em>). Under <strong>Branding</strong> fill in the app name and support email, then under <strong>Audience</strong> choose <strong>External</strong> (or Internal for a Workspace domain) and add your address under <strong>Test users</strong> while the app is in Testing.</li>
           <li><strong>Where the scopes go:</strong> in that same left-hand menu, open <strong>Data access</strong> → <strong>Add or remove scopes</strong>. Paste <code>https://www.googleapis.com/auth/gmail.modify</code> into <strong>Manually add scopes</strong>, add the box, then do the same for <code>https://www.googleapis.com/auth/userinfo.email</code> and <code>https://www.googleapis.com/auth/userinfo.profile</code>. Click <strong>Update</strong>. The two <code>userinfo</code> scopes show up under <em>Your non-sensitive scopes</em> and <code>gmail.modify</code> shows up under <em>Your restricted scopes → Gmail scopes</em>, then click <strong>Save</strong> at the bottom left. Scopes typed anywhere else (for example the old consent-screen "Scopes" step) are not used.</li>
-          <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → <strong>Create credentials</strong> → <strong>OAuth client ID</strong> → <strong>Web application</strong>. Under <strong>Authorized JavaScript origins</strong>, add this exact origin (no path):
+          <li>Open <a href="https://console.cloud.google.com/apis/credentials" data-gcloud="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → <strong>Create credentials</strong> → <strong>OAuth client ID</strong> → <strong>Web application</strong>. Under <strong>Authorized JavaScript origins</strong>, add this exact origin (no path):
             <div class="mail-setup-uri"><code id="mailGmailOriginUri"></code><button id="mailGmailCopyOrigin" class="mail-mini-btn" type="button">Copy</button></div>
           </li>
           <li>Copy the <strong>OAuth 2.0 Client ID</strong> (it ends with <code>.apps.googleusercontent.com</code>) and paste it below. No client secret is needed.</li>
@@ -2007,7 +2011,7 @@
   </div>
 </div>
 
-<script src="config.js?v=45"></script>
+<script src="config.js?v=46"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -2015,30 +2019,30 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=45"></script>
-<script src="js/calendar-manager.js?v=45"></script>
-<script src="js/date-utils.js?v=45"></script>
-<script src="js/notifications.js?v=45"></script>
-<script src="js/tasks-data.js?v=45"></script>
-<script src="js/date-picker.js?v=45"></script>
-<script src="js/smart-input.js?v=45"></script>
-<script src="js/task-edit.js?v=45"></script>
-<script src="js/view-upcoming.js?v=45"></script>
-<script src="js/view-standard.js?v=45"></script>
-<script src="js/view-filters.js?v=45"></script>
-<script src="js/view-reporting.js?v=45"></script>
-<script src="js/render-core.js?v=45"></script>
-<script src="js/nav-controls.js?v=45"></script>
-<script src="js/device-pairing.js?v=45"></script>
-<script src="js/profile-settings.js?v=45"></script>
-<script src="js/sidebar.js?v=45"></script>
-  <script src="js/mail-data.js?v=45"></script>
-  <script src="js/mail-gmail.js?v=45"></script>
-  <script src="js/mail.js?v=45"></script>
-<script src="js/search.js?v=45"></script>
-<script src="js/word-editor.js?v=45"></script>
-<script src="js/export.js?v=45"></script>
-<script src="js/keyboard-shortcuts.js?v=45"></script>
-<script src="js/auth.js?v=45"></script>
+<script src="js/state.js?v=46"></script>
+<script src="js/calendar-manager.js?v=46"></script>
+<script src="js/date-utils.js?v=46"></script>
+<script src="js/notifications.js?v=46"></script>
+<script src="js/tasks-data.js?v=46"></script>
+<script src="js/date-picker.js?v=46"></script>
+<script src="js/smart-input.js?v=46"></script>
+<script src="js/task-edit.js?v=46"></script>
+<script src="js/view-upcoming.js?v=46"></script>
+<script src="js/view-standard.js?v=46"></script>
+<script src="js/view-filters.js?v=46"></script>
+<script src="js/view-reporting.js?v=46"></script>
+<script src="js/render-core.js?v=46"></script>
+<script src="js/nav-controls.js?v=46"></script>
+<script src="js/device-pairing.js?v=46"></script>
+<script src="js/profile-settings.js?v=46"></script>
+<script src="js/sidebar.js?v=46"></script>
+  <script src="js/mail-data.js?v=46"></script>
+  <script src="js/mail-gmail.js?v=46"></script>
+  <script src="js/mail.js?v=46"></script>
+<script src="js/search.js?v=46"></script>
+<script src="js/word-editor.js?v=46"></script>
+<script src="js/export.js?v=46"></script>
+<script src="js/keyboard-shortcuts.js?v=46"></script>
+<script src="js/auth.js?v=46"></script>
 </body>
 </html>
