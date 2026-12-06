@@ -102,8 +102,8 @@ async function onSignedIn(session) {
     applyAvatarDisplay(currentUser);
   }
   if (typeof mailUpdateRailBadge === "function") mailUpdateRailBadge();
-  if (window.MailGraph && typeof window.MailGraph.onSignedIn === "function") {
-    window.MailGraph.onSignedIn().catch((error) => console.warn("Outlook restore failed:", error));
+  if (window.MailGmail && typeof window.MailGmail.onSignedIn === "function") {
+    window.MailGmail.onSignedIn().catch((error) => console.warn("Gmail restore failed:", error));
   }
 
   pushSessionToAndroid(session);

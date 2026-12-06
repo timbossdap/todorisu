@@ -1,0 +1,1228 @@
+// ============================================================
+// MAIL — Gmail provider (real Gmail / Google Workspace mail)
+// ============================================================
+// A static app cannot speak IMAP, so this talks to the Gmail REST API over
+// HTTPS using Google Identity Services' token model. The Google OAuth client
+// is a public web client: no client secret is stored here, and tokens are kept
+// per signed-in Todorisu account in localStorage. Google access tokens last
+// about an hour; GIS renews them silently while the Google session is alive.
+const MAIL_GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me";
+const MAIL_GMAIL_USERINFO = "https://www.googleapis.com/oauth2/v3/userinfo";
+const MAIL_GMAIL_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.modify",
+  "https://www.googleapis.com/auth/userinfo.email",
+  "https://www.googleapis.com/auth/userinfo.profile",
+];
+const MAIL_GMAIL_TOKENS_PREFIX = "tasks_mail_gmail_tokens_";
+const MAIL_GMAIL_CLIENT_ID_KEY = "tasks_mail_gmail_client_id";
+const MAIL_GMAIL_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAIL_GMAIL_PAGE_SIZE = 30;
+const MAIL_GMAIL_FOLDERS = [
+  { id: "inbox", labelId: "INBOX", label: "Inbox" },
+  { id: "drafts", labelId: "DRAFT", label: "Drafts" },
+  { id: "sent", labelId: "SENT", label: "Sent" },
+  { id: "deleted", labelId: "TRASH", label: "Deleted" },
+  { id: "junk", labelId: "SPAM", label: "Junk" },
+];
+
+const mailGmailState = {
+  tokens: null,
+  profile: null,
+  connected: false,
+  connecting: false,
+  initializedFor: null,
+  labelsLoaded: false,
+  labelsLoading: null,
+  labelMeta: {},
+  messages: {},
+  loaded: {},
+  loading: {},
+  errors: {},
+  lastSync: 0,
+  gisPromise: null,
+  silentPromise: null,
+};
+
+function mailGmailFolderSpec(folder) {
+  return MAIL_GMAIL_FOLDERS.find((entry) => entry.id === folder) || MAIL_GMAIL_FOLDERS[0];
+}
+
+function mailGmailIsClientId(value) {
+  return /^\d+(?:-[A-Za-z0-9_-]+)?\.apps\.googleusercontent\.com$/.test(String(value || "").trim());
+}
+
+function mailGmailOrigin() {
+  return window.location.origin;
+}
+
+function mailGmailClientId() {
+  let saved = "";
+  try {
+    saved = localStorage.getItem(MAIL_GMAIL_CLIENT_ID_KEY) || "";
+  } catch (error) {
+    saved = "";
+  }
+  if (saved.trim()) return saved.trim();
+  if (typeof GOOGLE_CLIENT_ID === "string" && GOOGLE_CLIENT_ID.trim()) {
+    return GOOGLE_CLIENT_ID.trim();
+  }
+  return "";
+}
+
+function mailGmailSetClientId(clientId) {
+  const value = String(clientId || "").trim();
+  try {
+    if (value) localStorage.setItem(MAIL_GMAIL_CLIENT_ID_KEY, value);
+    else localStorage.removeItem(MAIL_GMAIL_CLIENT_ID_KEY);
+  } catch (error) {
+    // Storage may be unavailable in private modes; connect still works this
+    // session, the ID just has to be entered again after a reload.
+  }
+  return value;
+}
+
+function mailGmailErrorText(error) {
+  const raw = (error && error.message) || String(error || "Gmail request failed");
+  return raw.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+function mailGmailShowError(error, tone) {
+  const message = mailGmailErrorText(error);
+  console.warn("Gmail mail:", error);
+  if (typeof showSyncToast === "function") showSyncToast(message, tone || "warning");
+  return message;
+}
+
+function mailGmailNotify() {
+  if (typeof window.mailGmailDidChange === "function") {
+    try {
+      window.mailGmailDidChange();
+    } catch (error) {
+      console.warn("Mail refresh after Gmail change failed:", error);
+    }
+  }
+}
+
+function mailGmailBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function mailGmailBase64Url(bytes) {
+  return mailGmailBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function mailGmailBase64ToBytes(value) {
+  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function mailGmailDecodeBase64Url(value) {
+  try {
+    return mailGmailBase64ToBytes(value);
+  } catch (error) {
+    return new Uint8Array(0);
+  }
+}
+
+function mailGmailDecodeText(value) {
+  if (!value) return "";
+  try {
+    return new TextDecoder("utf-8").decode(mailGmailBase64ToBytes(value));
+  } catch (error) {
+    return "";
+  }
+}
+
+function mailGmailDecodeHeader(value) {
+  let text = String(value || "");
+  text = text.replace(/=\?utf-8\?B\?([^?]+)\?=/gi, (match, data) => {
+    try {
+      return new TextDecoder("utf-8").decode(mailGmailBase64ToBytes(data));
+    } catch (error) {
+      return match;
+    }
+  });
+  text = text.replace(/=\?utf-8\?Q\?([^?]*)\?=/gi, (match, data) => {
+    try {
+      return decodeURIComponent(data.replace(/_/g, " ").replace(/=([0-9A-F]{2})/gi, "%$1"));
+    } catch (error) {
+      return match;
+    }
+  });
+  return text;
+}
+
+function mailGmailHeaders(raw) {
+  const headers = {};
+  const list = raw && raw.payload && raw.payload.headers;
+  (list || []).forEach((header) => {
+    if (header && header.name) {
+      headers[String(header.name).toLowerCase()] = mailGmailDecodeHeader(header.value || "");
+    }
+  });
+  return headers;
+}
+
+function mailGmailParseAddress(value) {
+  const text = String(value || "").trim();
+  const match = /^(.*?)<([^>]+)>/.exec(text);
+  if (match) {
+    const name = match[1].trim().replace(/^"|"$/g, "").trim();
+    return { name, email: match[2].trim() };
+  }
+  return { name: "", email: text };
+}
+
+function mailGmailWrapBase64(value) {
+  return String(value || "").replace(/.{76}/g, "$&\r\n").trim();
+}
+
+function mailGmailEncodeHeader(value) {
+  const text = String(value || "").replace(/[\r\n]+/g, " ").trim();
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7F]*$/.test(text)) return text;
+  return "=?UTF-8?B?" + mailGmailBase64(new TextEncoder().encode(text)) + "?=";
+}
+
+function mailGmailSafeHeader(value) {
+  return String(value || "").replace(/[\r\n"]/g, " ").trim();
+}
+
+function mailGmailFileBytes(file) {
+  if (file && typeof file.arrayBuffer === "function") {
+    return file.arrayBuffer().then((buffer) => new Uint8Array(buffer));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result || new ArrayBuffer(0)));
+    reader.onerror = () => reject(new Error("Could not read " + (file && file.name ? file.name : "an attachment")));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function mailGmailTokenKey() {
+  const userId = currentUser && currentUser.id ? currentUser.id : null;
+  return userId ? MAIL_GMAIL_TOKENS_PREFIX + userId : null;
+}
+
+function mailGmailLoadTokens() {
+  const key = mailGmailTokenKey();
+  if (!key) return null;
+  let tokens = null;
+  try {
+    tokens = JSON.parse(localStorage.getItem(key) || "null");
+  } catch (error) {
+    tokens = null;
+  }
+  if (!tokens || !tokens.access_token) return null;
+  if (tokens.client_id && tokens.client_id !== mailGmailClientId()) {
+    try { localStorage.removeItem(key); } catch (error) {}
+    return null;
+  }
+  return tokens;
+}
+
+function mailGmailStoreTokens(tokenResponse, account) {
+  const key = mailGmailTokenKey();
+  if (!key) return null;
+  const previous = mailGmailState.tokens || mailGmailLoadTokens() || {};
+  const tokens = {
+    access_token: tokenResponse.access_token,
+    expires_at: Date.now() + (Number(tokenResponse.expires_in) || 3600) * 1000 - 60000,
+    scope: tokenResponse.scope || previous.scope || MAIL_GMAIL_SCOPES.join(" "),
+    client_id: mailGmailClientId(),
+    account: account || previous.account || mailGmailState.profile || null,
+  };
+  mailGmailState.tokens = tokens;
+  try {
+    localStorage.setItem(key, JSON.stringify(tokens));
+  } catch (error) {
+    mailGmailShowError("This browser could not remember the Gmail session", "warning");
+  }
+  return tokens;
+}
+
+function mailGmailSetAccount(account) {
+  if (!mailGmailState.tokens) return;
+  mailGmailState.tokens.account = account || null;
+  const key = mailGmailTokenKey();
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(mailGmailState.tokens));
+  } catch (error) {}
+}
+
+function mailGmailResetMailboxState() {
+  mailGmailState.labelMeta = {};
+  mailGmailState.messages = {};
+  mailGmailState.loaded = {};
+  mailGmailState.loading = {};
+  mailGmailState.errors = {};
+  mailGmailState.labelsLoaded = false;
+  mailGmailState.labelsLoading = null;
+  mailGmailState.silentPromise = null;
+}
+
+function mailGmailClearTokens(options = {}) {
+  const key = mailGmailTokenKey();
+  if (key) {
+    try { localStorage.removeItem(key); } catch (error) {}
+  }
+  if (!options.keepSession) {
+    mailGmailState.tokens = null;
+    mailGmailState.connected = false;
+    mailGmailState.profile = null;
+    mailGmailResetMailboxState();
+  } else {
+    mailGmailState.connected = false;
+    mailGmailResetMailboxState();
+  }
+}
+
+function mailGmailExpireSession(message) {
+  mailGmailClearTokens();
+  mailGmailNotify();
+  if (typeof showSyncToast === "function") {
+    showSyncToast(message || "Gmail session expired — reconnect it from Mail", "warning");
+  }
+}
+
+// ---------- Google Identity Services ----------
+function mailGmailGisReady() {
+  return !!(window.google && window.google.accounts && window.google.accounts.oauth2);
+}
+
+function mailGmailLoadGis() {
+  if (mailGmailGisReady()) return Promise.resolve();
+  if (mailGmailState.gisPromise) return mailGmailState.gisPromise;
+  mailGmailState.gisPromise = new Promise((resolve, reject) => {
+    const loaded = () => {
+      if (mailGmailGisReady()) resolve();
+      else {
+        mailGmailState.gisPromise = null;
+        reject(new Error("Google sign-in loaded but did not start — reload the page and try again."));
+      }
+    };
+    const failed = () => {
+      mailGmailState.gisPromise = null;
+      reject(new Error("Could not load Google sign-in. Check your connection and try again."));
+    };
+    const existing = document.querySelector('script[data-mail-gis="1"]') ||
+      [...document.scripts].find((script) => /accounts\.google\.com\/gsi\/client/.test(script.src || ""));
+    if (existing) {
+      if (mailGmailGisReady()) {
+        resolve();
+        return;
+      }
+      existing.addEventListener("load", loaded, { once: true });
+      existing.addEventListener("error", failed, { once: true });
+      // The script may have started loading before this listener was attached,
+      // and its load/error event may already have fired.
+      setTimeout(() => {
+        if (mailGmailGisReady()) resolve();
+        else {
+          mailGmailState.gisPromise = null;
+          reject(new Error("Could not load Google sign-in. Check your connection and try again."));
+        }
+      }, 8000);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.dataset.mailGis = "1";
+    script.onload = loaded;
+    script.onerror = failed;
+    document.head.appendChild(script);
+  });
+  return mailGmailState.gisPromise;
+}
+
+function mailGmailOAuthMessage(type, description) {
+  const code = String(type || "").toLowerCase();
+  if (code === "popup_closed") return "Google sign-in was closed before it finished.";
+  if (code === "popup_failed_to_open") {
+    return "Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.";
+  }
+  if (code === "access_denied") {
+    return "Google did not grant access. If this is a school or work account, an admin may have blocked third-party apps.";
+  }
+  if (code === "admin_policy_enforced") {
+    return "Your Google Workspace admin has blocked this app. Ask IT to allow Gmail access for it.";
+  }
+  if (code === "interaction_required" || code === "login_required") {
+    return "Google needs you to sign in again.";
+  }
+  if (code === "invalid_client") {
+    return "Google rejected that OAuth client ID. Check it in the Mail setup dialog.";
+  }
+  return String(description || type || "Google sign-in did not finish").slice(0, 240);
+}
+
+function mailGmailRequestToken(mode) {
+  return mailGmailLoadGis().then(
+    () =>
+      new Promise((resolve, reject) => {
+        if (!mailGmailGisReady()) {
+          reject(new Error("Google sign-in is unavailable in this browser."));
+          return;
+        }
+        let settled = false;
+        const done = (fn, value) => {
+          if (settled) return;
+          settled = true;
+          fn(value);
+        };
+        try {
+          const client = window.google.accounts.oauth2.initTokenClient({
+            client_id: mailGmailClientId(),
+            scope: MAIL_GMAIL_SCOPES.join(" "),
+            ux_mode: "popup",
+            callback: (response) => {
+              if (response && response.error) {
+                done(reject, new Error(mailGmailOAuthMessage(response.error, response.error_description)));
+                return;
+              }
+              if (!response || !response.access_token) {
+                done(reject, new Error("Google did not return an access token."));
+                return;
+              }
+              done(resolve, response);
+            },
+            error_callback: (error) => {
+              done(reject, new Error(mailGmailOAuthMessage(error && error.type, error && error.message)));
+            },
+          });
+          client.requestAccessToken(mode === "silent" ? { prompt: "" } : { prompt: "select_account" });
+        } catch (error) {
+          done(reject, error);
+        }
+      })
+  );
+}
+
+function mailGmailSilentToken() {
+  if (mailGmailState.silentPromise) return mailGmailState.silentPromise;
+  const promise = mailGmailRequestToken("silent");
+  mailGmailState.silentPromise = promise;
+  const clear = () => {
+    if (mailGmailState.silentPromise === promise) mailGmailState.silentPromise = null;
+  };
+  promise.then(clear, clear);
+  return promise;
+}
+
+async function mailGmailAccessToken(forceRefresh) {
+  const tokens = mailGmailState.tokens;
+  if (!tokens || !tokens.access_token) throw new Error("Gmail is not connected");
+  if (!forceRefresh && Number(tokens.expires_at) > Date.now() + 120000) {
+    return tokens.access_token;
+  }
+  const response = await mailGmailSilentToken();
+  const next = mailGmailStoreTokens(response);
+  if (!next) throw new Error("Gmail session could not be saved");
+  return next.access_token;
+}
+
+async function mailGmailRequest(path, options = {}, retried = false) {
+  const token = await mailGmailAccessToken(!!options.forceRefresh);
+  const headers = { Authorization: "Bearer " + token };
+  const init = { method: options.method || "GET", headers };
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(options.body);
+  }
+  const response = await fetch(MAIL_GMAIL_API + path, init);
+  if (response.status === 401 && !retried) {
+    try {
+      await mailGmailAccessToken(true);
+    } catch (error) {
+      mailGmailExpireSession();
+      throw error;
+    }
+    return mailGmailRequest(path, { ...options, forceRefresh: false }, true);
+  }
+  if (response.status === 204) return null;
+  const text = await response.text().catch(() => "");
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch (error) { data = null; }
+  }
+  if (!response.ok) {
+    const error = new Error(mailGmailApiError(response, data));
+    error.status = response.status;
+    error.code = data && data.error ? data.error.status || data.error.code : null;
+    throw error;
+  }
+  return data;
+}
+
+function mailGmailApiError(response, data) {
+  const error = data && data.error;
+  const detail = error && error.errors && error.errors[0];
+  const reason = detail && detail.reason;
+  if (response.status === 401) return "Gmail sign-in expired — reconnect it from Mail";
+  if (reason === "accessNotConfigured") {
+    return "The Gmail API is not enabled in your Google Cloud project.";
+  }
+  if (reason === "insufficientPermissions") {
+    return "Gmail permissions are missing — disconnect and connect Gmail again.";
+  }
+  if (reason === "userRateLimitExceeded" || reason === "rateLimitExceeded" || response.status === 429) {
+    return "Gmail is rate-limiting requests — try again in a moment.";
+  }
+  if (error && error.message) return error.message;
+  return response.statusText || "Gmail request failed";
+}
+
+async function mailGmailFetchProfile() {
+  let token = await mailGmailAccessToken(false);
+  let response = await fetch(MAIL_GMAIL_USERINFO, {
+    headers: { Authorization: "Bearer " + token },
+  });
+  if (response.status === 401) {
+    token = await mailGmailAccessToken(true);
+    response = await fetch(MAIL_GMAIL_USERINFO, {
+      headers: { Authorization: "Bearer " + token },
+    });
+  }
+  if (!response.ok) throw new Error("Could not read the connected Google account");
+  const data = await response.json().catch(() => ({}));
+  return {
+    name: data.name || data.email || "Gmail",
+    email: data.email || "",
+  };
+}
+
+// ---------- Cache helpers ----------
+function mailGmailFolderMeta(folder) {
+  return mailGmailState.labelMeta[folder] || null;
+}
+
+function mailGmailFolderMessages(folder) {
+  return mailGmailState.messages[folder] || [];
+}
+
+function mailGmailFolderBadge(folder) {
+  const meta = mailGmailFolderMeta(folder);
+  if (folder === "inbox") {
+    return meta ? meta.unread : mailGmailFolderMessages("inbox").filter((message) => !message.read).length;
+  }
+  if (folder === "drafts") {
+    return meta ? meta.total : mailGmailFolderMessages("drafts").length;
+  }
+  if (folder === "deleted") {
+    return meta ? meta.total : mailGmailFolderMessages("deleted").length;
+  }
+  if (folder === "junk") {
+    return meta ? meta.unread : mailGmailFolderMessages("junk").filter((message) => !message.read).length;
+  }
+  return 0;
+}
+
+function mailGmailUnreadCount() {
+  const meta = mailGmailFolderMeta("inbox");
+  return meta ? meta.unread : mailGmailFolderMessages("inbox").filter((message) => !message.read).length;
+}
+
+function mailGmailAdjustFolder(folder, deltaTotal, deltaUnread) {
+  const meta = mailGmailState.labelMeta[folder];
+  if (!meta) return;
+  meta.total = Math.max(0, (Number(meta.total) || 0) + deltaTotal);
+  meta.unread = Math.max(0, (Number(meta.unread) || 0) + (deltaUnread || 0));
+}
+
+function mailGmailFolderState(folder) {
+  return {
+    loaded: !!mailGmailState.loaded[folder],
+    loading: !!mailGmailState.loading[folder],
+    error: mailGmailState.errors[folder] || "",
+  };
+}
+
+function mailGmailFind(id) {
+  for (const folder of Object.keys(mailGmailState.messages)) {
+    const found = (mailGmailState.messages[folder] || []).find((message) => message.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function mailGmailLoadLabels(force) {
+  if (mailGmailState.labelsLoading) return mailGmailState.labelsLoading;
+  if (mailGmailState.labelsLoaded && !force) return mailGmailState.labelMeta;
+  const promise = mailGmailRequest("/labels")
+    .then((data) => {
+      const meta = {};
+      (data && data.labels ? data.labels : []).forEach((label) => {
+        const known = MAIL_GMAIL_FOLDERS.find((entry) => entry.labelId === label.id);
+        if (!known) return;
+        meta[known.id] = {
+          id: label.id,
+          displayName: label.name || known.label,
+          total: Number(label.messagesTotal) || 0,
+          unread: Number(label.messagesUnread) || 0,
+        };
+      });
+      mailGmailState.labelMeta = meta;
+      mailGmailState.labelsLoaded = true;
+      mailGmailState.lastSync = Date.now();
+      mailGmailState.errors.labels = "";
+      mailGmailNotify();
+      return meta;
+    })
+    .catch((error) => {
+      mailGmailState.errors.labels = mailGmailErrorText(error);
+      throw error;
+    })
+    .finally(() => {
+      if (mailGmailState.labelsLoading === promise) mailGmailState.labelsLoading = null;
+    });
+  mailGmailState.labelsLoading = promise;
+  return promise;
+}
+
+// ---------- Messages ----------
+async function mailGmailFetchMetadata(id) {
+  const params = new URLSearchParams({ format: "metadata" });
+  ["Subject", "From", "To", "Date"].forEach((header) => params.append("metadataHeaders", header));
+  return mailGmailRequest(`/messages/${encodeURIComponent(id)}?${params.toString()}`);
+}
+
+function mailGmailMapMessage(raw, folder, draftId) {
+  const headers = mailGmailHeaders(raw);
+  const from = mailGmailParseAddress(headers.from);
+  const labelIds = Array.isArray(raw.labelIds) ? raw.labelIds : [];
+  const internal = Number(raw.internalDate);
+  const headerDate = headers.date ? new Date(headers.date) : null;
+  const date =
+    Number.isFinite(internal) && internal > 0
+      ? new Date(internal).toISOString()
+      : headerDate && !Number.isNaN(headerDate.getTime())
+        ? headerDate.toISOString()
+        : new Date().toISOString();
+  return {
+    id: raw.id,
+    folder,
+    remote: true,
+    gmailMessage: true,
+    gmailDraftId: draftId || null,
+    fromName: from.name || from.email || "Unknown sender",
+    fromEmail: from.email || "",
+    to: headers.to || "",
+    subject: headers.subject || "(no subject)",
+    body: "",
+    preview: raw.snippet || "",
+    date,
+    read: folder === "sent" || folder === "drafts" ? true : !labelIds.includes("UNREAD"),
+    starred: labelIds.includes("STARRED"),
+    attachments: [],
+    hasAttachments: false,
+    bodyLoaded: false,
+    isDraft: folder === "drafts",
+    webLink: raw.id ? `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(raw.id)}` : "",
+    hydrating: null,
+    bodyError: "",
+  };
+}
+
+async function mailGmailMapPool(items, worker, limit) {
+  const results = new Array(items.length).fill(null);
+  const errors = [];
+  let cursor = 0;
+  const run = async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      try {
+        results[index] = await worker(items[index], index);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+  };
+  const runners = [];
+  const count = Math.max(1, Math.min(limit || 5, items.length));
+  for (let i = 0; i < count; i += 1) runners.push(run());
+  await Promise.all(runners);
+  if (!results.some(Boolean) && errors.length) throw errors[0];
+  return results.filter(Boolean);
+}
+
+async function mailGmailFetchFolder(folder) {
+  if (folder === "drafts") {
+    const data = await mailGmailRequest(`/drafts?maxResults=${MAIL_GMAIL_PAGE_SIZE}`);
+    const drafts = (data && data.drafts ? data.drafts : []).filter(
+      (draft) => draft && draft.message && draft.message.id
+    );
+    return mailGmailMapPool(drafts, async (draft) => {
+      const raw = await mailGmailFetchMetadata(draft.message.id);
+      return mailGmailMapMessage(raw, folder, draft.id);
+    });
+  }
+  const spec = mailGmailFolderSpec(folder);
+  const spamTrash = folder === "deleted" || folder === "junk" ? "&includeSpamTrash=true" : "";
+  const data = await mailGmailRequest(
+    `/messages?labelIds=${encodeURIComponent(spec.labelId)}&maxResults=${MAIL_GMAIL_PAGE_SIZE}${spamTrash}`
+  );
+  const refs = (data && data.messages ? data.messages : []).filter((ref) => ref && ref.id);
+  return mailGmailMapPool(refs, async (ref) => {
+    const raw = await mailGmailFetchMetadata(ref.id);
+    return mailGmailMapMessage(raw, folder);
+  });
+}
+
+async function mailGmailLoadMessages(folder, force) {
+  if (mailGmailState.loading[folder]) return mailGmailState.loading[folder];
+  if (mailGmailState.loaded[folder] && !force) return mailGmailState.messages[folder] || [];
+  const promise = mailGmailFetchFolder(folder)
+    .then((messages) => {
+      mailGmailState.messages[folder] = messages;
+      mailGmailState.loaded[folder] = true;
+      mailGmailState.errors[folder] = "";
+      mailGmailState.lastSync = Date.now();
+      mailGmailNotify();
+      return messages;
+    })
+    .catch((error) => {
+      mailGmailState.loaded[folder] = false;
+      mailGmailState.errors[folder] = mailGmailErrorText(error);
+      mailGmailShowError(error, "warning");
+      throw error;
+    })
+    .finally(() => {
+      if (mailGmailState.loading[folder] === promise) mailGmailState.loading[folder] = null;
+    });
+  mailGmailState.loading[folder] = promise;
+  return promise;
+}
+
+// ---------- Reading ----------
+function mailGmailParsePayload(payload) {
+  const state = { html: [], text: [], attachments: [] };
+  const walk = (part) => {
+    if (!part) return;
+    const mime = String(part.mimeType || "").toLowerCase();
+    const filename = String(part.filename || "");
+    const dispositionHeader = (part.headers || []).find(
+      (header) => /^content-disposition$/i.test(header.name || "")
+    );
+    const disposition = String((dispositionHeader && dispositionHeader.value) || "");
+    const attachmentId = part.body && part.body.attachmentId;
+    if (filename && attachmentId) {
+      // Inline images are referenced by cid from the HTML body; leave them out
+      // instead of showing them as downloadable attachments.
+      if (/^\s*inline/i.test(disposition)) return;
+      state.attachments.push({
+        id: attachmentId,
+        name: filename,
+        type: part.mimeType || "application/octet-stream",
+        size: Number(part.body && part.body.size) || 0,
+        gmailAttachment: true,
+      });
+      return;
+    }
+    if (part.body && part.body.data) {
+      if (mime === "text/html") state.html.push(mailGmailDecodeText(part.body.data));
+      else if (mime === "text/plain") state.text.push(mailGmailDecodeText(part.body.data));
+    }
+    (part.parts || []).forEach(walk);
+  };
+  walk(payload);
+  return {
+    html: state.html.join(""),
+    text: state.text.join("\n\n"),
+    attachments: state.attachments,
+  };
+}
+
+function mailGmailTextToHtml(text) {
+  if (typeof mailTextToHtml === "function") return mailTextToHtml(text);
+  const escaped = String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return escaped
+    .split(/\r?\n/)
+    .map((line) => (line.trim() ? `<p>${line}</p>` : "<p><br></p>"))
+    .join("");
+}
+
+async function mailGmailHydrateIcsText(message) {
+  const calendars = (message.attachments || []).filter(
+    (attachment) => attachment.gmailAttachment && /\.ics$/i.test(attachment.name || "")
+  );
+  await Promise.all(
+    calendars.map(async (attachment) => {
+      try {
+        const data = await mailGmailRequest(
+          `/messages/${encodeURIComponent(attachment.gmailMessageId || message.id)}/attachments/${encodeURIComponent(attachment.id)}`
+        );
+        attachment.text = mailGmailDecodeText(data && data.data);
+      } catch (error) {
+        // The event banner and Add to Tasks still work from the subject.
+      }
+    })
+  );
+}
+
+async function mailGmailHydrateMessage(message) {
+  if (!message || !message.gmailMessage || message.bodyLoaded) return message;
+  if (message.hydrating) return message.hydrating;
+  message.hydrating = mailGmailRequest(`/messages/${encodeURIComponent(message.id)}?format=full`)
+    .then(async (data) => {
+      const parsed = mailGmailParsePayload(data && data.payload ? data.payload : {});
+      message.body =
+        parsed.html ||
+        (parsed.text ? mailGmailTextToHtml(parsed.text) : "") ||
+        "<p><br></p>";
+      message.preview = (data && data.snippet) || message.preview || "";
+      message.attachments = parsed.attachments.map((attachment) => ({
+        ...attachment,
+        gmailMessageId: message.id,
+      }));
+      message.hasAttachments = message.attachments.length > 0;
+      message.bodyLoaded = true;
+      message.bodyError = "";
+      await mailGmailHydrateIcsText(message);
+      message.hydrating = null;
+      mailGmailNotify();
+      return message;
+    })
+    .catch((error) => {
+      message.hydrating = null;
+      message.bodyError = mailGmailErrorText(error);
+      mailGmailShowError(error, "warning");
+      mailGmailNotify();
+      throw error;
+    });
+  return message.hydrating;
+}
+
+async function mailGmailFetchAttachmentFile(attachment) {
+  if (!attachment || !attachment.gmailAttachment || !attachment.gmailMessageId) return null;
+  const data = await mailGmailRequest(
+    `/messages/${encodeURIComponent(attachment.gmailMessageId)}/attachments/${encodeURIComponent(attachment.id)}`
+  );
+  const bytes = mailGmailDecodeBase64Url(data && data.data);
+  return new File([bytes], attachment.name || "attachment", {
+    type: attachment.type || "application/octet-stream",
+  });
+}
+
+// ---------- Actions ----------
+async function mailGmailModify(id, addLabelIds, removeLabelIds) {
+  return mailGmailRequest(`/messages/${encodeURIComponent(id)}/modify`, {
+    method: "POST",
+    body: { addLabelIds: addLabelIds || [], removeLabelIds: removeLabelIds || [] },
+  });
+}
+
+async function mailGmailMarkRead(message, read) {
+  if (!message || !message.gmailMessage) return;
+  const next = !!read;
+  if (message.read === next) return;
+  const folder = message.folder;
+  message.read = next;
+  mailGmailAdjustFolder(folder, 0, next ? -1 : 1);
+  mailGmailNotify();
+  try {
+    await mailGmailModify(message.id, next ? [] : ["UNREAD"], next ? ["UNREAD"] : []);
+  } catch (error) {
+    message.read = !next;
+    mailGmailAdjustFolder(folder, 0, next ? 1 : -1);
+    mailGmailNotify();
+    mailGmailShowError(error, "warning");
+  }
+}
+
+async function mailGmailSetFlag(message, starred) {
+  if (!message || !message.gmailMessage) return;
+  const next = !!starred;
+  message.starred = next;
+  mailGmailNotify();
+  try {
+    await mailGmailModify(message.id, next ? ["STARRED"] : [], next ? [] : ["STARRED"]);
+  } catch (error) {
+    message.starred = !next;
+    mailGmailNotify();
+    mailGmailShowError(error, "warning");
+  }
+}
+
+function mailGmailRemoveFromFolderCache(message) {
+  const list = mailGmailState.messages[message.folder];
+  if (Array.isArray(list)) {
+    mailGmailState.messages[message.folder] = list.filter((entry) => entry.id !== message.id);
+  }
+}
+
+async function mailGmailMoveMessage(message, folder) {
+  if (!message || !message.gmailMessage) return;
+  const source = message.folder;
+  mailGmailRemoveFromFolderCache(message);
+  mailGmailAdjustFolder(source, -1, message.read ? 0 : -1);
+  mailGmailAdjustFolder(folder, 1, message.read ? 0 : 1);
+  mailGmailState.loaded[folder] = false;
+  mailGmailNotify();
+  try {
+    if (folder === "deleted") {
+      await mailGmailRequest(`/messages/${encodeURIComponent(message.id)}/trash`, { method: "POST" });
+    } else if (folder === "junk") {
+      await mailGmailModify(message.id, ["SPAM"], ["INBOX"]);
+    } else if (folder === "inbox") {
+      if (source === "deleted") {
+        await mailGmailRequest(`/messages/${encodeURIComponent(message.id)}/untrash`, { method: "POST" });
+      }
+      await mailGmailModify(message.id, ["INBOX"], ["SPAM", "TRASH"]);
+    } else {
+      throw new Error("Gmail cannot move a message into " + folder + ".");
+    }
+  } catch (error) {
+    mailGmailState.loaded[source] = false;
+    mailGmailState.loaded[folder] = false;
+    mailGmailLoadLabels(true).catch(() => {});
+    mailGmailNotify();
+    mailGmailShowError(error, "warning");
+  }
+}
+
+async function mailGmailDeleteMessage(message) {
+  if (!message || !message.gmailMessage) return;
+  mailGmailRemoveFromFolderCache(message);
+  mailGmailAdjustFolder(message.folder, -1, message.read ? 0 : -1);
+  mailGmailNotify();
+  try {
+    await mailGmailRequest(`/messages/${encodeURIComponent(message.id)}`, { method: "DELETE" });
+  } catch (error) {
+    mailGmailState.loaded[message.folder] = false;
+    mailGmailLoadLabels(true).catch(() => {});
+    mailGmailNotify();
+    mailGmailShowError(error, "warning");
+  }
+}
+
+async function mailGmailMarkAllRead(folder) {
+  const messages = mailGmailFolderMessages(folder).filter(
+    (message) => !message.read && message.gmailMessage
+  );
+  if (!messages.length) return 0;
+  messages.forEach((message) => { message.read = true; });
+  const meta = mailGmailFolderMeta(folder);
+  // Only the loaded page is marked; leave any remaining unread count intact.
+  if (meta) meta.unread = Math.max(0, (Number(meta.unread) || 0) - messages.length);
+  mailGmailNotify();
+  try {
+    for (let i = 0; i < messages.length; i += 1000) {
+      const ids = messages.slice(i, i + 1000).map((message) => message.id);
+      await mailGmailRequest("/messages/batchModify", {
+        method: "POST",
+        body: { ids, removeLabelIds: ["UNREAD"] },
+      });
+    }
+  } catch (error) {
+    mailGmailState.loaded[folder] = false;
+    mailGmailLoadLabels(true).catch(() => {});
+    mailGmailNotify();
+    mailGmailShowError("Some messages could not be marked read", "warning");
+  }
+  return messages.length;
+}
+
+// ---------- Compose / drafts ----------
+async function mailGmailBuildRaw(compose) {
+  const boundaryMixed = "todorisu_mixed_" + Math.random().toString(36).slice(2);
+  const boundaryAlt = "todorisu_alt_" + Math.random().toString(36).slice(2);
+  const html = compose.bodyHtml || "<p><br></p>";
+  const text = typeof mailPlainText === "function" ? mailPlainText(html) : "";
+  const attachments = compose.attachments || [];
+  const totalBytes = attachments.reduce(
+    (total, attachment) => total + (Number(attachment.size) || 0),
+    0
+  );
+  if (totalBytes > MAIL_GMAIL_MAX_ATTACHMENT_BYTES) {
+    throw new Error("Gmail accepts up to 10 MB of attachments per message");
+  }
+
+  const to = String(compose.to || "").replace(/[\r\n]+/g, " ").trim();
+  const lines = [
+    "Subject: " + mailGmailEncodeHeader(compose.subject || "(no subject)"),
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${boundaryMixed}"`,
+    "",
+    "--" + boundaryMixed,
+    `Content-Type: multipart/alternative; boundary="${boundaryAlt}"`,
+    "",
+    "--" + boundaryAlt,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    mailGmailWrapBase64(mailGmailBase64(new TextEncoder().encode(text || " "))),
+    "--" + boundaryAlt,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    mailGmailWrapBase64(mailGmailBase64(new TextEncoder().encode(html))),
+    "--" + boundaryAlt + "--",
+  ];
+  if (to) lines.unshift("To: " + to);
+
+  for (const attachment of attachments) {
+    let file = typeof mailAttachmentFile === "function" ? mailAttachmentFile(attachment) : null;
+    if (!file && attachment.gmailAttachment) {
+      try {
+        file = await mailGmailFetchAttachmentFile(attachment);
+      } catch (error) {
+        file = null;
+      }
+    }
+    if (!file) throw new Error("Could not re-read " + (attachment.name || "an attachment") + " from Gmail");
+    const bytes = await mailGmailFileBytes(file);
+    const name = mailGmailSafeHeader(attachment.name || file.name || "attachment");
+    const asciiName = name.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, "'") || "attachment";
+    const filenameParam = /^[\x20-\x7E]*$/.test(name)
+      ? `filename="${name.replace(/"/g, "'")}"`
+      : `filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+    lines.push("--" + boundaryMixed);
+    lines.push(
+      `Content-Type: ${attachment.type || file.type || "application/octet-stream"}; name="${asciiName}"`
+    );
+    lines.push("Content-Transfer-Encoding: base64");
+    lines.push(`Content-Disposition: attachment; ${filenameParam}`);
+    lines.push("");
+    lines.push(mailGmailWrapBase64(mailGmailBase64(bytes)));
+  }
+
+  lines.push("--" + boundaryMixed + "--");
+  lines.push("");
+  return mailGmailBase64Url(new TextEncoder().encode(lines.join("\r\n")));
+}
+
+async function mailGmailCreateDraft(compose) {
+  const raw = await mailGmailBuildRaw(compose);
+  const created = await mailGmailRequest("/drafts", {
+    method: "POST",
+    body: { message: { raw } },
+  });
+  if (!created || !created.id) throw new Error("Gmail did not return the new draft");
+  mailGmailAdjustFolder("drafts", 1, 0);
+  mailGmailState.loaded.drafts = false;
+  mailGmailNotify();
+  return {
+    id: created.id,
+    messageId: created.message && created.message.id,
+    attachments: compose.attachments || [],
+  };
+}
+
+async function mailGmailUpdateDraft(compose) {
+  const id = compose.remoteDraftId;
+  if (!id) throw new Error("Gmail draft is missing its id");
+  const raw = await mailGmailBuildRaw(compose);
+  const updated = await mailGmailRequest(`/drafts/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: { message: { raw } },
+  });
+  mailGmailState.loaded.drafts = false;
+  mailGmailNotify();
+  return {
+    id: (updated && updated.id) || id,
+    messageId: updated && updated.message && updated.message.id,
+    attachments: compose.attachments || [],
+  };
+}
+
+async function mailGmailSaveDraft(compose) {
+  if (compose.remoteDraftId) return mailGmailUpdateDraft(compose);
+  return mailGmailCreateDraft(compose);
+}
+
+async function mailGmailSendCompose(compose) {
+  if (compose.remoteDraftId) {
+    await mailGmailUpdateDraft(compose);
+    await mailGmailRequest("/drafts/send", {
+      method: "POST",
+      body: { id: compose.remoteDraftId },
+    });
+    mailGmailAdjustFolder("drafts", -1, 0);
+    mailGmailAdjustFolder("sent", 1, 0);
+    mailGmailState.loaded.drafts = false;
+    mailGmailState.loaded.sent = false;
+    mailGmailNotify();
+    return { id: null, attachments: compose.attachments || [] };
+  }
+  const raw = await mailGmailBuildRaw(compose);
+  await mailGmailRequest("/messages/send", {
+    method: "POST",
+    body: { raw },
+  });
+  mailGmailAdjustFolder("sent", 1, 0);
+  mailGmailState.loaded.sent = false;
+  mailGmailNotify();
+  return { id: null, attachments: compose.attachments || [] };
+}
+
+async function mailGmailDeleteDraft(id) {
+  if (!id) return;
+  try {
+    await mailGmailRequest(`/drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
+    mailGmailAdjustFolder("drafts", -1, 0);
+    mailGmailState.loaded.drafts = false;
+    mailGmailNotify();
+  } catch (error) {
+    mailGmailShowError(error, "warning");
+  }
+}
+
+// ---------- Connect / restore ----------
+async function mailGmailConnect() {
+  if (!currentUser) return { error: "Sign in to Todorisu before connecting Gmail." };
+  if (mailGmailState.connecting) return { started: false };
+  const clientId = mailGmailClientId();
+  if (!clientId || !mailGmailIsClientId(clientId)) {
+    return { needsSetup: true };
+  }
+  mailGmailState.connecting = true;
+  try {
+    const response = await mailGmailRequestToken("consent");
+    mailGmailStoreTokens(response);
+    mailGmailState.connected = true;
+    mailGmailState.initializedFor = currentUser.id;
+    try {
+      const profile = await mailGmailFetchProfile();
+      mailGmailState.profile = profile;
+      mailGmailSetAccount(profile);
+    } catch (error) {
+      // The mailbox still works even if the profile call is transiently down.
+    }
+    await mailGmailLoadLabels(true);
+    mailGmailNotify();
+    if (typeof showSyncToast === "function") showSyncToast("Gmail connected", "success");
+    return { started: true };
+  } catch (error) {
+    return { error: mailGmailErrorText(error) };
+  } finally {
+    mailGmailState.connecting = false;
+  }
+}
+
+async function mailGmailRestore() {
+  if (!currentUser) return false;
+  const tokens = mailGmailLoadTokens();
+  if (!tokens) {
+    mailGmailClearTokens();
+    return false;
+  }
+  mailGmailState.tokens = tokens;
+  mailGmailState.profile = tokens.account || null;
+  mailGmailState.initializedFor = currentUser.id;
+  try {
+    if ((Number(tokens.expires_at) || 0) <= Date.now() + 120000) {
+      const response = await mailGmailSilentToken();
+      mailGmailStoreTokens(response);
+    }
+    mailGmailState.connected = true;
+    if (!mailGmailState.profile || !mailGmailState.profile.email) {
+      try {
+        mailGmailState.profile = await mailGmailFetchProfile();
+        mailGmailSetAccount(mailGmailState.profile);
+      } catch (error) {
+        // Label sync below surfaces a more useful error if the token is dead.
+      }
+    }
+    await mailGmailLoadLabels(true);
+    mailGmailNotify();
+    return true;
+  } catch (error) {
+    const message = mailGmailErrorText(error);
+    mailGmailClearTokens();
+    mailGmailState.errors.labels = message;
+    mailGmailNotify();
+    if (typeof showSyncToast === "function") {
+      showSyncToast("Gmail could not reconnect — open Mail and connect it again", "warning");
+    }
+    return false;
+  }
+}
+
+async function mailGmailOnSignedIn() {
+  if (!currentUser) return;
+  if (mailGmailState.initializedFor === currentUser.id && mailGmailState.connected) {
+    if (typeof mailUpdateRailBadge === "function") mailUpdateRailBadge();
+    return;
+  }
+  await mailGmailRestore();
+  if (typeof mailUpdateRailBadge === "function") mailUpdateRailBadge();
+  if (typeof mailIsOpen === "function" && mailIsOpen() && typeof mailRenderAll === "function") {
+    mailRenderAll();
+  }
+}
+
+function mailGmailDisconnect() {
+  const token = mailGmailState.tokens && mailGmailState.tokens.access_token;
+  if (token && mailGmailGisReady() && typeof window.google.accounts.oauth2.revoke === "function") {
+    try {
+      window.google.accounts.oauth2.revoke(token, () => {});
+    } catch (error) {}
+  }
+  mailGmailClearTokens();
+  mailGmailState.initializedFor = null;
+  mailGmailNotify();
+  if (typeof showSyncToast === "function") {
+    showSyncToast("Gmail disconnected — the local demo mailbox is back", "success");
+  }
+}
+
+// Returning from the Google popup through the back/forward cache should not
+// leave the connect button permanently disabled.
+window.addEventListener("pageshow", () => {
+  mailGmailState.connecting = false;
+});
+
+window.MailGmail = {
+  isConnected: () => mailGmailState.connected && !!mailGmailState.tokens,
+  account: () =>
+    mailGmailState.profile ||
+    (mailGmailState.tokens && mailGmailState.tokens.account) ||
+    null,
+  connect: mailGmailConnect,
+  disconnect: mailGmailDisconnect,
+  onSignedIn: mailGmailOnSignedIn,
+  restore: mailGmailRestore,
+  clientId: mailGmailClientId,
+  setClientId: mailGmailSetClientId,
+  origin: mailGmailOrigin,
+  needsSetup: () => !mailGmailIsClientId(mailGmailClientId()),
+  foldersLoaded: () => mailGmailState.labelsLoaded,
+  foldersError: () => mailGmailState.errors.labels || "",
+  ensureFolders: (force) => mailGmailLoadLabels(!!force),
+  folderMeta: mailGmailFolderMeta,
+  folderMessages: mailGmailFolderMessages,
+  folderBadge: mailGmailFolderBadge,
+  unreadCount: mailGmailUnreadCount,
+  folderState: mailGmailFolderState,
+  ensureFolder: (folder, force) => mailGmailLoadMessages(folder, !!force),
+  find: mailGmailFind,
+  hydrate: mailGmailHydrateMessage,
+  fetchAttachmentFile: mailGmailFetchAttachmentFile,
+  markRead: mailGmailMarkRead,
+  setFlag: mailGmailSetFlag,
+  move: mailGmailMoveMessage,
+  deleteMessage: mailGmailDeleteMessage,
+  markAllRead: mailGmailMarkAllRead,
+  saveDraft: mailGmailSaveDraft,
+  send: mailGmailSendCompose,
+  deleteDraft: mailGmailDeleteDraft,
+  _buildRaw: mailGmailBuildRaw,
+  _mapMessage: mailGmailMapMessage,
+};

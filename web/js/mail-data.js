@@ -1,10 +1,10 @@
 // ============================================================
 // MAIL — local-first mailbox data
 // ============================================================
-// Local demo mailbox used when Outlook isn't connected: messages and
+// Local demo mailbox used when Gmail isn't connected: messages and
 // attachments live in this browser's storage, scoped to the signed-in account,
 // and "Send" files a message into Sent instead of contacting a provider.
-// mail-graph.js supplies the real Outlook provider when the user connects it.
+// mail-gmail.js supplies the real Gmail provider when the user connects it.
 const MAIL_STORE_PREFIX = "tasks_mail_v1_";
 const MAIL_MAX_ATTACHMENT_BYTES = 1100 * 1024;
 const MAIL_FOLDERS = [
@@ -21,11 +21,11 @@ const mailState = {
   loaded: false,
 };
 
-function mailUsingGraph() {
+function mailUsingGmail() {
   return !!(
-    window.MailGraph &&
-    typeof window.MailGraph.isConnected === "function" &&
-    window.MailGraph.isConnected()
+    window.MailGmail &&
+    typeof window.MailGmail.isConnected === "function" &&
+    window.MailGmail.isConnected()
   );
 }
 
@@ -426,26 +426,26 @@ function mailAll() {
 }
 
 function mailFolderMessages(folder) {
-  if (mailUsingGraph()) return window.MailGraph.folderMessages(folder);
+  if (mailUsingGmail()) return window.MailGmail.folderMessages(folder);
   return mailLoad()
     .filter((message) => message.folder === folder)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 }
 
 function mailFind(id) {
-  if (mailUsingGraph()) return window.MailGraph.find(id);
+  if (mailUsingGmail()) return window.MailGmail.find(id);
   return mailLoad().find((message) => message.id === id) || null;
 }
 
 function mailUnreadCount(folder) {
-  if (mailUsingGraph()) {
+  if (mailUsingGmail()) {
     return mailFolderMessages(folder).filter((message) => !message.read).length;
   }
   return mailLoad().filter((message) => message.folder === folder && !message.read).length;
 }
 
 function mailFolderBadge(folder) {
-  if (mailUsingGraph()) return window.MailGraph.folderBadge(folder);
+  if (mailUsingGmail()) return window.MailGmail.folderBadge(folder);
   if (folder === "inbox") return mailUnreadCount("inbox");
   if (folder === "drafts") return mailFolderMessages("drafts").length;
   if (folder === "deleted") return mailFolderMessages("deleted").length;
@@ -454,20 +454,20 @@ function mailFolderBadge(folder) {
 }
 
 function mailTotalUnread() {
-  if (mailUsingGraph()) return window.MailGraph.unreadCount();
+  if (mailUsingGmail()) return window.MailGmail.unreadCount();
   return mailUnreadCount("inbox");
 }
 
 async function mailResolveAttachmentFile(attachment) {
   if (!attachment) return null;
-  if (attachment.graphAttachment) {
-    if (!window.MailGraph) return null;
+  if (attachment.gmailAttachment) {
+    if (!window.MailGmail) return null;
     try {
-      return await window.MailGraph.fetchAttachmentFile(attachment);
+      return await window.MailGmail.fetchAttachmentFile(attachment);
     } catch (error) {
-      console.warn("Outlook attachment could not be downloaded:", error);
+      console.warn("Gmail attachment could not be downloaded:", error);
       if (typeof showSyncToast === "function") {
-        showSyncToast("That Outlook attachment could not be downloaded", "warning");
+        showSyncToast("That Gmail attachment could not be downloaded", "warning");
       }
       return null;
     }

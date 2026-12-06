@@ -33,11 +33,11 @@ let mailCompose = { id: null, remoteDraftId: null, provider: "local", attachment
 let mailWasSidebarCollapsed = false;
 let mailFoldersPending = false;
 
-function mailGraphReady() {
+function mailGmailReady() {
   return !!(
-    window.MailGraph &&
-    typeof window.MailGraph.isConnected === "function" &&
-    window.MailGraph.isConnected()
+    window.MailGmail &&
+    typeof window.MailGmail.isConnected === "function" &&
+    window.MailGmail.isConnected()
   );
 }
 
@@ -70,7 +70,7 @@ function mailUpdateRailBadge() {
     });
     return;
   }
-  if (!mailGraphReady() && (!mailState.loaded || mailState.key !== mailStoreKey())) mailLoad();
+  if (!mailGmailReady() && (!mailState.loaded || mailState.key !== mailStoreKey())) mailLoad();
   const unread = mailTotalUnread();
   badges.forEach((badge) => {
     badge.textContent = unread > 99 ? "99+" : String(unread);
@@ -106,42 +106,42 @@ function mailRenderFolders() {
   });
 
   const me = mailMe();
-  const graphAccount = mailGraphReady() ? window.MailGraph.account() : null;
+  const gmailAccount = mailGmailReady() ? window.MailGmail.account() : null;
   const avatar = $("mailAccountAvatar");
   const email = $("mailAccountEmail");
   if (avatar) avatar.textContent = mailAvatarInitial();
-  if (email) email.textContent = (graphAccount && graphAccount.email) || me.email;
+  if (email) email.textContent = (gmailAccount && gmailAccount.email) || me.email;
 }
 
 function mailRenderConnection() {
   const box = $("mailConnection");
   if (!box) return;
-  if (!window.MailGraph) {
+  if (!window.MailGmail) {
     box.innerHTML = `<div class="mail-connection-card"><strong>Mail unavailable</strong><span>The mail provider script did not load.</span></div>`;
     return;
   }
-  if (mailGraphReady()) {
-    const account = window.MailGraph.account() || {};
-    const folderState = window.MailGraph.folderState(mailActiveFolder);
-    const syncError = window.MailGraph.foldersError() || folderState.error || "";
-    const loading = !window.MailGraph.foldersLoaded() || (folderState.loading && !folderState.loaded);
+  if (mailGmailReady()) {
+    const account = window.MailGmail.account() || {};
+    const folderState = window.MailGmail.folderState(mailActiveFolder);
+    const syncError = window.MailGmail.foldersError() || folderState.error || "";
+    const loading = !window.MailGmail.foldersLoaded() || (folderState.loading && !folderState.loaded);
     box.innerHTML = `<div class="mail-connection-card connected">
-      <div class="mail-connection-line"><span class="mail-connection-dot"></span><strong>Outlook</strong><span class="mail-connection-state">Connected</span></div>
-      <span class="mail-connection-email">${escapeHtml(account.email || account.name || "Microsoft 365")}</span>
+      <div class="mail-connection-line"><span class="mail-connection-dot"></span><strong>Gmail</strong><span class="mail-connection-state">Connected</span></div>
+      <span class="mail-connection-email">${escapeHtml(account.email || account.name || "Google Account")}</span>
       ${loading ? `<span class="mail-connection-sync">Syncing messages…</span>` : ""}
       ${syncError ? `<span class="mail-connection-error">${escapeHtml(syncError)}</span>` : ""}
       <div class="mail-connection-actions">
-        <button id="mailGraphRefreshBtn" class="mail-mini-btn" type="button">Refresh</button>
-        <button id="mailGraphDisconnectBtn" class="mail-mini-btn" type="button">Disconnect</button>
+        <button id="mailGmailRefreshBtn" class="mail-mini-btn" type="button">Refresh</button>
+        <button id="mailGmailDisconnectBtn" class="mail-mini-btn" type="button">Disconnect</button>
       </div>
     </div>`;
-    const refresh = $("mailGraphRefreshBtn");
+    const refresh = $("mailGmailRefreshBtn");
     if (refresh) refresh.addEventListener("click", mailRefreshMailbox);
-    const disconnect = $("mailGraphDisconnectBtn");
+    const disconnect = $("mailGmailDisconnectBtn");
     if (disconnect) {
       disconnect.addEventListener("click", () => {
-        if (!window.confirm("Disconnect Outlook? Mail goes back to the local demo mailbox.")) return;
-        window.MailGraph.disconnect();
+        if (!window.confirm("Disconnect Gmail? Mail goes back to the local demo mailbox.")) return;
+        window.MailGmail.disconnect();
         mailActiveMessageId = null;
         mailActiveFolder = "inbox";
         mailRenderAll();
@@ -149,19 +149,19 @@ function mailRenderConnection() {
     }
     return;
   }
-  const needsSetup = window.MailGraph.needsSetup();
+  const needsSetup = window.MailGmail.needsSetup();
   box.innerHTML = `<div class="mail-connection-card">
     <div class="mail-connection-line"><span class="mail-connection-dot local"></span><strong>Local mailbox</strong></div>
-    <span class="mail-connection-email">No mail server connected — messages stay in this browser.</span>
+    <span class="mail-connection-email">No Gmail account connected — messages stay in this browser.</span>
     <div class="mail-connection-actions">
-      <button id="mailGraphConnectBtn" class="mail-mini-btn primary" type="button">${needsSetup ? "Set up Outlook" : "Connect Outlook"}</button>
-      <button id="mailGraphSetupBtn" class="mail-mini-btn" type="button">Setup</button>
+      <button id="mailGmailConnectBtn" class="mail-mini-btn primary" type="button">${needsSetup ? "Set up Gmail" : "Connect Gmail"}</button>
+      <button id="mailGmailSetupBtn" class="mail-mini-btn" type="button">Setup</button>
     </div>
   </div>`;
-  const connect = $("mailGraphConnectBtn");
-  if (connect) connect.addEventListener("click", () => mailGraphConnectFlow());
-  const setup = $("mailGraphSetupBtn");
-  if (setup) setup.addEventListener("click", mailOpenGraphSetup);
+  const connect = $("mailGmailConnectBtn");
+  if (connect) connect.addEventListener("click", () => mailGmailConnectFlow());
+  const setup = $("mailGmailSetupBtn");
+  if (setup) setup.addEventListener("click", mailOpenGmailSetup);
 }
 
 function mailRenderToolbar() {
@@ -170,13 +170,13 @@ function mailRenderToolbar() {
   const sub = $("mailFolderSub");
   if (title) title.textContent = folder ? folder.label : "Mail";
   const messages = mailFolderMessages(mailActiveFolder);
-  const graphState = mailGraphReady() ? window.MailGraph.folderState(mailActiveFolder) : null;
-  const meta = mailGraphReady() ? window.MailGraph.folderMeta(mailActiveFolder) : null;
+  const gmailState = mailGmailReady() ? window.MailGmail.folderState(mailActiveFolder) : null;
+  const meta = mailGmailReady() ? window.MailGmail.folderMeta(mailActiveFolder) : null;
   const total = meta ? meta.total : messages.length;
   const unread = meta ? meta.unread : messages.filter((message) => !message.read).length;
   if (sub) {
-    if (graphState && !graphState.error && !graphState.loaded) sub.textContent = "Loading messages…";
-    else if (graphState && graphState.error && !graphState.loaded) sub.textContent = "Could not load this folder";
+    if (gmailState && !gmailState.error && !gmailState.loaded) sub.textContent = "Loading messages…";
+    else if (gmailState && gmailState.error && !gmailState.loaded) sub.textContent = "Could not load this folder";
     else if (total) {
       sub.textContent = `${total} message${total === 1 ? "" : "s"}${
         unread ? ` · ${unread} unread` : ""
@@ -191,23 +191,23 @@ function mailRenderToolbar() {
     markAll.classList.toggle("hidden", !canMark);
   }
   const refresh = $("mailRefreshBtn");
-  if (refresh) refresh.classList.toggle("hidden", !mailGraphReady());
+  if (refresh) refresh.classList.toggle("hidden", !mailGmailReady());
 }
 
 async function mailRefreshMailbox() {
-  if (!mailGraphReady()) return;
-  const button = $("mailGraphRefreshBtn") || $("mailRefreshBtn");
+  if (!mailGmailReady()) return;
+  const button = $("mailGmailRefreshBtn") || $("mailRefreshBtn");
   if (button) button.disabled = true;
   const folder = mailActiveFolder;
   try {
     await Promise.all([
-      window.MailGraph.ensureFolders(true),
-      window.MailGraph.ensureFolder(folder, true),
+      window.MailGmail.ensureFolders(true),
+      window.MailGmail.ensureFolder(folder, true),
     ]);
     if (mailActiveMessageId) {
       const message = mailFind(mailActiveMessageId);
-      if (message && message.graphMessage && !message.bodyLoaded) {
-        await window.MailGraph.hydrate(message).catch(() => {});
+      if (message && message.gmailMessage && !message.bodyLoaded) {
+        await window.MailGmail.hydrate(message).catch(() => {});
       }
     }
     if (typeof showSyncToast === "function") showSyncToast("Mailbox refreshed", "success");
@@ -220,10 +220,10 @@ async function mailRefreshMailbox() {
 }
 
 function mailEnsureMailbox() {
-  if (!mailGraphReady()) return;
-  if (!window.MailGraph.foldersLoaded() && !window.MailGraph.foldersError() && !mailFoldersPending) {
+  if (!mailGmailReady()) return;
+  if (!window.MailGmail.foldersLoaded() && !window.MailGmail.foldersError() && !mailFoldersPending) {
     mailFoldersPending = true;
-    window.MailGraph.ensureFolders()
+    window.MailGmail.ensureFolders()
       .catch(() => {})
       .finally(() => {
         mailFoldersPending = false;
@@ -234,9 +234,9 @@ function mailEnsureMailbox() {
         }
       });
   }
-  const folderState = window.MailGraph.folderState(mailActiveFolder);
+  const folderState = window.MailGmail.folderState(mailActiveFolder);
   if (!folderState.loaded && !folderState.loading && !folderState.error) {
-    window.MailGraph.ensureFolder(mailActiveFolder)
+    window.MailGmail.ensureFolder(mailActiveFolder)
       .catch(() => {})
       .finally(() => {
         if (mailIsOpen()) mailRenderAll();
@@ -292,8 +292,8 @@ function mailListRow(message) {
   if (star) {
     star.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (message.graphMessage) {
-        window.MailGraph.setFlag(message, !message.starred);
+      if (message.gmailMessage) {
+        window.MailGmail.setFlag(message, !message.starred);
         return;
       }
       mailToggleStar(message.id);
@@ -311,16 +311,16 @@ function mailRenderList() {
   if (!list) return;
   const messages = mailFolderMessages(mailActiveFolder);
   list.innerHTML = "";
-  const graphState = mailGraphReady() ? window.MailGraph.folderState(mailActiveFolder) : null;
-  if (graphState && !graphState.loaded && !messages.length) {
+  const gmailState = mailGmailReady() ? window.MailGmail.folderState(mailActiveFolder) : null;
+  if (gmailState && !gmailState.loaded && !messages.length) {
     if (empty) {
       empty.classList.remove("hidden");
-      if (graphState.error) {
-        empty.innerHTML = `<span>Could not load this folder.</span><span class="mail-empty-error">${escapeHtml(graphState.error)}</span><button type="button" class="mail-mini-btn" id="mailFolderRetryBtn">Try again</button>`;
+      if (gmailState.error) {
+        empty.innerHTML = `<span>Could not load this folder.</span><span class="mail-empty-error">${escapeHtml(gmailState.error)}</span><button type="button" class="mail-mini-btn" id="mailFolderRetryBtn">Try again</button>`;
         const retry = $("mailFolderRetryBtn");
         if (retry) {
           retry.addEventListener("click", () => {
-            window.MailGraph.ensureFolder(mailActiveFolder, true).catch(() => {});
+            window.MailGmail.ensureFolder(mailActiveFolder, true).catch(() => {});
             mailRenderList();
           });
         }
@@ -385,7 +385,7 @@ async function mailOpenAttachmentInWord(attachment) {
 
 async function mailDownloadAttachmentFlow(attachment) {
   if (!attachment) return;
-  if (!attachment.graphAttachment) {
+  if (!attachment.gmailAttachment) {
     mailDownloadAttachment(attachment);
     return;
   }
@@ -453,14 +453,14 @@ function mailRenderReader() {
     actions.push(`<button class="mail-action-btn mail-danger-btn" id="mailDeleteBtn">${MAIL_ICONS.deleted}<span>Delete</span></button>`);
   }
 
-  const loading = !!(message.graphMessage && !message.bodyLoaded && !message.bodyError);
+  const loading = !!(message.gmailMessage && !message.bodyLoaded && !message.bodyError);
   const bodyHtml = loading
     ? `<div class="mail-reader-loading"><span class="mail-loading-dot"></span><span>Loading message…</span></div>`
     : message.bodyError
       ? `<div class="mail-reader-loading error"><strong>Could not load this message</strong><span>${escapeHtml(message.bodyError)}</span><button type="button" class="mail-mini-btn" id="mailReaderRetryBtn">Try again</button></div>`
       : mailSafeHtml(message.body || "<p><br></p>");
-  const footer = mailGraphReady()
-    ? "Synced with Outlook · changes are saved to your mailbox."
+  const footer = mailGmailReady()
+    ? "Synced with Gmail · changes are saved to your mailbox."
     : "Saved in this browser only — no mail server is connected.";
 
   reader.innerHTML = `
@@ -503,8 +503,8 @@ function mailRenderReader() {
   const star = $("mailReaderStarBtn");
   if (star) {
     star.addEventListener("click", () => {
-      if (message.graphMessage) {
-        window.MailGraph.setFlag(message, !message.starred);
+      if (message.gmailMessage) {
+        window.MailGmail.setFlag(message, !message.starred);
         return;
       }
       mailToggleStar(message.id);
@@ -519,7 +519,7 @@ function mailRenderReader() {
   if (noteBtn) noteBtn.addEventListener("click", () => mailMessageToNote(message));
 
   const moveMessage = (folder, label) => {
-    if (message.graphMessage) window.MailGraph.move(message, folder);
+    if (message.gmailMessage) window.MailGmail.move(message, folder);
     else {
       mailMove(message.id, folder);
       mailPersist();
@@ -538,7 +538,7 @@ function mailRenderReader() {
   const foreverBtn = $("mailDeleteForeverBtn");
   if (foreverBtn) {
     foreverBtn.addEventListener("click", () => {
-      if (message.graphMessage) window.MailGraph.deleteMessage(message);
+      if (message.gmailMessage) window.MailGmail.deleteMessage(message);
       else {
         mailRemove(message.id);
         mailPersist();
@@ -554,7 +554,7 @@ function mailRenderReader() {
       message.bodyError = "";
       message.hydrating = null;
       mailRenderReader();
-      window.MailGraph.hydrate(message)
+      window.MailGmail.hydrate(message)
         .then(() => {
           if (mailIsOpen() && mailActiveMessageId === message.id) mailRenderReader();
         })
@@ -576,8 +576,8 @@ function mailRenderReader() {
     });
   });
 
-  if (message.graphMessage && !message.bodyLoaded && !message.bodyError && !message.hydrating) {
-    window.MailGraph.hydrate(message)
+  if (message.gmailMessage && !message.bodyLoaded && !message.bodyError && !message.hydrating) {
+    window.MailGmail.hydrate(message)
       .then(() => {
         if (mailIsOpen() && mailActiveMessageId === message.id) mailRenderReader();
       })
@@ -587,14 +587,14 @@ function mailRenderReader() {
   }
 }
 
-window.mailGraphDidChange = function () {
+window.mailGmailDidChange = function () {
   if (!currentUser) return;
   if (mailIsOpen()) mailRenderAll();
   else mailUpdateRailBadge();
 };
 
 function mailRenderAll() {
-  if (!mailGraphReady() && !mailLoad()) return;
+  if (!mailGmailReady() && !mailLoad()) return;
   mailRenderFolders();
   mailRenderConnection();
   mailRenderToolbar();
@@ -622,8 +622,8 @@ async function mailOpenMessage(id) {
   }
   mailActiveMessageId = id;
   if (!message.read) {
-    if (message.graphMessage) {
-      window.MailGraph.markRead(message, true);
+    if (message.gmailMessage) {
+      window.MailGmail.markRead(message, true);
     } else {
       message.read = true;
       mailPersist();
@@ -641,7 +641,7 @@ async function mailOpenMessage(id) {
 function mailOpen(folder) {
   const app = $("app");
   if (!app) return;
-  if (!mailGraphReady()) mailLoad();
+  if (!mailGmailReady()) mailLoad();
   if (typeof window.closeWordEditor === "function" && window.WordEditor && window.WordEditor.isOpen()) {
     window.closeWordEditor();
   }
@@ -725,8 +725,8 @@ window.MailApp = {
 
 async function mailMessageToTask(message) {
   if (typeof addTask !== "function") return;
-  if (message.graphMessage && !message.bodyLoaded) {
-    await window.MailGraph.hydrate(message).catch(() => {});
+  if (message.gmailMessage && !message.bodyLoaded) {
+    await window.MailGmail.hydrate(message).catch(() => {});
   }
   const event = mailEventInfo(message);
   const title = (event && event.title) || message.subject || "Email";
@@ -757,8 +757,8 @@ async function mailMessageToTask(message) {
 }
 
 async function mailMessageToNote(message) {
-  if (message.graphMessage && !message.bodyLoaded) {
-    await window.MailGraph.hydrate(message).catch(() => {});
+  if (message.gmailMessage && !message.bodyLoaded) {
+    await window.MailGmail.hydrate(message).catch(() => {});
   }
   if (window.WordEditor && typeof window.WordEditor.openNote === "function") {
     window.WordEditor.openNote(message.subject || "Mail note", mailNoteHtml(message));
@@ -820,18 +820,18 @@ function mailComposeSetBusy(busy, label) {
 async function mailComposeOpen(draft) {
   const overlay = $("mailComposeOverlay");
   if (!overlay) return;
-  if (draft && draft.graphMessage && !draft.bodyLoaded) {
+  if (draft && draft.gmailMessage && !draft.bodyLoaded) {
     try {
-      await window.MailGraph.hydrate(draft);
+      await window.MailGmail.hydrate(draft);
     } catch (error) {
       return;
     }
   }
-  const graphDraft = !!(draft && draft.graphMessage);
+  const gmailDraft = !!(draft && draft.gmailMessage);
   mailCompose = {
-    id: graphDraft ? null : draft ? draft.id : null,
-    remoteDraftId: graphDraft ? draft.id : null,
-    provider: mailUsingGraph() ? "graph" : "local",
+    id: gmailDraft ? null : draft ? draft.id : null,
+    remoteDraftId: gmailDraft ? draft.gmailDraftId || draft.id : null,
+    provider: mailUsingGmail() ? "gmail" : "local",
     attachments: draft ? [...(draft.attachments || [])] : [],
     busy: false,
   };
@@ -841,8 +841,8 @@ async function mailComposeOpen(draft) {
   $("mailComposeBody").value = draft ? mailPlainText(draft.body) : "";
   const hint = $("mailComposeHint");
   if (hint) {
-    hint.textContent = mailCompose.provider === "graph"
-      ? "Outlook accepts up to 3 MB of attachments per message."
+    hint.textContent = mailCompose.provider === "gmail"
+      ? "Gmail accepts up to 10 MB of attachments per message."
       : ".docx, .txt, .md and more — open them in Word later";
   }
   mailComposeShowError("");
@@ -866,19 +866,19 @@ async function mailComposeSaveDraft(showToast) {
   const snapshot = mailComposeSnapshot();
   const empty = !snapshot.to && !snapshot.subject && !snapshot.body.trim() && !snapshot.attachments.length;
 
-  if (mailCompose.provider === "graph") {
+  if (mailCompose.provider === "gmail") {
     if (mailCompose.busy) return false;
     if (empty) {
       if (mailCompose.remoteDraftId) {
         const id = mailCompose.remoteDraftId;
         mailCompose.remoteDraftId = null;
-        await window.MailGraph.deleteDraft(id);
+        await window.MailGmail.deleteDraft(id);
       }
       return false;
     }
     mailComposeSetBusy(true);
     try {
-      const saved = await window.MailGraph.saveDraft({
+      const saved = await window.MailGmail.saveDraft({
         to: snapshot.to,
         subject: snapshot.subject,
         bodyHtml: mailTextToHtml(snapshot.body),
@@ -891,10 +891,10 @@ async function mailComposeSaveDraft(showToast) {
       mailComposeRenderAttachments();
       mailComposeShowError("");
       if (mailIsOpen()) mailRenderAll();
-      if (showToast && typeof showSyncToast === "function") showSyncToast("Draft saved to Outlook", "success");
+      if (showToast && typeof showSyncToast === "function") showSyncToast("Draft saved to Gmail", "success");
       return true;
     } catch (error) {
-      mailComposeShowError((error && error.message) || "Could not save the draft to Outlook.");
+      mailComposeShowError((error && error.message) || "Could not save the draft to Gmail.");
       return false;
     } finally {
       mailComposeSetBusy(false);
@@ -941,10 +941,10 @@ async function mailComposeClose(options = {}) {
   if (options.save) {
     const saved = await mailComposeSaveDraft(false);
     if (hadContent && !saved) return;
-  } else if (mailCompose.provider === "graph" && mailCompose.remoteDraftId) {
+  } else if (mailCompose.provider === "gmail" && mailCompose.remoteDraftId) {
     const id = mailCompose.remoteDraftId;
     mailCompose.remoteDraftId = null;
-    await window.MailGraph.deleteDraft(id);
+    await window.MailGmail.deleteDraft(id);
   } else if (mailCompose.id) {
     mailRemove(mailCompose.id);
     mailPersist();
@@ -972,10 +972,10 @@ async function mailComposeSend() {
     return;
   }
 
-  if (mailCompose.provider === "graph") {
+  if (mailCompose.provider === "gmail") {
     mailComposeSetBusy(true, "Sending…");
     try {
-      await window.MailGraph.send({
+      await window.MailGmail.send({
         to: addresses.join(", "),
         subject: snapshot.subject,
         bodyHtml: mailTextToHtml(snapshot.body),
@@ -987,9 +987,9 @@ async function mailComposeSend() {
       mailActiveFolder = "sent";
       mailActiveMessageId = null;
       mailRenderAll();
-      if (typeof showSyncToast === "function") showSyncToast("Message sent with Outlook", "success");
+      if (typeof showSyncToast === "function") showSyncToast("Message sent with Gmail", "success");
     } catch (error) {
-      mailComposeShowError((error && error.message) || "Outlook could not send that message.");
+      mailComposeShowError((error && error.message) || "Gmail could not send that message.");
     } finally {
       mailComposeSetBusy(false);
     }
@@ -1037,7 +1037,7 @@ function mailBindCompose() {
       try {
         const attachment = await mailAttachmentFromFile(
           file,
-          mailCompose.provider === "graph" ? 3 * 1024 * 1024 : undefined
+          mailCompose.provider === "gmail" ? 10 * 1024 * 1024 : undefined
         );
         mailCompose.attachments.push(attachment);
         mailComposeRenderAttachments();
@@ -1058,29 +1058,32 @@ function mailBindCompose() {
   });
 }
 
-// ---------- Outlook connection ----------
-function mailGraphConnectFlow() {
-  if (!window.MailGraph) {
-    if (typeof showSyncToast === "function") showSyncToast("The Outlook connector is still loading — try again", "warning");
+// ---------- Gmail connection ----------
+function mailGmailConnectFlow() {
+  if (!window.MailGmail) {
+    if (typeof showSyncToast === "function") showSyncToast("The Gmail connector is still loading — try again", "warning");
     return;
   }
-  if (window.MailGraph.needsSetup()) {
-    mailOpenGraphSetup();
+  if (window.MailGmail.needsSetup()) {
+    mailOpenGmailSetup();
     return;
   }
-  window.MailGraph.connect().then((result) => {
-    if (result && result.needsSetup) mailOpenGraphSetup();
+  window.MailGmail.connect().then((result) => {
+    if (result && result.needsSetup) mailOpenGmailSetup();
+    else if (result && result.error && typeof showSyncToast === "function") {
+      showSyncToast(result.error, "warning");
+    }
   });
 }
 
-function mailOpenGraphSetup() {
-  const overlay = $("mailGraphSetupOverlay");
+function mailOpenGmailSetup() {
+  const overlay = $("mailGmailSetupOverlay");
   if (!overlay) return;
-  const input = $("mailGraphClientId");
-  if (input) input.value = window.MailGraph ? window.MailGraph.clientId() || "" : "";
-  const redirect = $("mailGraphRedirectUri");
-  if (redirect && window.MailGraph) redirect.textContent = window.MailGraph.redirectUri();
-  const error = $("mailGraphSetupError");
+  const input = $("mailGmailClientId");
+  if (input) input.value = window.MailGmail ? window.MailGmail.clientId() || "" : "";
+  const redirect = $("mailGmailOriginUri");
+  if (redirect && window.MailGmail) redirect.textContent = window.MailGmail.origin();
+  const error = $("mailGmailSetupError");
   if (error) {
     error.textContent = "";
     error.classList.add("hidden");
@@ -1091,60 +1094,63 @@ function mailOpenGraphSetup() {
   });
 }
 
-function mailCloseGraphSetup() {
-  const overlay = $("mailGraphSetupOverlay");
+function mailCloseGmailSetup() {
+  const overlay = $("mailGmailSetupOverlay");
   if (overlay) overlay.classList.add("hidden");
 }
 
-function mailSaveGraphSetup() {
-  if (!window.MailGraph) return;
-  const input = $("mailGraphClientId");
-  const error = $("mailGraphSetupError");
+function mailSaveGmailSetup() {
+  if (!window.MailGmail) return;
+  const input = $("mailGmailClientId");
+  const error = $("mailGmailSetupError");
   const value = input ? input.value.trim() : "";
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+  if (!/^\d+(?:-[A-Za-z0-9_-]+)?\.apps\.googleusercontent\.com$/.test(value)) {
     if (error) {
-      error.textContent = "Paste the Application (client) ID from Microsoft Entra — it looks like 00000000-0000-0000-0000-000000000000.";
+      error.textContent = "Paste the OAuth 2.0 Client ID from Google Cloud — it ends with .apps.googleusercontent.com.";
       error.classList.remove("hidden");
     }
     if (input) input.focus();
     return;
   }
-  window.MailGraph.setClientId(value);
-  mailCloseGraphSetup();
-  window.MailGraph.connect().then((result) => {
-    if (result && result.needsSetup) mailOpenGraphSetup();
+  window.MailGmail.setClientId(value);
+  mailCloseGmailSetup();
+  window.MailGmail.connect().then((result) => {
+    if (result && result.needsSetup) mailOpenGmailSetup();
+    else if (result && result.error && typeof showSyncToast === "function") {
+      showSyncToast(result.error, "warning");
+    }
   });
 }
 
-async function mailCopyGraphRedirect() {
-  if (!window.MailGraph) return;
-  const value = window.MailGraph.redirectUri();
+async function mailCopyGmailOrigin() {
+  if (!window.MailGmail) return;
+  const value = window.MailGmail.origin();
   try {
     await navigator.clipboard.writeText(value);
-    if (typeof showSyncToast === "function") showSyncToast("Redirect URI copied", "success");
+    if (typeof showSyncToast === "function") showSyncToast("JavaScript origin copied", "success");
   } catch (error) {
-    if (typeof showSyncToast === "function") showSyncToast("Select the redirect URI and copy it", "warning");
+    if (typeof showSyncToast === "function") showSyncToast("Select the JavaScript origin and copy it", "warning");
   }
 }
 
-function mailBindGraphSetup() {
-  const overlay = $("mailGraphSetupOverlay");
+function mailBindGmailSetup() {
+  const overlay = $("mailGmailSetupOverlay");
   if (!overlay) return;
-  const cancel = $("mailGraphSetupCancel");
-  if (cancel) cancel.addEventListener("click", mailCloseGraphSetup);
-  const close = $("mailGraphSetupClose");
-  if (close) close.addEventListener("click", mailCloseGraphSetup);
-  const save = $("mailGraphSetupSave");
-  if (save) save.addEventListener("click", mailSaveGraphSetup);
-  const copy = $("mailGraphCopyRedirect");
-  if (copy) copy.addEventListener("click", mailCopyGraphRedirect);
+  const cancel = $("mailGmailSetupCancel");
+  if (cancel) cancel.addEventListener("click", mailCloseGmailSetup);
+  const close = $("mailGmailSetupClose");
+  if (close) close.addEventListener("click", mailCloseGmailSetup);
+  const save = $("mailGmailSetupSave");
+  if (save) save.addEventListener("click", mailSaveGmailSetup);
+  const copy = $("mailGmailCopyOrigin");
+  if (copy) copy.addEventListener("click", mailCopyGmailOrigin);
   overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) mailCloseGraphSetup();
+    if (event.target === overlay) mailCloseGmailSetup();
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !overlay.classList.contains("hidden")) {
       event.preventDefault();
-      mailCloseGraphSetup();
+      mailCloseGmailSetup();
     }
   });
 }
@@ -1178,8 +1184,8 @@ function mailBindGraphSetup() {
   const markAll = $("mailMarkAllReadBtn");
   if (markAll) {
     markAll.addEventListener("click", async () => {
-      if (mailGraphReady()) {
-        const count = await window.MailGraph.markAllRead(mailActiveFolder);
+      if (mailGmailReady()) {
+        const count = await window.MailGmail.markAllRead(mailActiveFolder);
         if (count && typeof showSyncToast === "function") showSyncToast("Folder marked read", "success");
         return;
       }
@@ -1233,6 +1239,6 @@ function mailBindGraphSetup() {
   }
 
   mailBindCompose();
-  mailBindGraphSetup();
+  mailBindGmailSetup();
   mailUpdateRailBadge();
 })();

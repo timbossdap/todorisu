@@ -3,8 +3,8 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 // Bump together with sw.js CACHE/V and the ?v= in index.html. Settings shows
 // this number, so a screenshot always says which build produced a message and
 // an old cached build cannot pass for a new one.
-const APP_BUILD = "39";
-// Optional: paste a Microsoft Entra Application (client) ID here to ship a
-// preconfigured Outlook connection. Users can also enter it in Mail → Setup,
-// which is stored in their own browser. Never put a client secret here.
-const MICROSOFT_CLIENT_ID = "";
+const APP_BUILD = "40";
+// Optional: paste a Google OAuth 2.0 Client ID here to ship a preconfigured
+// Gmail connection. Users can also enter it in Mail → Setup, which is stored
+// in their own browser. Never put a client secret here.
+const GOOGLE_CLIENT_ID = "";

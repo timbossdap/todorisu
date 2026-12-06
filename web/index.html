@@ -7,8 +7,9 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=39" />
-<script src="theme.js?v=39"></script>
+<link rel="stylesheet" href="style.css?v=40" />
+<script src="theme.js?v=40"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
@@ -704,37 +705,37 @@
     </div>
   </div>
 
-  <!-- OUTLOOK CONNECTION SETUP -->
-  <div id="mailGraphSetupOverlay" class="mail-compose-overlay hidden">
-    <div class="mail-compose-card mail-setup-card" role="dialog" aria-modal="true" aria-labelledby="mailGraphSetupHeading">
+  <!-- GMAIL CONNECTION SETUP -->
+  <div id="mailGmailSetupOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card mail-setup-card" role="dialog" aria-modal="true" aria-labelledby="mailGmailSetupHeading">
       <div class="mail-compose-head">
-        <h2 id="mailGraphSetupHeading">Connect Outlook</h2>
-        <button id="mailGraphSetupClose" class="mail-compose-close" title="Close" aria-label="Close">
+        <h2 id="mailGmailSetupHeading">Connect Gmail</h2>
+        <button id="mailGmailSetupClose" class="mail-compose-close" title="Close" aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
       <div class="mail-compose-fields">
-        <p class="mail-setup-intro">Mail can sync a real Outlook or Microsoft 365 mailbox through Microsoft Graph. The app talks to Microsoft directly from this page; no mail server is involved.</p>
+        <p class="mail-setup-intro">Mail can sync a real Gmail or Google Workspace mailbox through the Gmail API. The app talks to Google directly from this page; no mail server is involved.</p>
         <ol class="mail-setup-steps">
-          <li>Open <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra app registrations</a> and create an app (or open an existing one). Choose the account types you need; <strong>Accounts in any organizational directory and personal Microsoft accounts</strong> covers both Outlook.com and work mail.</li>
-          <li>Add a <strong>Single-page application</strong> platform with this exact redirect URI:
-            <div class="mail-setup-uri"><code id="mailGraphRedirectUri"></code><button id="mailGraphCopyRedirect" class="mail-mini-btn" type="button">Copy</button></div>
+          <li>Open the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create or select a project, and click <strong>Enable</strong> for the Gmail API.</li>
+          <li>On the <a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener">OAuth consent screen</a>, choose <strong>External</strong> (or Internal for a Workspace domain), add the scopes <code>gmail.modify</code>, <code>userinfo.email</code> and <code>userinfo.profile</code>, and add your address as a test user while the app is in Testing.</li>
+          <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → <strong>Create credentials</strong> → <strong>OAuth client ID</strong> → <strong>Web application</strong>. Under <strong>Authorized JavaScript origins</strong>, add this exact origin (no path):
+            <div class="mail-setup-uri"><code id="mailGmailOriginUri"></code><button id="mailGmailCopyOrigin" class="mail-mini-btn" type="button">Copy</button></div>
           </li>
-          <li>Under <strong>API permissions</strong>, add Microsoft Graph <strong>delegated</strong> permissions <code>Mail.ReadWrite</code>, <code>Mail.Send</code> and <code>User.Read</code> (offline access is requested automatically). Grant consent if your tenant requires it.</li>
-          <li>Copy the <strong>Application (client) ID</strong> from the app's Overview page and paste it below. No client secret is needed.</li>
+          <li>Copy the <strong>OAuth 2.0 Client ID</strong> (it ends with <code>.apps.googleusercontent.com</code>) and paste it below. No client secret is needed.</li>
         </ol>
-        <p class="mail-setup-note"><strong>Using a school or work account?</strong> Sign in with that account on Microsoft's page when Connect opens. If your school blocks new apps or user consent, Microsoft shows <em>Need admin approval</em> (or <code>AADSTS65001</code>): ask your IT admin to grant consent for the delegated Graph permissions above. If you can't create an app registration with the school account, register it with a personal Microsoft account using the multi-tenant account type — then sign in with the school account here.</p>
+        <p class="mail-setup-note"><strong>Using a school or work Google account?</strong> Sign in with that account when Google asks. You can create the Cloud project and OAuth client with a personal Google account; it can still authorize a school mailbox if IT allows the app. If your Workspace admin blocks third-party apps, Google returns <em>Access blocked</em> (<code>admin_policy_enforced</code> or <code>access_denied</code>): ask IT to allow this OAuth client and the Gmail scopes above. If the consent screen is still in Testing, only the test users you added can connect. Publishing an External app with the Gmail scope requires Google's verification review, so for personal use keeping it in Testing is usually easier.</p>
         <label class="mail-compose-field">
-          <span>Client ID</span>
-          <input id="mailGraphClientId" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" />
+          <span>OAuth 2.0 Client ID</span>
+          <input id="mailGmailClientId" type="text" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false" />
         </label>
-        <p id="mailGraphSetupError" class="mail-compose-error hidden"></p>
-        <p class="mail-setup-note">This uses the Microsoft identity platform with PKCE. Your password is only entered on Microsoft's sign-in page. Disconnect any time from the Mail sidebar.</p>
+        <p id="mailGmailSetupError" class="mail-compose-error hidden"></p>
+        <p class="mail-setup-note">Google sign-in opens in a small window. Your password is only entered on Google's page, and the app never sees it. Disconnect any time from the Mail sidebar.</p>
       </div>
       <div class="mail-compose-foot">
-        <button id="mailGraphSetupCancel" class="btn-ghost" type="button">Cancel</button>
+        <button id="mailGmailSetupCancel" class="btn-ghost" type="button">Cancel</button>
         <div class="mail-compose-foot-right">
-          <button id="mailGraphSetupSave" class="btn-primary" type="button">Connect</button>
+          <button id="mailGmailSetupSave" class="btn-primary" type="button">Connect</button>
         </div>
       </div>
     </div>
@@ -1980,7 +1981,7 @@
   </div>
 </div>
 
-<script src="config.js?v=39"></script>
+<script src="config.js?v=40"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -1988,30 +1989,30 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=39"></script>
-<script src="js/calendar-manager.js?v=39"></script>
-<script src="js/date-utils.js?v=39"></script>
-<script src="js/notifications.js?v=39"></script>
-<script src="js/tasks-data.js?v=39"></script>
-<script src="js/date-picker.js?v=39"></script>
-<script src="js/smart-input.js?v=39"></script>
-<script src="js/task-edit.js?v=39"></script>
-<script src="js/view-upcoming.js?v=39"></script>
-<script src="js/view-standard.js?v=39"></script>
-<script src="js/view-filters.js?v=39"></script>
-<script src="js/view-reporting.js?v=39"></script>
-<script src="js/render-core.js?v=39"></script>
-<script src="js/nav-controls.js?v=39"></script>
-<script src="js/device-pairing.js?v=39"></script>
-<script src="js/profile-settings.js?v=39"></script>
-<script src="js/sidebar.js?v=39"></script>
-  <script src="js/mail-data.js?v=39"></script>
-  <script src="js/mail-graph.js?v=39"></script>
-  <script src="js/mail.js?v=39"></script>
-<script src="js/search.js?v=39"></script>
-<script src="js/word-editor.js?v=39"></script>
-<script src="js/export.js?v=39"></script>
-<script src="js/keyboard-shortcuts.js?v=39"></script>
-<script src="js/auth.js?v=39"></script>
+<script src="js/state.js?v=40"></script>
+<script src="js/calendar-manager.js?v=40"></script>
+<script src="js/date-utils.js?v=40"></script>
+<script src="js/notifications.js?v=40"></script>
+<script src="js/tasks-data.js?v=40"></script>
+<script src="js/date-picker.js?v=40"></script>
+<script src="js/smart-input.js?v=40"></script>
+<script src="js/task-edit.js?v=40"></script>
+<script src="js/view-upcoming.js?v=40"></script>
+<script src="js/view-standard.js?v=40"></script>
+<script src="js/view-filters.js?v=40"></script>
+<script src="js/view-reporting.js?v=40"></script>
+<script src="js/render-core.js?v=40"></script>
+<script src="js/nav-controls.js?v=40"></script>
+<script src="js/device-pairing.js?v=40"></script>
+<script src="js/profile-settings.js?v=40"></script>
+<script src="js/sidebar.js?v=40"></script>
+  <script src="js/mail-data.js?v=40"></script>
+  <script src="js/mail-gmail.js?v=40"></script>
+  <script src="js/mail.js?v=40"></script>
+<script src="js/search.js?v=40"></script>
+<script src="js/word-editor.js?v=40"></script>
+<script src="js/export.js?v=40"></script>
+<script src="js/keyboard-shortcuts.js?v=40"></script>
+<script src="js/auth.js?v=40"></script>
 </body>
 </html>
