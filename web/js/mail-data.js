@@ -9,6 +9,11 @@ const MAIL_STORE_PREFIX = "tasks_mail_v1_";
 const MAIL_SORT_KEY_PREFIX = "tasks_mail_sort_v1_";
 const MAIL_JUNK_THRESHOLD = 35;
 const MAIL_SORT_MODES = ["smart", "newest", "oldest", "unread"];
+// Login and account-security mail is moved out of the Inbox into its own
+// folder. The subjects below are specific enough for newsletters that merely
+// mention signing in to stay in the Inbox.
+const MAIL_LOGIN_SUBJECT =
+  /\b(security (alert|code|notice|activity)|verification code|verification link|verify (your )?(email|account|sign[- ]?in)|confirm your (email|account)|login (code|attempt|alert|link)|sign[- ]?in (alert|attempt|code|link|verification)|new (sign[- ]?in|login|device)|password (was |has been )?(reset|changed|updated)|reset your password|account (recovery|recovered|was recovered)|recovery (contact|code|email|phone|request)|2[- ]?step|two[- ]?factor|suspicious (sign[- ]?in|login|activity)|one[- ]?time (code|password)|authentication code|access code|otp)\b/i;
 const MAIL_JUNK_PHRASES = [
   "you have won",
   "claim your prize",
@@ -35,10 +40,44 @@ const MAIL_JUNK_PHRASES = [
   "viagra",
   "casino",
   "lottery",
+  "free picks",
+  "ends tomorrow",
+  "last chance",
+  "limited time",
+  "shop now",
+  "buy now",
+  "add to cart",
+  "coupon",
+  "promo code",
+  "discount",
+  "% off",
+  "save up to",
+  "free shipping",
+  "new arrivals",
+  "clearance",
+  "sale ends",
+  "deal of the day",
+  "exclusive offer",
+  "don't miss",
+  "unsubscribe",
+  "view in browser",
+  "newsletter",
+  "earn coins",
+  "coin pack",
+  "extra year",
+  "before it expires",
+  "special offer",
+  "today only",
+  "flash sale",
+  "free gift",
+  "voucher",
+  "limited offer",
+  "subscribe",
 ];
 const MAIL_MAX_ATTACHMENT_BYTES = 1100 * 1024;
 const MAIL_FOLDERS = [
   { id: "inbox", label: "Inbox" },
+  { id: "logins", label: "Logins" },
   { id: "drafts", label: "Drafts" },
   { id: "sent", label: "Sent" },
   { id: "deleted", label: "Deleted" },
@@ -501,13 +540,28 @@ function mailSetSortMode(mode) {
   return mode;
 }
 
+// Security alerts are account mail, not junk, even when they use urgent
+// wording or a no-reply sender.
+function mailIsLoginMessage(message) {
+  if (!message) return false;
+  if (message.folder === "sent" || message.folder === "drafts") return false;
+  if (message.gmailPromotions) return false;
+  return MAIL_LOGIN_SUBJECT.test(String(message.subject || ""));
+}
+
 // Deliberately conservative: a single marketing phrase or a no-reply sender is
 // not enough. Only a combination crosses the threshold and earns the badge or
-// the bottom slot in Smart sort.
+// the bottom slot in Smart sort. Gmail's own Promotions category and bulk
+// headers are strong ad signals, so they cross it on their own.
 function mailJunkScore(message) {
   if (!message) return 0;
   if (message.folder === "junk") return 100;
   if (message.folder === "sent" || message.folder === "drafts") return 0;
+  if (mailIsLoginMessage(message)) return 0;
+  if (message.gmailPromotions) return 100;
+  let score = 0;
+  if (message.listUnsubscribe) score += 20;
+  if (/bulk|list|junk/i.test(String(message.precedence || ""))) score += 15;
   const subject = String(message.subject || "");
   const lowerSubject = subject.toLowerCase();
   const from = String(message.fromEmail || "").toLowerCase();
@@ -515,13 +569,12 @@ function mailJunkScore(message) {
   const body =
     typeof message.body === "string" ? message.body.replace(/<[^>]*>/g, " ").slice(0, 2000) : "";
   const text = (lowerSubject + " " + preview + " " + body).toLowerCase();
-  let score = 0;
   MAIL_JUNK_PHRASES.forEach((phrase) => {
     if (text.includes(phrase)) score += 12;
   });
   const local = from.split("@")[0] || "";
   if (
-    /^(winner|winnings|promo|promotions?|marketing|offers?|deals?|prize|lottery|noreply|no-reply|mailer-daemon)$/.test(
+    /^(winner|winnings|promo|promotions?|marketing|offers?|deals?|prize|lottery|noreply|no-reply|mailer-daemon|newsletter|news|digest|hello|updates?|notifications?)$/.test(
       local
     )
   ) {
@@ -575,6 +628,16 @@ function mailFolderMessages(folder) {
   }
   if (mailUsingGmail()) return mailSortMessages(window.MailGmail.folderMessages(folder));
   if (mailGmailPending()) return [];
+  if (folder === "logins") {
+    return mailSortMessages(
+      mailLoad().filter((message) => message.folder === "inbox" && mailIsLoginMessage(message))
+    );
+  }
+  if (folder === "inbox") {
+    return mailSortMessages(
+      mailLoad().filter((message) => message.folder === "inbox" && !mailIsLoginMessage(message))
+    );
+  }
   return mailSortMessages(mailLoad().filter((message) => message.folder === folder));
 }
 
@@ -596,6 +659,7 @@ function mailFolderBadge(folder) {
   if (mailUsingGmail()) return window.MailGmail.folderBadge(folder);
   if (mailGmailPending()) return 0;
   if (folder === "inbox") return mailUnreadCount("inbox");
+  if (folder === "logins") return mailUnreadCount("logins");
   if (folder === "drafts") return mailFolderMessages("drafts").length;
   if (folder === "deleted") return mailFolderMessages("deleted").length;
   if (folder === "junk") return mailUnreadCount("junk");

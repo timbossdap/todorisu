@@ -5,6 +5,8 @@
 const MAIL_ICONS = {
   inbox:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>',
+  logins:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>',
   drafts:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>',
   sent:
@@ -29,6 +31,7 @@ const MAIL_ICONS = {
 
 let mailActiveFolder = "inbox";
 let mailActiveMessageId = null;
+let mailShowLikelyJunk = false;
 let mailCompose = { id: null, remoteDraftId: null, provider: "local", attachments: [], busy: false };
 let mailWasSidebarCollapsed = false;
 let mailFoldersPending = false;
@@ -524,14 +527,37 @@ function mailListRow(message) {
   return row;
 }
 
+function mailJunkNote(hidden) {
+  const note = document.createElement("button");
+  note.type = "button";
+  note.className = "mail-junk-note";
+  note.textContent = hidden ? `${hidden} likely junk hidden · Show` : "Hide likely junk";
+  note.title = hidden
+    ? "Show messages that look like ads or spam"
+    : "Hide messages that look like ads or spam";
+  note.addEventListener("click", () => {
+    mailShowLikelyJunk = !!hidden;
+    mailRenderList();
+  });
+  return note;
+}
+
 function mailRenderList() {
   const list = $("mailList");
   const empty = $("mailEmpty");
   if (!list) return;
-  const messages = mailFolderMessages(mailActiveFolder);
+  const allMessages = mailFolderMessages(mailActiveFolder);
+  const junkHideable = mailActiveFolder === "inbox" || mailActiveFolder === "all";
+  const junkCount = junkHideable
+    ? allMessages.filter((message) => mailIsLikelyJunk(message)).length
+    : 0;
+  const hiddenJunk = junkHideable && !mailShowLikelyJunk ? junkCount : 0;
+  const messages = hiddenJunk
+    ? allMessages.filter((message) => !mailIsLikelyJunk(message))
+    : allMessages;
   list.innerHTML = "";
   const gmailState = mailGmailReady() ? window.MailGmail.folderState(mailActiveFolder) : null;
-  if (mailGmailPending() && !messages.length) {
+  if (mailGmailPending() && !allMessages.length) {
     if (empty) {
       empty.classList.remove("hidden");
       empty.innerHTML = mailGmailRestoring()
@@ -540,7 +566,7 @@ function mailRenderList() {
     }
     return;
   }
-  if (gmailState && !gmailState.loaded && !messages.length) {
+  if (gmailState && !gmailState.loaded && !allMessages.length) {
     if (empty) {
       empty.classList.remove("hidden");
       if (gmailState.error) {
@@ -559,9 +585,12 @@ function mailRenderList() {
     return;
   }
   if (!messages.length) {
+    if (hiddenJunk) list.appendChild(mailJunkNote(hiddenJunk));
     if (empty) {
       empty.textContent =
-        mailActiveFolder === "drafts"
+        hiddenJunk
+          ? "Nothing here besides likely junk."
+          : mailActiveFolder === "drafts"
           ? "No drafts. New mail is saved here when you close it."
           : mailActiveFolder === "deleted"
           ? "Deleted is empty."
@@ -571,7 +600,11 @@ function mailRenderList() {
     return;
   }
   if (empty) empty.classList.add("hidden");
-  if (mailActiveFolder === "all" && gmailState && gmailState.errors) {
+  if (
+    (mailActiveFolder === "all" || mailActiveFolder === "logins") &&
+    gmailState &&
+    gmailState.errors
+  ) {
     const failed = Object.values(gmailState.errors).filter(Boolean);
     if (failed.length) {
       const note = document.createElement("div");
@@ -579,6 +612,9 @@ function mailRenderList() {
       note.textContent = "Some accounts could not load: " + failed.join(" · ");
       list.appendChild(note);
     }
+  }
+  if (junkHideable && (hiddenJunk || (mailShowLikelyJunk && junkCount))) {
+    list.appendChild(mailJunkNote(hiddenJunk));
   }
   messages.forEach((message) => list.appendChild(mailListRow(message)));
 }
@@ -699,12 +735,19 @@ function mailRenderReader() {
   const footer = mailGmailReady()
     ? "Synced with Gmail · changes are saved to your mailbox."
     : "Saved in this browser only — no mail server is connected.";
+  const readerFolderId =
+    mailActiveFolder === "all" || mailActiveFolder === "logins"
+      ? mailActiveFolder
+      : message.folder;
+  const readerFolder =
+    (MAIL_FOLDERS.find((folder) => folder.id === readerFolderId) || {}).label || "Mail";
+  const readerAccount = message.accountEmail ? " · " + message.accountEmail : "";
 
   reader.innerHTML = `
     <div class="mail-reader-head">
       <button class="mail-reader-back" id="mailReaderBackBtn" title="Back to messages">${MAIL_ICONS.back}<span>Back</span></button>
       <div class="mail-reader-topline">
-        <span class="mail-reader-folder">${escapeHtml((MAIL_FOLDERS.find((folder) => folder.id === message.folder) || {}).label || "Mail")}</span>
+        <span class="mail-reader-folder">${escapeHtml(readerFolder + readerAccount)}</span>
         <button class="mail-star-btn${message.starred ? " starred" : ""}" id="mailReaderStarBtn" title="${message.starred ? "Unstar" : "Star"}">
           ${MAIL_ICONS.star}
         </button>
@@ -883,10 +926,9 @@ async function mailOpenMessage(id) {
 async function mailOpenUnifiedMessage(message) {
   if (!window.MailGmail || typeof window.MailGmail.openUnified !== "function") return;
   if (message.folder === "drafts") return;
-  // Open the message where it lives: switch to its account and use that
-  // account's normal inbox from here on, so replies and actions are routed
-  // to the mailbox that owns it.
-  mailActiveFolder = "inbox";
+  // Stay in the merged list. The provider routes every action through the
+  // message's own account token, so reading it must not change the mailbox
+  // the rest of the app is using.
   let target = null;
   try {
     target = await window.MailGmail.openUnified(message);

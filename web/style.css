@@ -5976,6 +5976,20 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 .mail-sort-option:hover { background: var(--app-hover); color: var(--app-text-primary); }
 .mail-sort-option.active { color: var(--app-text-primary); }
 .mail-sort-option.active::after { content: "✓"; margin-left: auto; color: var(--app-primary); font-weight: 700; }
+.mail-junk-note {
+  width: calc(100% - 8px);
+  margin: 2px 4px 6px;
+  padding: 7px 9px;
+  border: 1px dashed var(--app-border-soft);
+  border-radius: 9px;
+  background: none;
+  color: var(--app-text-muted);
+  font: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.mail-junk-note:hover { background: var(--app-hover); color: var(--app-text-primary); }
 .mail-all-errors {
   margin: 2px 4px 6px;
   padding: 7px 9px;
