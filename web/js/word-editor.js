@@ -1045,7 +1045,6 @@ function wordOpenEditor() {
   document
     .querySelectorAll("#viewNavList .nav-item.active, #sidebar .project-item.active")
     .forEach((row) => row.classList.remove("active"));
-  $("wordNavBtn").classList.add("active");
   $("wordDrawerBackdrop").classList.add("hidden");
   $("sidebar").classList.remove("open");
 
@@ -1102,7 +1101,6 @@ function wordCloseEditor() {
   const app = $("app");
   app.classList.remove("word-open", "word-sidebar-open");
   $("wordDrawerBackdrop").classList.add("hidden");
-  $("wordNavBtn").classList.remove("active");
   $("sidebar").classList.remove("open");
   // Put the task view's own active row (and counts) back.
   if (typeof render === "function") render();
@@ -5288,11 +5286,19 @@ function wordRunAction(action, value) {
 
 // ---------- Runtime wiring ----------
 function wordWire() {
-  const navButton = $("wordNavBtn");
-  if (navButton) {
-    navButton.addEventListener("click", () => {
-      if (navButton.classList.contains("dragged")) return;
-      wordOpenEditor();
+  // The Word page carries the same three-icon app rail as the task page.
+  const railTasks = $("wordRailTasksBtn");
+  const railMail = $("wordRailMailBtn");
+  if (railTasks) {
+    railTasks.addEventListener("click", () => {
+      wordCloseEditor();
+      if (typeof switchToView === "function") switchToView("inbox", { label: "Tasks" });
+    });
+  }
+  if (railMail) {
+    railMail.addEventListener("click", () => {
+      wordCloseEditor();
+      if (window.MailApp && typeof window.MailApp.open === "function") window.MailApp.open();
     });
   }
 
@@ -5794,7 +5800,7 @@ function wordWire() {
       // The drawer is the task app: picking anything in it (Quick Add, Search,
       // a project, Settings) means leaving the page so the action is visible.
       // Clicking the Word row itself keeps the editor open.
-      if (!event.target.closest("#wordNavBtn")) wordCloseEditor();
+      wordCloseEditor();
     }
   });
 

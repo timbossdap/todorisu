@@ -61,17 +61,21 @@ function mailAvatarInitial() {
 }
 
 function mailUpdateRailBadge() {
-  const badge = $("railMailBadge");
-  if (!badge) return;
+  const badges = [$("railMailBadge"), $("wordRailMailBadge")].filter(Boolean);
+  if (!badges.length) return;
   if (!currentUser) {
-    badge.textContent = "";
-    badge.classList.add("hidden");
+    badges.forEach((badge) => {
+      badge.textContent = "";
+      badge.classList.add("hidden");
+    });
     return;
   }
   if (!mailGraphReady() && (!mailState.loaded || mailState.key !== mailStoreKey())) mailLoad();
   const unread = mailTotalUnread();
-  badge.textContent = unread > 99 ? "99+" : String(unread);
-  badge.classList.toggle("hidden", unread === 0);
+  badges.forEach((badge) => {
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.classList.toggle("hidden", unread === 0);
+  });
 }
 
 function mailRenderFolders() {
@@ -645,9 +649,8 @@ function mailOpen(folder) {
     mailWasSidebarCollapsed = app.classList.contains("sidebar-collapsed");
     app.dataset.mailWasCollapsed = mailWasSidebarCollapsed ? "1" : "0";
   }
-  app.classList.add("mail-open", "sidebar-compact");
+  app.classList.add("mail-open");
   app.classList.remove("sidebar-collapsed");
-  $("sidebar").classList.add("compact");
   $("sidebar").classList.remove("open");
   $("mailSidebar").classList.remove("hidden");
   $("mailMain").classList.remove("hidden");
@@ -668,9 +671,8 @@ function mailClose(options = {}) {
     if (mailCompose.busy) return;
     mailComposeClose({ save: true });
   }
-  app.classList.remove("mail-open", "mail-folders-open", "sidebar-compact");
+  app.classList.remove("mail-open", "mail-folders-open");
   app.classList.remove("sidebar-collapsed");
-  $("sidebar").classList.remove("compact");
   $("mailSidebar").classList.add("hidden");
   $("mailMain").classList.add("hidden");
   $("mainContent").classList.remove("hidden");

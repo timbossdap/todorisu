@@ -28,9 +28,9 @@ $("menuBtn").addEventListener("click", () => {
 // ============================================================
 // SIDEBAR VIEW ORDER (drag a view to reorder it)
 // ============================================================
-// The order lives in localStorage so the Word tab can sit anywhere the user
-// drops it. Without a saved order the markup order is used: Tasks, Word, Today,
-// Upcoming, Filters & Labels, Reporting.
+// The order lives in localStorage so a view can sit anywhere the user drops it.
+// Without a saved order the markup order is used: Tasks, Today, Upcoming,
+// Filters & Labels, Reporting.
 const NAV_ORDER_KEY = "tasks_nav_order";
 let navDragKey = null;
 let navDragMoved = false;
