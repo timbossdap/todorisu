@@ -35,7 +35,8 @@ function renderReportingView() {
   // Update filter pill UI labels
   const projLabel = $("reportingProjectLabel");
   if (projLabel) {
-    projLabel.textContent = reportingProjectFilterVal === "all" ? "# All projects" : `# ${reportingProjectFilterVal}`;
+    const projectName = reportingProjectFilterVal === "Inbox" ? "Tasks" : reportingProjectFilterVal;
+    projLabel.textContent = reportingProjectFilterVal === "all" ? "# All projects" : `# ${projectName}`;
   }
 
   const dateLabel = $("reportingDateLabel");

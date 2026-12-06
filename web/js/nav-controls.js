@@ -155,6 +155,10 @@ function renderConnectedFeeds() {
 if (window.DatePicker) DatePicker.attach("quickAddDate", "quickAddDateBtn", { allowTime: true });
 
 function openQuickAdd() {
+  // Quick Add lives in the Tasks view, so leave Mail before showing it.
+  if (typeof mailIsOpen === "function" && mailIsOpen() && typeof mailClose === "function") {
+    mailClose({ silent: true });
+  }
   if (currentProject) $("quickAddProject").value = currentProject;
   if (currentTag && !$("quickAddTags").value.trim()) $("quickAddTags").value = currentTag;
   if ((currentView === "today" || currentView === "upcoming") && !$("quickAddDate").value) {

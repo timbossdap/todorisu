@@ -1,5 +1,5 @@
 // ============================================================
-// STANDARD TASK VIEW (Today, Inbox, Projects, Tags)
+// STANDARD TASK VIEW (Today, Tasks, Projects, Tags)
 // ============================================================
 function visibleTasks() {
   let list = tasks.filter(t => showCompletedTasks || !t.completed);
@@ -18,7 +18,7 @@ function renderStandardView() {
     : currentTag
     ? `@${currentTag}`
     : currentProject || (
-      currentView === "today" ? "Today" : currentView === "inbox" ? "Inbox" : "Tasks"
+      currentView === "today" ? "Today" : "Tasks"
     );
   $("viewDate").textContent = currentView === "today" && !currentProject && !currentTag && !currentFilter
     ? new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";

@@ -7,8 +7,8 @@
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#171015" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
-<link rel="stylesheet" href="style.css?v=36" />
-<script src="theme.js?v=36"></script>
+<link rel="stylesheet" href="style.css?v=38" />
+<script src="theme.js?v=38"></script>
 </head>
 <body>
 
@@ -46,6 +46,25 @@
 
 <!-- APP -->
 <div id="app" class="app hidden">
+  <!-- APP RAIL: switch between Tasks, Mail and Word -->
+  <nav class="app-rail" id="appRail" aria-label="Apps">
+    <button class="rail-app active" id="railTasksBtn" data-rail-app="tasks" title="Tasks" aria-label="Tasks">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+    </button>
+    <button class="rail-app" id="railMailBtn" data-rail-app="mail" title="Mail" aria-label="Mail">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="22 6 12 13 2 6"></polyline></svg>
+      <span class="rail-badge hidden" id="railMailBadge"></span>
+    </button>
+    <button class="rail-app" id="railWordBtn" data-rail-app="word" title="Word" aria-label="Word">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="rail-app" id="railSettingsBtn" title="Settings" aria-label="Settings">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    </button>
+    <button class="rail-avatar" id="railAvatar" title="Account" aria-label="Account">T</button>
+  </nav>
+
   <aside class="sidebar" id="sidebar">
     <!-- User Profile Row -->
     <div class="sidebar-profile">
@@ -181,9 +200,9 @@
 
     <!-- Main Navigation Views -->
     <nav class="views" id="viewNavList">
-      <button class="nav-item active" data-view="inbox" data-nav-key="inbox" draggable="true" title="Inbox — drag to reorder">
-        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
-        <span class="nav-label">Inbox</span>
+      <button class="nav-item active" data-view="inbox" data-nav-key="inbox" draggable="true" title="Tasks — drag to reorder">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+        <span class="nav-label">Tasks</span>
         <span id="countInbox" class="count-badge"></span>
       </button>
       <button class="nav-item word-nav-btn" id="wordNavBtn" data-nav-key="word" draggable="true" title="Word — open the document editor (drag to reorder)">
@@ -255,6 +274,31 @@
         <span>Help & resources</span>
       </button>
     </div>
+  </aside>
+
+  <!-- MAIL FOLDER SIDEBAR (opens next to the Tasks sidebar) -->
+  <aside class="mail-sidebar hidden" id="mailSidebar" aria-label="Mail folders">
+    <div class="mail-sidebar-head">
+      <div class="mail-brand">
+        <span class="mail-brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="22 6 12 13 2 6"></polyline></svg>
+        </span>
+        <span>Mail</span>
+      </div>
+      <button id="mailComposeNewBtn" class="mail-compose-new" title="New mail">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>New mail</span>
+      </button>
+    </div>
+
+    <div class="mail-account">
+      <span class="mail-account-avatar" id="mailAccountAvatar">T</span>
+      <span class="mail-account-email" id="mailAccountEmail">you@todorisu.app</span>
+    </div>
+
+    <nav class="mail-folders" id="mailFolderList"></nav>
+
+    <div class="mail-connection" id="mailConnection"></div>
   </aside>
 
   <main class="main" id="mainContent">
@@ -397,7 +441,7 @@
     <!-- STANDARD TASK VIEW (Today, Inbox, Projects, Tags) -->
     <div id="standardTaskView" class="view-content">
       <header class="main-header">
-        <h1 id="viewTitle" class="view-main-title">Inbox</h1>
+        <h1 id="viewTitle" class="view-main-title">Tasks</h1>
         <span id="viewDate" class="view-date"></span>
       </header>
 
@@ -587,11 +631,124 @@
     </div>
   </main>
 
+  <!-- MAIL CLIENT -->
+  <main class="mail-main hidden" id="mailMain" aria-label="Mail client">
+    <header class="mail-toolbar">
+      <div class="mail-toolbar-left">
+        <button id="mailFoldersBtn" class="mail-toolbar-btn mail-folders-btn" title="Mail folders" aria-label="Mail folders">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="16" y2="18"></line></svg>
+        </button>
+        <div class="mail-toolbar-titles">
+          <h1 id="mailFolderTitle">Inbox</h1>
+          <span id="mailFolderSub"></span>
+        </div>
+      </div>
+      <div class="mail-toolbar-right">
+        <button id="mailRefreshBtn" class="mail-toolbar-btn hidden" title="Refresh mailbox">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          <span>Refresh</span>
+        </button>
+        <button id="mailMarkAllReadBtn" class="mail-toolbar-btn" title="Mark this folder as read">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          <span>Mark all read</span>
+        </button>
+        <button id="mailComposeToolbarBtn" class="mail-toolbar-btn mail-toolbar-primary" title="New mail">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>New mail</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="mail-body" id="mailBody">
+      <section class="mail-list-pane" aria-label="Messages">
+        <div id="mailList" class="mail-list"></div>
+        <p id="mailEmpty" class="mail-empty hidden">Nothing in this folder.</p>
+      </section>
+      <section class="mail-reader" id="mailReader" aria-label="Message"></section>
+    </div>
+  </main>
+  <div id="mailDrawerBackdrop" class="mail-drawer-backdrop hidden"></div>
+
+  <!-- MAIL COMPOSE -->
+  <div id="mailComposeOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card" role="dialog" aria-modal="true" aria-labelledby="mailComposeHeading">
+      <div class="mail-compose-head">
+        <h2 id="mailComposeHeading">New message</h2>
+        <button id="mailComposeClose" class="mail-compose-close" title="Close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="mail-compose-fields">
+        <label class="mail-compose-field">
+          <span>To</span>
+          <input id="mailComposeTo" type="email" placeholder="name@example.com" autocomplete="off" />
+        </label>
+        <label class="mail-compose-field">
+          <span>Subject</span>
+          <input id="mailComposeSubject" type="text" placeholder="Subject" autocomplete="off" />
+        </label>
+        <textarea id="mailComposeBody" class="mail-compose-body" placeholder="Write your message…"></textarea>
+        <div id="mailComposeAttachments" class="mail-compose-attachments"></div>
+        <div class="mail-compose-attach-row">
+          <button id="mailComposeAttachBtn" class="mail-attach-btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+            <span>Attach file</span>
+          </button>
+          <input id="mailComposeFileInput" type="file" multiple class="hidden" />
+          <span id="mailComposeHint" class="mail-compose-hint">.docx, .txt, .md and more — open them in Word later</span>
+        </div>
+        <p id="mailComposeError" class="mail-compose-error hidden"></p>
+      </div>
+      <div class="mail-compose-foot">
+        <button id="mailComposeDiscard" class="btn-ghost" type="button">Discard</button>
+        <div class="mail-compose-foot-right">
+          <button id="mailComposeDraft" class="btn-ghost" type="button">Save draft</button>
+          <button id="mailComposeSend" class="btn-primary" type="button">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OUTLOOK CONNECTION SETUP -->
+  <div id="mailGraphSetupOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card mail-setup-card" role="dialog" aria-modal="true" aria-labelledby="mailGraphSetupHeading">
+      <div class="mail-compose-head">
+        <h2 id="mailGraphSetupHeading">Connect Outlook</h2>
+        <button id="mailGraphSetupClose" class="mail-compose-close" title="Close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="mail-compose-fields">
+        <p class="mail-setup-intro">Mail can sync a real Outlook or Microsoft 365 mailbox through Microsoft Graph. The app talks to Microsoft directly from this page; no mail server is involved.</p>
+        <ol class="mail-setup-steps">
+          <li>Open <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra app registrations</a> and create an app (or open an existing one). Choose the account types you need; <strong>Accounts in any organizational directory and personal Microsoft accounts</strong> covers both Outlook.com and work mail.</li>
+          <li>Add a <strong>Single-page application</strong> platform with this exact redirect URI:
+            <div class="mail-setup-uri"><code id="mailGraphRedirectUri"></code><button id="mailGraphCopyRedirect" class="mail-mini-btn" type="button">Copy</button></div>
+          </li>
+          <li>Under <strong>API permissions</strong>, add Microsoft Graph <strong>delegated</strong> permissions <code>Mail.ReadWrite</code>, <code>Mail.Send</code> and <code>User.Read</code> (offline access is requested automatically). Grant consent if your tenant requires it.</li>
+          <li>Copy the <strong>Application (client) ID</strong> from the app's Overview page and paste it below. No client secret is needed.</li>
+        </ol>
+        <label class="mail-compose-field">
+          <span>Client ID</span>
+          <input id="mailGraphClientId" type="text" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false" />
+        </label>
+        <p id="mailGraphSetupError" class="mail-compose-error hidden"></p>
+        <p class="mail-setup-note">This uses the Microsoft identity platform with PKCE. Your password is only entered on Microsoft's sign-in page. Disconnect any time from the Mail sidebar.</p>
+      </div>
+      <div class="mail-compose-foot">
+        <button id="mailGraphSetupCancel" class="btn-ghost" type="button">Cancel</button>
+        <div class="mail-compose-foot-right">
+          <button id="mailGraphSetupSave" class="btn-primary" type="button">Connect</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MOBILE BOTTOM NAVIGATION (Android app style) -->
   <nav class="mobile-bottom-nav" id="mobileBottomNav">
     <button class="mobile-nav-item" data-mobile-view="inbox">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
-      <span>Inbox</span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+      <span>Tasks</span>
     </button>
     <button class="mobile-nav-item" data-mobile-view="today">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
@@ -1812,7 +1969,7 @@
   </div>
 </div>
 
-<script src="config.js?v=36"></script>
+<script src="config.js?v=38"></script>
 <!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
      builds deadlocked on the auth lock, which made every REST call time out. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
@@ -1820,27 +1977,30 @@
 <!-- .docx support loads on demand from js/word-editor.js only when an import
      or export starts, so people who never open Word never download it. -->
 <!-- Modular Application Scripts -->
-<script src="js/state.js?v=36"></script>
-<script src="js/calendar-manager.js?v=36"></script>
-<script src="js/date-utils.js?v=36"></script>
-<script src="js/notifications.js?v=36"></script>
-<script src="js/tasks-data.js?v=36"></script>
-<script src="js/date-picker.js?v=36"></script>
-<script src="js/smart-input.js?v=36"></script>
-<script src="js/task-edit.js?v=36"></script>
-<script src="js/view-upcoming.js?v=36"></script>
-<script src="js/view-standard.js?v=36"></script>
-<script src="js/view-filters.js?v=36"></script>
-<script src="js/view-reporting.js?v=36"></script>
-<script src="js/render-core.js?v=36"></script>
-<script src="js/nav-controls.js?v=36"></script>
-<script src="js/device-pairing.js?v=36"></script>
-<script src="js/profile-settings.js?v=36"></script>
-<script src="js/sidebar.js?v=36"></script>
-<script src="js/search.js?v=36"></script>
-<script src="js/word-editor.js?v=36"></script>
-<script src="js/export.js?v=36"></script>
-<script src="js/keyboard-shortcuts.js?v=36"></script>
-<script src="js/auth.js?v=36"></script>
+<script src="js/state.js?v=38"></script>
+<script src="js/calendar-manager.js?v=38"></script>
+<script src="js/date-utils.js?v=38"></script>
+<script src="js/notifications.js?v=38"></script>
+<script src="js/tasks-data.js?v=38"></script>
+<script src="js/date-picker.js?v=38"></script>
+<script src="js/smart-input.js?v=38"></script>
+<script src="js/task-edit.js?v=38"></script>
+<script src="js/view-upcoming.js?v=38"></script>
+<script src="js/view-standard.js?v=38"></script>
+<script src="js/view-filters.js?v=38"></script>
+<script src="js/view-reporting.js?v=38"></script>
+<script src="js/render-core.js?v=38"></script>
+<script src="js/nav-controls.js?v=38"></script>
+<script src="js/device-pairing.js?v=38"></script>
+<script src="js/profile-settings.js?v=38"></script>
+<script src="js/sidebar.js?v=38"></script>
+  <script src="js/mail-data.js?v=38"></script>
+  <script src="js/mail-graph.js?v=38"></script>
+  <script src="js/mail.js?v=38"></script>
+<script src="js/search.js?v=38"></script>
+<script src="js/word-editor.js?v=38"></script>
+<script src="js/export.js?v=38"></script>
+<script src="js/keyboard-shortcuts.js?v=38"></script>
+<script src="js/auth.js?v=38"></script>
 </body>
 </html>

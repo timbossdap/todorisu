@@ -81,7 +81,7 @@ document.addEventListener("keydown", (e) => {
     const goRoutes = {
       h: ["upcoming", "Upcoming"],
       u: ["upcoming", "Upcoming"],
-      i: ["inbox", "Inbox"],
+      i: ["inbox", "Tasks"],
       t: ["today", "Today"],
       v: ["filters", "Filters & Labels"],
       a: ["reporting", "Reporting"],

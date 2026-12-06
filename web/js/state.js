@@ -35,11 +35,11 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
 let currentUser = null;
 let tasks = [];
-let currentView = "inbox"; // Opening Todorisu always starts in the Inbox.
+let currentView = "inbox"; // Opening Todorisu always starts in Tasks.
 let currentProject = null;
 let currentTag = null;
 let currentFilter = null;
-let recentViews = ["Inbox", "Today", "Upcoming"];
+let recentViews = ["Tasks", "Today", "Upcoming"];
 let customLabels = ["read", "Exams/Tests", "Homework", "Hobby"];
 let isMyFiltersCollapsed = false;
 let isLabelsCollapsed = false;
@@ -73,8 +73,11 @@ function sameViewState(a, b) {
  */
 function switchToView(view, { project = null, tag = null, filter = null, label = null } = {}) {
   // Navigating from the drawer belongs to the task app: leave the Word page
-  // first so the chosen view is what the user sees.
+  // and the Mail client first so the chosen view is what the user sees.
   if (typeof closeWordEditor === "function") closeWordEditor();
+  if (typeof mailIsOpen === "function" && mailIsOpen() && typeof mailClose === "function") {
+    mailClose({ silent: true });
+  }
 
   const next = { view, project, tag, filter };
   if (!suppressViewHistory && !sameViewState(viewSnapshot(), next)) {
@@ -98,6 +101,13 @@ function switchToView(view, { project = null, tag = null, filter = null, label =
 
 /** Returns to the previous in-app view; false when there is nowhere to go. */
 function goBackInApp() {
+  // With Mail open, back unwinds compose/folder/reader first. Leave Word alone:
+  // its page sits above Mail and owns its own Escape handling.
+  const wordPage = document.getElementById("wordPage");
+  const wordOpen = wordPage && !wordPage.classList.contains("hidden");
+  if (!wordOpen && typeof mailIsOpen === "function" && mailIsOpen() && typeof mailBack === "function") {
+    if (mailBack()) return true;
+  }
   if (!viewHistory.length) return false;
   const previous = viewHistory.pop();
   suppressViewHistory = true;

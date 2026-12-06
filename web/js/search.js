@@ -97,8 +97,8 @@ function renderSearchResults(query) {
 
     addItem({
       icon: iconInbox,
-      title: "Inbox",
-      onSelect: () => switchToView("inbox", { label: "Inbox" })
+      title: "Tasks",
+      onSelect: () => switchToView("inbox", { label: "Tasks" })
     });
 
     addItem({
@@ -128,9 +128,9 @@ function renderSearchResults(query) {
 
     addItem({
       icon: iconInbox,
-      title: "Go to Inbox",
+      title: "Go to Tasks",
       badge: `<kbd>G</kbd> then <kbd>i</kbd>`,
-      onSelect: () => switchToView("inbox", { label: "Inbox" })
+      onSelect: () => switchToView("inbox", { label: "Tasks" })
     });
 
     addItem({
@@ -165,7 +165,7 @@ function renderSearchResults(query) {
     // Filter navigation
     const navOptions = [
       { key: "home", title: "Go to home", view: "upcoming", icon: iconHome, badge: "<kbd>G</kbd> then <kbd>H</kbd>" },
-      { key: "inbox", title: "Go to Inbox", view: "inbox", icon: iconInbox, badge: "<kbd>G</kbd> then <kbd>i</kbd>" },
+      { key: "inbox", title: "Go to Tasks", view: "inbox", icon: iconInbox, badge: "<kbd>G</kbd> then <kbd>i</kbd>" },
       { key: "today", title: "Go to Today", view: "today", icon: iconToday, badge: "<kbd>G</kbd> then <kbd>T</kbd>" },
       { key: "upcoming", title: "Go to Upcoming", view: "upcoming", icon: iconUpcoming, badge: "<kbd>G</kbd> then <kbd>U</kbd>" },
       { key: "filters", title: "Go to Filters & Labels", view: "filters", icon: iconFilters, badge: "<kbd>G</kbd> then <kbd>V</kbd>" },

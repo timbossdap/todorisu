@@ -8,7 +8,7 @@ function render() {
     b.classList.toggle("active", currentView === "tag" && !!currentTag && sameTag(currentTag, b.dataset.favorite)));
   if (typeof updateMobileNavActive === "function") updateMobileNavActive();
 
-  // Today & Inbox count badges
+  // Today & Tasks count badges
   const todayCount = tasks.filter(t => !t.completed && (isToday(t.due_at) || isOverdue(t.due_at))).length;
   $("countToday").textContent = todayCount || "";
   const inboxCount = tasks.filter(t => !t.completed && (t.project || "Inbox") === "Inbox").length;
@@ -55,7 +55,7 @@ function render() {
 
   // Populate quick add projects
   const qp = $("quickAddProject");
-  qp.innerHTML = `<option value="Inbox">Inbox</option>` + getProjects().map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+  qp.innerHTML = `<option value="Inbox">Tasks</option>` + getProjects().map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
 
   // Switch view containers
   const isReporting = currentView === "reporting";

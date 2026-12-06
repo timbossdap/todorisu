@@ -75,7 +75,7 @@ function openTaskEdit(id) {
 
   // Project selector
   const projSel = $("taskEditProject");
-  projSel.innerHTML = `<option value="Inbox">Inbox</option>` +
+  projSel.innerHTML = `<option value="Inbox">Tasks</option>` +
     getProjects().map(p => `<option value="${escapeHtml(p)}"${(t.project || "Inbox") === p ? " selected" : ""}>${escapeHtml(p)}</option>`).join("");
   projSel.value = t.project || "Inbox";
 

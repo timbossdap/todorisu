@@ -1786,6 +1786,143 @@ async function wordImportDocx(file) {
   }
 }
 
+function wordTextFileToHtml(text, markdown) {
+  const source = String(text || "").replace(/\r\n/g, "\n");
+  if (!markdown) {
+    return source
+      .split("\n")
+      .map((line) => (line.trim() ? `<p>${escapeHtml(line)}</p>` : "<p><br></p>"))
+      .join("") || "<p><br></p>";
+  }
+
+  const out = [];
+  let listTag = null;
+  let codeLines = null;
+  let paragraph = [];
+  const closeList = () => {
+    if (!listTag) return;
+    out.push(`</${listTag}>`);
+    listTag = null;
+  };
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    out.push(`<p>${paragraph.join("<br>")}</p>`);
+    paragraph = [];
+  };
+  const inline = (line) =>
+    escapeHtml(line)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+  source.split("\n").forEach((raw) => {
+    const line = raw.replace(/\s+$/, "");
+    if (/^```/.test(line.trim())) {
+      closeList();
+      flushParagraph();
+      if (codeLines) {
+        out.push(`<pre>${escapeHtml(codeLines.join("\n"))}</pre>`);
+        codeLines = null;
+      } else {
+        codeLines = [];
+      }
+      return;
+    }
+    if (codeLines) {
+      codeLines.push(raw);
+      return;
+    }
+    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    if (heading) {
+      closeList();
+      flushParagraph();
+      const level = heading[1].length;
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      return;
+    }
+    const bullet = /^[-*]\s+(.*)$/.exec(line);
+    const numbered = /^\d+\.\s+(.*)$/.exec(line);
+    if (bullet || numbered) {
+      flushParagraph();
+      const tag = bullet ? "ul" : "ol";
+      if (listTag !== tag) {
+        closeList();
+        out.push(`<${tag}>`);
+        listTag = tag;
+      }
+      out.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+      return;
+    }
+    const quote = /^>\s?(.*)$/.exec(line);
+    if (quote) {
+      closeList();
+      flushParagraph();
+      out.push(`<blockquote>${inline(quote[1])}</blockquote>`);
+      return;
+    }
+    if (!line.trim()) {
+      closeList();
+      flushParagraph();
+      out.push("<p><br></p>");
+      return;
+    }
+    closeList();
+    paragraph.push(inline(line));
+  });
+  closeList();
+  flushParagraph();
+  if (codeLines) out.push(`<pre>${escapeHtml(codeLines.join("\n"))}</pre>`);
+  return out.join("") || "<p><br></p>";
+}
+
+/** Opens a mail attachment in Word as a new editable local document. */
+function wordOpenAttachment(file) {
+  if (!file) return;
+  const name = file.name || "attachment";
+  if (/\.docx$/i.test(name)) {
+    if (!wordState.open) wordOpenEditor();
+    wordImportDocx(file);
+    return;
+  }
+  if (/\.(txt|md|markdown|csv|json|html?|ics|log|xml|ya?ml)$/i.test(name) || /^text\//i.test(file.type || "")) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const title = name.replace(/\.[^.]+$/, "").slice(0, 160) || "Attachment";
+      const html = /\.html?$/i.test(name)
+        ? wordSanitizeHtml(text)
+        : wordTextFileToHtml(text, /\.(md|markdown)$/i.test(name));
+      if (!wordState.open) wordOpenEditor();
+      wordSave();
+      const doc = wordBlankDoc(title);
+      doc.html = wordTrimImportedImages(html).html || "<p><br></p>";
+      wordState.docs.unshift(doc);
+      wordPersistDocs();
+      wordOpenDoc(doc.id);
+      wordSetTab("home");
+      wordFlash("Opened " + name + " — edits save as a Word note");
+    };
+    reader.onerror = () => wordFlash("Could not read " + name);
+    reader.readAsText(file);
+    return;
+  }
+  wordFlash("Open .docx, .txt, .md, .html, .csv, .json or .ics files in Word");
+}
+
+/** Saves mail content as a new Word note and opens it for editing. */
+function wordOpenNote(title, html) {
+  if (!wordState.open) wordOpenEditor();
+  wordSave();
+  const trimmed = wordTrimImportedImages(wordSanitizeHtml(html || "<p><br></p>"));
+  const doc = wordBlankDoc(String(title || "Mail note").slice(0, 160));
+  doc.html = trimmed.html || "<p><br></p>";
+  wordState.docs.unshift(doc);
+  wordPersistDocs();
+  wordOpenDoc(doc.id);
+  wordSetTab("home");
+  wordFlash("Saved to Word notes");
+}
+
 function wordDownloadBlob(filename, blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -5759,6 +5896,8 @@ window.WordEditor = {
   toggleVim: wordToggleVim,
   newDoc: wordNewDoc,
   importDocx: (file) => wordImportDocx(file),
+  openFile: (file) => wordOpenAttachment(file),
+  openNote: (title, html) => wordOpenNote(title, html),
   exportDocx: () => wordExport("docx"),
   chooseAutoSaveFolder: wordChooseAutoSaveFolder,
 };

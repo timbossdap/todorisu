@@ -1272,12 +1272,13 @@ function syncPendingTasks() {
   return syncInFlight;
 }
 
-async function addTask({ title, project, due_at, has_time, priority, recurrence_rule, tags: taskTags }) {
+async function addTask({ title, notes, project, due_at, has_time, priority, recurrence_rule, tags: taskTags }) {
   await ensureCurrentUser();
 
   const tempTask = {
     id: newTaskId(),
     title,
+    notes: notes || "",
     project: project || "Inbox",
     due_at: due_at || null,
     has_time: !!has_time,

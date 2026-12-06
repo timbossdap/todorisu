@@ -1140,6 +1140,18 @@ function applyAvatarDisplay(user) {
       userAvatarEl.textContent = initial;
     }
   }
+  const railAvatarEl = $("railAvatar");
+  if (railAvatarEl) {
+    if (avatarUrl) {
+      railAvatarEl.style.backgroundImage = `url("${avatarUrl}")`;
+      railAvatarEl.style.backgroundSize = "cover";
+      railAvatarEl.style.backgroundPosition = "center";
+      railAvatarEl.textContent = "";
+    } else {
+      railAvatarEl.style.backgroundImage = "";
+      railAvatarEl.textContent = initial;
+    }
+  }
   const userNameEl = $("userName");
   if (userNameEl) userNameEl.textContent = displayName.split(" ")[0];
   const menuUserNameEl = $("menuUserName");

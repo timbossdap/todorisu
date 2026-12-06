@@ -1,0 +1,1236 @@
+// ============================================================
+// MAIL — mailbox UI, compose and app integrations
+// ============================================================
+
+const MAIL_ICONS = {
+  inbox:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>',
+  drafts:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>',
+  sent:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>',
+  deleted:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
+  junk:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+  star:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
+  clip:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>',
+  calendar:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>',
+  task:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>',
+  note:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>',
+  back:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
+};
+
+let mailActiveFolder = "inbox";
+let mailActiveMessageId = null;
+let mailCompose = { id: null, remoteDraftId: null, provider: "local", attachments: [], busy: false };
+let mailWasSidebarCollapsed = false;
+let mailFoldersPending = false;
+
+function mailGraphReady() {
+  return !!(
+    window.MailGraph &&
+    typeof window.MailGraph.isConnected === "function" &&
+    window.MailGraph.isConnected()
+  );
+}
+
+function mailIsOpen() {
+  const app = $("app");
+  return !!app && app.classList.contains("mail-open");
+}
+
+function mailSetRailActive(active) {
+  document.querySelectorAll("#appRail .rail-app[data-rail-app]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.railApp === active);
+  });
+}
+
+function mailAvatarInitial() {
+  const avatar = $("userAvatar");
+  if (avatar && avatar.textContent && avatar.textContent.trim()) {
+    return avatar.textContent.trim().charAt(0).toUpperCase();
+  }
+  return mailMe().name.charAt(0).toUpperCase() || "T";
+}
+
+function mailUpdateRailBadge() {
+  const badge = $("railMailBadge");
+  if (!badge) return;
+  if (!currentUser) {
+    badge.textContent = "";
+    badge.classList.add("hidden");
+    return;
+  }
+  if (!mailGraphReady() && (!mailState.loaded || mailState.key !== mailStoreKey())) mailLoad();
+  const unread = mailTotalUnread();
+  badge.textContent = unread > 99 ? "99+" : String(unread);
+  badge.classList.toggle("hidden", unread === 0);
+}
+
+function mailRenderFolders() {
+  const list = $("mailFolderList");
+  if (!list) return;
+  list.innerHTML = MAIL_FOLDERS.map((folder) => {
+    const count = mailFolderBadge(folder.id);
+    const active = folder.id === mailActiveFolder ? " active" : "";
+    const badge = count > 0 ? `<span class="mail-folder-count">${count > 99 ? "99+" : count}</span>` : "";
+    return `<button class="mail-folder${active}" data-mail-folder="${folder.id}" title="${escapeHtml(folder.label)}">
+      <span class="mail-folder-icon">${MAIL_ICONS[folder.id] || ""}</span>
+      <span class="mail-folder-label">${escapeHtml(folder.label)}</span>
+      ${badge}
+    </button>`;
+  }).join("");
+
+  list.querySelectorAll("[data-mail-folder]").forEach((button) => {
+    button.addEventListener("click", () => {
+      mailSetFolder(button.dataset.mailFolder);
+      document.querySelectorAll("#mailFolderList .mail-folder").forEach((row) => {
+        row.classList.toggle("active", row.dataset.mailFolder === button.dataset.mailFolder);
+      });
+      const app = $("app");
+      if (app) app.classList.remove("mail-folders-open");
+      const backdrop = $("mailDrawerBackdrop");
+      if (backdrop) backdrop.classList.add("hidden");
+    });
+  });
+
+  const me = mailMe();
+  const graphAccount = mailGraphReady() ? window.MailGraph.account() : null;
+  const avatar = $("mailAccountAvatar");
+  const email = $("mailAccountEmail");
+  if (avatar) avatar.textContent = mailAvatarInitial();
+  if (email) email.textContent = (graphAccount && graphAccount.email) || me.email;
+}
+
+function mailRenderConnection() {
+  const box = $("mailConnection");
+  if (!box) return;
+  if (!window.MailGraph) {
+    box.innerHTML = `<div class="mail-connection-card"><strong>Mail unavailable</strong><span>The mail provider script did not load.</span></div>`;
+    return;
+  }
+  if (mailGraphReady()) {
+    const account = window.MailGraph.account() || {};
+    const folderState = window.MailGraph.folderState(mailActiveFolder);
+    const syncError = window.MailGraph.foldersError() || folderState.error || "";
+    const loading = !window.MailGraph.foldersLoaded() || (folderState.loading && !folderState.loaded);
+    box.innerHTML = `<div class="mail-connection-card connected">
+      <div class="mail-connection-line"><span class="mail-connection-dot"></span><strong>Outlook</strong><span class="mail-connection-state">Connected</span></div>
+      <span class="mail-connection-email">${escapeHtml(account.email || account.name || "Microsoft 365")}</span>
+      ${loading ? `<span class="mail-connection-sync">Syncing messages…</span>` : ""}
+      ${syncError ? `<span class="mail-connection-error">${escapeHtml(syncError)}</span>` : ""}
+      <div class="mail-connection-actions">
+        <button id="mailGraphRefreshBtn" class="mail-mini-btn" type="button">Refresh</button>
+        <button id="mailGraphDisconnectBtn" class="mail-mini-btn" type="button">Disconnect</button>
+      </div>
+    </div>`;
+    const refresh = $("mailGraphRefreshBtn");
+    if (refresh) refresh.addEventListener("click", mailRefreshMailbox);
+    const disconnect = $("mailGraphDisconnectBtn");
+    if (disconnect) {
+      disconnect.addEventListener("click", () => {
+        if (!window.confirm("Disconnect Outlook? Mail goes back to the local demo mailbox.")) return;
+        window.MailGraph.disconnect();
+        mailActiveMessageId = null;
+        mailActiveFolder = "inbox";
+        mailRenderAll();
+      });
+    }
+    return;
+  }
+  const needsSetup = window.MailGraph.needsSetup();
+  box.innerHTML = `<div class="mail-connection-card">
+    <div class="mail-connection-line"><span class="mail-connection-dot local"></span><strong>Local mailbox</strong></div>
+    <span class="mail-connection-email">No mail server connected — messages stay in this browser.</span>
+    <div class="mail-connection-actions">
+      <button id="mailGraphConnectBtn" class="mail-mini-btn primary" type="button">${needsSetup ? "Set up Outlook" : "Connect Outlook"}</button>
+      <button id="mailGraphSetupBtn" class="mail-mini-btn" type="button">Setup</button>
+    </div>
+  </div>`;
+  const connect = $("mailGraphConnectBtn");
+  if (connect) connect.addEventListener("click", () => mailGraphConnectFlow());
+  const setup = $("mailGraphSetupBtn");
+  if (setup) setup.addEventListener("click", mailOpenGraphSetup);
+}
+
+function mailRenderToolbar() {
+  const folder = MAIL_FOLDERS.find((entry) => entry.id === mailActiveFolder);
+  const title = $("mailFolderTitle");
+  const sub = $("mailFolderSub");
+  if (title) title.textContent = folder ? folder.label : "Mail";
+  const messages = mailFolderMessages(mailActiveFolder);
+  const graphState = mailGraphReady() ? window.MailGraph.folderState(mailActiveFolder) : null;
+  const meta = mailGraphReady() ? window.MailGraph.folderMeta(mailActiveFolder) : null;
+  const total = meta ? meta.total : messages.length;
+  const unread = meta ? meta.unread : messages.filter((message) => !message.read).length;
+  if (sub) {
+    if (graphState && !graphState.error && !graphState.loaded) sub.textContent = "Loading messages…";
+    else if (graphState && graphState.error && !graphState.loaded) sub.textContent = "Could not load this folder";
+    else if (total) {
+      sub.textContent = `${total} message${total === 1 ? "" : "s"}${
+        unread ? ` · ${unread} unread` : ""
+      }`;
+    } else {
+      sub.textContent = "No messages";
+    }
+  }
+  const markAll = $("mailMarkAllReadBtn");
+  if (markAll) {
+    const canMark = mailActiveFolder === "inbox" || mailActiveFolder === "junk";
+    markAll.classList.toggle("hidden", !canMark);
+  }
+  const refresh = $("mailRefreshBtn");
+  if (refresh) refresh.classList.toggle("hidden", !mailGraphReady());
+}
+
+async function mailRefreshMailbox() {
+  if (!mailGraphReady()) return;
+  const button = $("mailGraphRefreshBtn") || $("mailRefreshBtn");
+  if (button) button.disabled = true;
+  const folder = mailActiveFolder;
+  try {
+    await Promise.all([
+      window.MailGraph.ensureFolders(true),
+      window.MailGraph.ensureFolder(folder, true),
+    ]);
+    if (mailActiveMessageId) {
+      const message = mailFind(mailActiveMessageId);
+      if (message && message.graphMessage && !message.bodyLoaded) {
+        await window.MailGraph.hydrate(message).catch(() => {});
+      }
+    }
+    if (typeof showSyncToast === "function") showSyncToast("Mailbox refreshed", "success");
+  } catch (error) {
+    if (typeof showSyncToast === "function") showSyncToast("Could not refresh the mailbox", "warning");
+  } finally {
+    if (button) button.disabled = false;
+    if (mailIsOpen()) mailRenderAll();
+  }
+}
+
+function mailEnsureMailbox() {
+  if (!mailGraphReady()) return;
+  if (!window.MailGraph.foldersLoaded() && !window.MailGraph.foldersError() && !mailFoldersPending) {
+    mailFoldersPending = true;
+    window.MailGraph.ensureFolders()
+      .catch(() => {})
+      .finally(() => {
+        mailFoldersPending = false;
+        if (mailIsOpen()) {
+          mailRenderFolders();
+          mailRenderConnection();
+          mailRenderToolbar();
+        }
+      });
+  }
+  const folderState = window.MailGraph.folderState(mailActiveFolder);
+  if (!folderState.loaded && !folderState.loading && !folderState.error) {
+    window.MailGraph.ensureFolder(mailActiveFolder)
+      .catch(() => {})
+      .finally(() => {
+        if (mailIsOpen()) mailRenderAll();
+      });
+  }
+}
+
+function mailSenderLabel(message) {
+  if (message.folder === "drafts") return "Draft";
+  if (message.folder === "sent") return "To: " + (message.to || "—");
+  return message.fromName || message.fromEmail || "Unknown";
+}
+
+function mailListRow(message) {
+  const unread = !message.read && message.folder !== "drafts" && message.folder !== "sent";
+  const event = mailEventInfo(message);
+  const attachments = (message.attachments || []).length;
+  const hasAttachments = attachments || message.hasAttachments;
+  const row = document.createElement("div");
+  row.className = "mail-row" + (unread ? " unread" : "") + (message.id === mailActiveMessageId ? " selected" : "");
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
+  row.setAttribute("aria-label", message.subject || "(no subject)");
+  row.dataset.mailId = message.id;
+  row.innerHTML = `
+    <span class="mail-unread-dot" aria-hidden="true"></span>
+    <div class="mail-row-main">
+      <div class="mail-row-top">
+        <span class="mail-row-sender">${escapeHtml(mailSenderLabel(message))}</span>
+        <span class="mail-row-date">${escapeHtml(mailFormatDate(message.date))}</span>
+      </div>
+      <div class="mail-row-subject">${escapeHtml(message.subject || "(no subject)")}</div>
+      <div class="mail-row-preview">${escapeHtml(mailPreview(message))}</div>
+      <div class="mail-row-tags">
+        ${event && event.date ? `<span class="mail-tag event">${MAIL_ICONS.calendar}${escapeHtml(mailFormatDate(event.date))}</span>` : ""}
+        ${hasAttachments ? `<span class="mail-tag">${MAIL_ICONS.clip}${attachments || ""}</span>` : ""}
+      </div>
+    </div>
+    <button class="mail-star-btn${message.starred ? " starred" : ""}" data-mail-star="${message.id}" title="${message.starred ? "Unstar" : "Star"}" aria-label="${message.starred ? "Unstar" : "Star"}">
+      ${MAIL_ICONS.star}
+    </button>`;
+  row.addEventListener("click", (event) => {
+    if (event.target.closest("[data-mail-star]")) return;
+    mailOpenMessage(message.id);
+  });
+  row.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      mailOpenMessage(message.id);
+    }
+  });
+  const star = row.querySelector("[data-mail-star]");
+  if (star) {
+    star.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (message.graphMessage) {
+        window.MailGraph.setFlag(message, !message.starred);
+        return;
+      }
+      mailToggleStar(message.id);
+      mailPersist();
+      mailRenderList();
+      mailRenderReader();
+    });
+  }
+  return row;
+}
+
+function mailRenderList() {
+  const list = $("mailList");
+  const empty = $("mailEmpty");
+  if (!list) return;
+  const messages = mailFolderMessages(mailActiveFolder);
+  list.innerHTML = "";
+  const graphState = mailGraphReady() ? window.MailGraph.folderState(mailActiveFolder) : null;
+  if (graphState && !graphState.loaded && !messages.length) {
+    if (empty) {
+      empty.classList.remove("hidden");
+      if (graphState.error) {
+        empty.innerHTML = `<span>Could not load this folder.</span><span class="mail-empty-error">${escapeHtml(graphState.error)}</span><button type="button" class="mail-mini-btn" id="mailFolderRetryBtn">Try again</button>`;
+        const retry = $("mailFolderRetryBtn");
+        if (retry) {
+          retry.addEventListener("click", () => {
+            window.MailGraph.ensureFolder(mailActiveFolder, true).catch(() => {});
+            mailRenderList();
+          });
+        }
+      } else {
+        empty.innerHTML = `<span class="mail-list-loading"><span class="mail-loading-dot"></span>Loading messages…</span>`;
+      }
+    }
+    return;
+  }
+  if (!messages.length) {
+    if (empty) {
+      empty.textContent =
+        mailActiveFolder === "drafts"
+          ? "No drafts. New mail is saved here when you close it."
+          : mailActiveFolder === "deleted"
+          ? "Deleted is empty."
+          : "Nothing in this folder.";
+      empty.classList.remove("hidden");
+    }
+    return;
+  }
+  if (empty) empty.classList.add("hidden");
+  messages.forEach((message) => list.appendChild(mailListRow(message)));
+}
+
+function mailSafeHtml(html) {
+  const box = document.createElement("div");
+  box.innerHTML = html || "";
+  box
+    .querySelectorAll("script, style, iframe, object, embed, form, input, button, textarea, link, meta")
+    .forEach((element) => element.remove());
+  box.querySelectorAll("*").forEach((element) => {
+    [...element.attributes].forEach((attribute) => {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith("on")) element.removeAttribute(attribute.name);
+      if (name === "href" && /^\s*javascript:/i.test(attribute.value)) element.removeAttribute(attribute.name);
+      if (name === "src" && /^\s*javascript:/i.test(attribute.value)) element.removeAttribute(attribute.name);
+    });
+  });
+  return box.innerHTML;
+}
+
+function mailAttachmentCanOpenInWord(attachment) {
+  return (
+    /\.(docx|txt|md|markdown|csv|json|html?|ics|log|xml|ya?ml)$/i.test(attachment.name || "") ||
+    /^text\//i.test(attachment.type || "")
+  );
+}
+
+async function mailOpenAttachmentInWord(attachment) {
+  const file = await mailResolveAttachmentFile(attachment);
+  if (!file) {
+    if (typeof showSyncToast === "function") showSyncToast("That attachment could not be opened", "warning");
+    return;
+  }
+  if (window.WordEditor && typeof window.WordEditor.openFile === "function") {
+    window.WordEditor.openFile(file);
+  } else if (typeof showSyncToast === "function") {
+    showSyncToast("The Word editor is still loading — try again", "warning");
+  }
+}
+
+async function mailDownloadAttachmentFlow(attachment) {
+  if (!attachment) return;
+  if (!attachment.graphAttachment) {
+    mailDownloadAttachment(attachment);
+    return;
+  }
+  const file = await mailResolveAttachmentFile(attachment);
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = attachment.name || "attachment";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function mailAttachmentHtml(attachment) {
+  const canOpen = mailAttachmentCanOpenInWord(attachment);
+  return `<div class="mail-attachment" data-mail-attachment="${escapeHtml(attachment.id)}">
+    <span class="mail-attachment-icon">${escapeHtml((attachment.name || "").split(".").pop().slice(0, 4).toUpperCase())}</span>
+    <div class="mail-attachment-text">
+      <strong>${escapeHtml(attachment.name)}</strong>
+      <span>${escapeHtml(mailFormatSize(attachment.size))}</span>
+    </div>
+    <div class="mail-attachment-actions">
+      ${canOpen ? `<button class="mail-action-btn" data-mail-open-attachment="${escapeHtml(attachment.id)}">${MAIL_ICONS.note}<span>Open in Word</span></button>` : ""}
+      <button class="mail-action-btn" data-mail-download-attachment="${escapeHtml(attachment.id)}">${MAIL_ICONS.clip}<span>Download</span></button>
+    </div>
+  </div>`;
+}
+
+function mailRenderReader() {
+  const reader = $("mailReader");
+  if (!reader) return;
+  const message = mailActiveMessageId ? mailFind(mailActiveMessageId) : null;
+  if (!message) {
+    reader.innerHTML = `<div class="mail-reader-empty">
+      <span class="mail-reader-empty-icon">${MAIL_ICONS.inbox}</span>
+      <h3>Select a message</h3>
+      <p>Read it here, then turn it into a task or a Word note.</p>
+    </div>`;
+    const main = $("mailMain");
+    if (main) main.classList.remove("reading");
+    return;
+  }
+
+  const event = mailEventInfo(message);
+  const eventLabel = event && event.date
+    ? `${event.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}${
+        event.hasTime ? " at " + event.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : ""
+      }${event.location ? " · " + event.location : ""}`
+    : "";
+  const inTrash = message.folder === "deleted" || message.folder === "junk";
+  const actions = [];
+  actions.push(`<button class="mail-primary-action" id="mailSaveTaskBtn" title="Create a task from this message">
+    ${MAIL_ICONS.task}<span>${event ? "Save event to Tasks" : "Add to Tasks"}</span>
+  </button>`);
+  actions.push(`<button class="mail-action-btn" id="mailSaveNoteBtn" title="Open this message as a Word note">
+    ${MAIL_ICONS.note}<span>Save as note</span>
+  </button>`);
+  if (inTrash) {
+    actions.push(`<button class="mail-action-btn" id="mailRestoreBtn">${MAIL_ICONS.inbox}<span>Restore</span></button>`);
+    actions.push(`<button class="mail-action-btn mail-danger-btn" id="mailDeleteForeverBtn">${MAIL_ICONS.deleted}<span>Delete forever</span></button>`);
+  } else {
+    actions.push(`<button class="mail-action-btn" id="mailJunkBtn">${MAIL_ICONS.junk}<span>Junk</span></button>`);
+    actions.push(`<button class="mail-action-btn mail-danger-btn" id="mailDeleteBtn">${MAIL_ICONS.deleted}<span>Delete</span></button>`);
+  }
+
+  const loading = !!(message.graphMessage && !message.bodyLoaded && !message.bodyError);
+  const bodyHtml = loading
+    ? `<div class="mail-reader-loading"><span class="mail-loading-dot"></span><span>Loading message…</span></div>`
+    : message.bodyError
+      ? `<div class="mail-reader-loading error"><strong>Could not load this message</strong><span>${escapeHtml(message.bodyError)}</span><button type="button" class="mail-mini-btn" id="mailReaderRetryBtn">Try again</button></div>`
+      : mailSafeHtml(message.body || "<p><br></p>");
+  const footer = mailGraphReady()
+    ? "Synced with Outlook · changes are saved to your mailbox."
+    : "Saved in this browser only — no mail server is connected.";
+
+  reader.innerHTML = `
+    <div class="mail-reader-head">
+      <button class="mail-reader-back" id="mailReaderBackBtn" title="Back to messages">${MAIL_ICONS.back}<span>Back</span></button>
+      <div class="mail-reader-topline">
+        <span class="mail-reader-folder">${escapeHtml((MAIL_FOLDERS.find((folder) => folder.id === message.folder) || {}).label || "Mail")}</span>
+        <button class="mail-star-btn${message.starred ? " starred" : ""}" id="mailReaderStarBtn" title="${message.starred ? "Unstar" : "Star"}">
+          ${MAIL_ICONS.star}
+        </button>
+      </div>
+      <h2>${escapeHtml(message.subject || "(no subject)")}</h2>
+      <div class="mail-reader-meta">
+        <span class="mail-reader-avatar">${escapeHtml((message.fromName || message.fromEmail || "?").charAt(0).toUpperCase())}</span>
+        <div class="mail-reader-from">
+          <strong>${escapeHtml(message.fromName || message.fromEmail || "Unknown")}</strong>
+          <span>${escapeHtml(message.fromEmail || "")}${message.to ? " → " + escapeHtml(message.to) : ""}</span>
+        </div>
+        <span class="mail-reader-date">${escapeHtml(new Date(message.date).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
+      </div>
+      ${event && event.date ? `<div class="mail-event-banner">${MAIL_ICONS.calendar}<div><strong>${escapeHtml(event.title)}</strong><span>${escapeHtml(eventLabel)}</span></div></div>` : ""}
+      <div class="mail-reader-actions">${actions.join("")}</div>
+    </div>
+    <div class="mail-reader-body">${bodyHtml}</div>
+    ${(message.attachments || []).length ? `<div class="mail-attachments"><h3>Attachments</h3>${message.attachments.map(mailAttachmentHtml).join("")}</div>` : ""}
+    <div class="mail-reader-foot">${footer}</div>`;
+
+  const main = $("mailMain");
+  if (main) main.classList.add("reading");
+
+  const back = $("mailReaderBackBtn");
+  if (back) {
+    back.addEventListener("click", () => {
+      mailActiveMessageId = null;
+      if (main) main.classList.remove("reading");
+      mailRenderList();
+      mailRenderReader();
+    });
+  }
+  const star = $("mailReaderStarBtn");
+  if (star) {
+    star.addEventListener("click", () => {
+      if (message.graphMessage) {
+        window.MailGraph.setFlag(message, !message.starred);
+        return;
+      }
+      mailToggleStar(message.id);
+      mailPersist();
+      mailRenderList();
+      mailRenderReader();
+    });
+  }
+  const taskBtn = $("mailSaveTaskBtn");
+  if (taskBtn) taskBtn.addEventListener("click", () => mailMessageToTask(message));
+  const noteBtn = $("mailSaveNoteBtn");
+  if (noteBtn) noteBtn.addEventListener("click", () => mailMessageToNote(message));
+
+  const moveMessage = (folder, label) => {
+    if (message.graphMessage) window.MailGraph.move(message, folder);
+    else {
+      mailMove(message.id, folder);
+      mailPersist();
+    }
+    mailActiveMessageId = null;
+    mailRenderAll();
+    if (typeof showSyncToast === "function") showSyncToast(label, "success");
+  };
+
+  const junkBtn = $("mailJunkBtn");
+  if (junkBtn) junkBtn.addEventListener("click", () => moveMessage("junk", "Moved to Junk"));
+  const deleteBtn = $("mailDeleteBtn");
+  if (deleteBtn) deleteBtn.addEventListener("click", () => moveMessage("deleted", "Moved to Deleted"));
+  const restoreBtn = $("mailRestoreBtn");
+  if (restoreBtn) restoreBtn.addEventListener("click", () => moveMessage("inbox", "Restored to Inbox"));
+  const foreverBtn = $("mailDeleteForeverBtn");
+  if (foreverBtn) {
+    foreverBtn.addEventListener("click", () => {
+      if (message.graphMessage) window.MailGraph.deleteMessage(message);
+      else {
+        mailRemove(message.id);
+        mailPersist();
+      }
+      mailActiveMessageId = null;
+      mailRenderAll();
+      if (typeof showSyncToast === "function") showSyncToast("Message deleted", "success");
+    });
+  }
+  const retry = $("mailReaderRetryBtn");
+  if (retry) {
+    retry.addEventListener("click", () => {
+      message.bodyError = "";
+      message.hydrating = null;
+      mailRenderReader();
+      window.MailGraph.hydrate(message)
+        .then(() => {
+          if (mailIsOpen() && mailActiveMessageId === message.id) mailRenderReader();
+        })
+        .catch(() => {
+          if (mailIsOpen() && mailActiveMessageId === message.id) mailRenderReader();
+        });
+    });
+  }
+  reader.querySelectorAll("[data-mail-open-attachment]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const attachment = (message.attachments || []).find((entry) => entry.id === button.dataset.mailOpenAttachment);
+      if (attachment) await mailOpenAttachmentInWord(attachment);
+    });
+  });
+  reader.querySelectorAll("[data-mail-download-attachment]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const attachment = (message.attachments || []).find((entry) => entry.id === button.dataset.mailDownloadAttachment);
+      if (attachment) await mailDownloadAttachmentFlow(attachment);
+    });
+  });
+
+  if (message.graphMessage && !message.bodyLoaded && !message.bodyError && !message.hydrating) {
+    window.MailGraph.hydrate(message)
+      .then(() => {
+        if (mailIsOpen() && mailActiveMessageId === message.id) mailRenderReader();
+      })
+      .catch(() => {
+        if (mailIsOpen() && mailActiveMessageId === message.id) mailRenderReader();
+      });
+  }
+}
+
+window.mailGraphDidChange = function () {
+  if (!currentUser) return;
+  if (mailIsOpen()) mailRenderAll();
+  else mailUpdateRailBadge();
+};
+
+function mailRenderAll() {
+  if (!mailGraphReady() && !mailLoad()) return;
+  mailRenderFolders();
+  mailRenderConnection();
+  mailRenderToolbar();
+  mailRenderList();
+  mailRenderReader();
+  mailUpdateRailBadge();
+  mailSetRailActive("mail");
+  mailEnsureMailbox();
+}
+
+function mailSetFolder(folder) {
+  mailActiveFolder = MAIL_FOLDERS.some((entry) => entry.id === folder) ? folder : "inbox";
+  mailActiveMessageId = null;
+  const main = $("mailMain");
+  if (main) main.classList.remove("reading");
+  mailRenderAll();
+}
+
+async function mailOpenMessage(id) {
+  const message = mailFind(id);
+  if (!message) return;
+  if (message.folder === "drafts") {
+    await mailComposeOpen(message);
+    return;
+  }
+  mailActiveMessageId = id;
+  if (!message.read) {
+    if (message.graphMessage) {
+      window.MailGraph.markRead(message, true);
+    } else {
+      message.read = true;
+      mailPersist();
+      mailUpdateRailBadge();
+      mailRenderFolders();
+      mailRenderToolbar();
+    }
+  }
+  mailRenderList();
+  mailRenderReader();
+  const main = $("mailMain");
+  if (main) main.classList.add("reading");
+}
+
+function mailOpen(folder) {
+  const app = $("app");
+  if (!app) return;
+  if (!mailGraphReady()) mailLoad();
+  if (typeof window.closeWordEditor === "function" && window.WordEditor && window.WordEditor.isOpen()) {
+    window.closeWordEditor();
+  }
+  if (!mailIsOpen()) {
+    mailWasSidebarCollapsed = app.classList.contains("sidebar-collapsed");
+    app.dataset.mailWasCollapsed = mailWasSidebarCollapsed ? "1" : "0";
+  }
+  app.classList.add("mail-open", "sidebar-compact");
+  app.classList.remove("sidebar-collapsed");
+  $("sidebar").classList.add("compact");
+  $("sidebar").classList.remove("open");
+  $("mailSidebar").classList.remove("hidden");
+  $("mailMain").classList.remove("hidden");
+  $("mainContent").classList.add("hidden");
+  $("menuBtn").classList.add("hidden");
+  const previousFolder = mailActiveFolder;
+  if (folder) mailActiveFolder = folder;
+  else if (!mailActiveFolder) mailActiveFolder = previousFolder || "inbox";
+  mailActiveMessageId = null;
+  mailRenderAll();
+}
+
+function mailClose(options = {}) {
+  const app = $("app");
+  if (!app || !mailIsOpen()) return;
+  const composeOverlay = $("mailComposeOverlay");
+  if (composeOverlay && !composeOverlay.classList.contains("hidden")) {
+    if (mailCompose.busy) return;
+    mailComposeClose({ save: true });
+  }
+  app.classList.remove("mail-open", "mail-folders-open", "sidebar-compact");
+  app.classList.remove("sidebar-collapsed");
+  $("sidebar").classList.remove("compact");
+  $("mailSidebar").classList.add("hidden");
+  $("mailMain").classList.add("hidden");
+  $("mainContent").classList.remove("hidden");
+  const backdrop = $("mailDrawerBackdrop");
+  if (backdrop) backdrop.classList.add("hidden");
+  const wasCollapsed = app.dataset.mailWasCollapsed === "1";
+  delete app.dataset.mailWasCollapsed;
+  if (wasCollapsed) {
+    app.classList.add("sidebar-collapsed");
+    $("menuBtn").classList.remove("hidden");
+  } else {
+    $("menuBtn").classList.add("hidden");
+  }
+  mailSetRailActive("tasks");
+  if (!options.silent && typeof render === "function") render();
+}
+
+function mailBack() {
+  if (!mailIsOpen()) return false;
+  const composeOverlay = $("mailComposeOverlay");
+  if (composeOverlay && !composeOverlay.classList.contains("hidden")) {
+    mailComposeClose({ save: true });
+    return true;
+  }
+  const app = $("app");
+  if (app && app.classList.contains("mail-folders-open")) {
+    app.classList.remove("mail-folders-open");
+    const backdrop = $("mailDrawerBackdrop");
+    if (backdrop) backdrop.classList.add("hidden");
+    return true;
+  }
+  if (mailActiveMessageId) {
+    mailActiveMessageId = null;
+    const main = $("mailMain");
+    if (main) main.classList.remove("reading");
+    mailRenderList();
+    mailRenderReader();
+    return true;
+  }
+  mailClose();
+  return true;
+}
+
+window.MailApp = {
+  open: mailOpen,
+  close: mailClose,
+  isOpen: mailIsOpen,
+  back: mailBack,
+};
+
+async function mailMessageToTask(message) {
+  if (typeof addTask !== "function") return;
+  if (message.graphMessage && !message.bodyLoaded) {
+    await window.MailGraph.hydrate(message).catch(() => {});
+  }
+  const event = mailEventInfo(message);
+  const title = (event && event.title) || message.subject || "Email";
+  const notes = [
+    "From: " + (message.fromName || "") + " <" + (message.fromEmail || "") + ">",
+    "To: " + (message.to || ""),
+    "Received: " + new Date(message.date).toLocaleString(),
+    "",
+    mailPlainText(message.body),
+  ].join("\n");
+  addTask({
+    title,
+    notes,
+    project: "Inbox",
+    due_at: event && event.date ? event.date.toISOString() : null,
+    has_time: !!(event && event.hasTime),
+    priority: 4,
+    recurrence_rule: null,
+    tags: ["mail"],
+  }).then(() => {
+    if (typeof showSyncToast === "function") {
+      showSyncToast(event ? "Event saved to Tasks" : "Message saved to Tasks", "success");
+    }
+  }).catch((error) => {
+    console.warn("Mail to task failed:", error);
+    if (typeof showSyncToast === "function") showSyncToast("Could not save that task", "error");
+  });
+}
+
+async function mailMessageToNote(message) {
+  if (message.graphMessage && !message.bodyLoaded) {
+    await window.MailGraph.hydrate(message).catch(() => {});
+  }
+  if (window.WordEditor && typeof window.WordEditor.openNote === "function") {
+    window.WordEditor.openNote(message.subject || "Mail note", mailNoteHtml(message));
+    if (typeof showSyncToast === "function") showSyncToast("Opened as a Word note", "success");
+    return;
+  }
+  if (typeof showSyncToast === "function") showSyncToast("The Word editor is still loading — try again", "warning");
+}
+
+// ---------- Compose ----------
+function mailComposeSnapshot() {
+  return {
+    to: ($("mailComposeTo").value || "").trim(),
+    subject: ($("mailComposeSubject").value || "").trim(),
+    body: $("mailComposeBody").value || "",
+    attachments: [...mailCompose.attachments],
+  };
+}
+
+function mailComposeHasContent(snapshot) {
+  return !!(snapshot.to || snapshot.subject || snapshot.body.trim() || snapshot.attachments.length);
+}
+
+function mailComposeRenderAttachments() {
+  const box = $("mailComposeAttachments");
+  if (!box) return;
+  box.innerHTML = mailCompose.attachments.length
+    ? mailCompose.attachments.map((attachment) => `<span class="mail-attachment-chip">
+        ${MAIL_ICONS.clip}
+        <span>${escapeHtml(attachment.name)}</span>
+        <button type="button" data-mail-remove-attachment="${escapeHtml(attachment.id)}" title="Remove attachment" aria-label="Remove ${escapeHtml(attachment.name)}">✕</button>
+      </span>`).join("")
+    : "";
+  box.querySelectorAll("[data-mail-remove-attachment]").forEach((button) => {
+    button.addEventListener("click", () => {
+      mailCompose.attachments = mailCompose.attachments.filter((entry) => entry.id !== button.dataset.mailRemoveAttachment);
+      mailComposeRenderAttachments();
+    });
+  });
+}
+
+function mailComposeShowError(text) {
+  const error = $("mailComposeError");
+  if (!error) return;
+  error.textContent = text || "";
+  error.classList.toggle("hidden", !text);
+}
+
+function mailComposeSetBusy(busy, label) {
+  mailCompose.busy = !!busy;
+  ["mailComposeClose", "mailComposeDiscard", "mailComposeDraft", "mailComposeSend", "mailComposeAttachBtn"].forEach((id) => {
+    const button = $(id);
+    if (button) button.disabled = !!busy;
+  });
+  const send = $("mailComposeSend");
+  if (send) send.textContent = busy && label ? label : "Send";
+}
+
+async function mailComposeOpen(draft) {
+  const overlay = $("mailComposeOverlay");
+  if (!overlay) return;
+  if (draft && draft.graphMessage && !draft.bodyLoaded) {
+    try {
+      await window.MailGraph.hydrate(draft);
+    } catch (error) {
+      return;
+    }
+  }
+  const graphDraft = !!(draft && draft.graphMessage);
+  mailCompose = {
+    id: graphDraft ? null : draft ? draft.id : null,
+    remoteDraftId: graphDraft ? draft.id : null,
+    provider: mailUsingGraph() ? "graph" : "local",
+    attachments: draft ? [...(draft.attachments || [])] : [],
+    busy: false,
+  };
+  $("mailComposeHeading").textContent = draft ? "Edit draft" : "New message";
+  $("mailComposeTo").value = draft ? draft.to || "" : "";
+  $("mailComposeSubject").value = draft ? draft.subject || "" : "";
+  $("mailComposeBody").value = draft ? mailPlainText(draft.body) : "";
+  const hint = $("mailComposeHint");
+  if (hint) {
+    hint.textContent = mailCompose.provider === "graph"
+      ? "Outlook accepts up to 3 MB of attachments per message."
+      : ".docx, .txt, .md and more — open them in Word later";
+  }
+  mailComposeShowError("");
+  mailComposeRenderAttachments();
+  overlay.classList.remove("hidden");
+  window.requestAnimationFrame(() => {
+    if (draft && !draft.to) $("mailComposeTo").focus();
+    else if (draft) $("mailComposeBody").focus();
+    else $("mailComposeTo").focus();
+  });
+}
+
+function mailComposeHide() {
+  const overlay = $("mailComposeOverlay");
+  if (overlay) overlay.classList.add("hidden");
+  mailComposeShowError("");
+  mailCompose = { id: null, remoteDraftId: null, provider: "local", attachments: [], busy: false };
+}
+
+async function mailComposeSaveDraft(showToast) {
+  const snapshot = mailComposeSnapshot();
+  const empty = !snapshot.to && !snapshot.subject && !snapshot.body.trim() && !snapshot.attachments.length;
+
+  if (mailCompose.provider === "graph") {
+    if (mailCompose.busy) return false;
+    if (empty) {
+      if (mailCompose.remoteDraftId) {
+        const id = mailCompose.remoteDraftId;
+        mailCompose.remoteDraftId = null;
+        await window.MailGraph.deleteDraft(id);
+      }
+      return false;
+    }
+    mailComposeSetBusy(true);
+    try {
+      const saved = await window.MailGraph.saveDraft({
+        to: snapshot.to,
+        subject: snapshot.subject,
+        bodyHtml: mailTextToHtml(snapshot.body),
+        attachments: snapshot.attachments,
+        remoteDraftId: mailCompose.remoteDraftId,
+      });
+      mailCompose.remoteDraftId = saved.id;
+      mailCompose.attachments = saved.attachments || [];
+      $("mailComposeHeading").textContent = "Edit draft";
+      mailComposeRenderAttachments();
+      mailComposeShowError("");
+      if (mailIsOpen()) mailRenderAll();
+      if (showToast && typeof showSyncToast === "function") showSyncToast("Draft saved to Outlook", "success");
+      return true;
+    } catch (error) {
+      mailComposeShowError((error && error.message) || "Could not save the draft to Outlook.");
+      return false;
+    } finally {
+      mailComposeSetBusy(false);
+    }
+  }
+
+  if (empty) {
+    if (mailCompose.id) {
+      mailRemove(mailCompose.id);
+      mailPersist();
+      mailCompose.id = null;
+      mailRenderAll();
+    }
+    return false;
+  }
+  const existing = mailCompose.id ? mailFind(mailCompose.id) : null;
+  const me = mailMe();
+  const draft = {
+    id: mailCompose.id || mailNewId(),
+    folder: "drafts",
+    fromName: me.name,
+    fromEmail: me.email,
+    to: snapshot.to,
+    subject: snapshot.subject || "(no subject)",
+    body: mailTextToHtml(snapshot.body),
+    date: new Date().toISOString(),
+    read: true,
+    starred: existing ? existing.starred : false,
+    attachments: snapshot.attachments,
+  };
+  mailCompose.id = draft.id;
+  mailUpsert(draft);
+  mailPersist();
+  mailRenderAll();
+  if (showToast && typeof showSyncToast === "function") showSyncToast("Draft saved", "success");
+  return true;
+}
+
+async function mailComposeClose(options = {}) {
+  const overlay = $("mailComposeOverlay");
+  if (!overlay || overlay.classList.contains("hidden")) return;
+  if (mailCompose.busy) return;
+  const hadContent = mailComposeHasContent(mailComposeSnapshot());
+  if (options.save) {
+    const saved = await mailComposeSaveDraft(false);
+    if (hadContent && !saved) return;
+  } else if (mailCompose.provider === "graph" && mailCompose.remoteDraftId) {
+    const id = mailCompose.remoteDraftId;
+    mailCompose.remoteDraftId = null;
+    await window.MailGraph.deleteDraft(id);
+  } else if (mailCompose.id) {
+    mailRemove(mailCompose.id);
+    mailPersist();
+  }
+  mailComposeHide();
+  if (mailIsOpen()) mailRenderAll();
+}
+
+async function mailComposeSend() {
+  if (mailCompose.busy) return;
+  const snapshot = mailComposeSnapshot();
+  const addresses = String(snapshot.to || "")
+    .split(/[;,]/)
+    .map((address) => address.trim())
+    .filter(Boolean);
+  if (!addresses.length) {
+    mailComposeShowError("Add at least one recipient in To.");
+    $("mailComposeTo").focus();
+    return;
+  }
+  const badAddress = addresses.find((address) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
+  if (badAddress) {
+    mailComposeShowError("That recipient address does not look right: " + badAddress);
+    $("mailComposeTo").focus();
+    return;
+  }
+
+  if (mailCompose.provider === "graph") {
+    mailComposeSetBusy(true, "Sending…");
+    try {
+      await window.MailGraph.send({
+        to: addresses.join(", "),
+        subject: snapshot.subject,
+        bodyHtml: mailTextToHtml(snapshot.body),
+        attachments: snapshot.attachments,
+        remoteDraftId: mailCompose.remoteDraftId,
+      });
+      mailCompose.remoteDraftId = null;
+      mailComposeHide();
+      mailActiveFolder = "sent";
+      mailActiveMessageId = null;
+      mailRenderAll();
+      if (typeof showSyncToast === "function") showSyncToast("Message sent with Outlook", "success");
+    } catch (error) {
+      mailComposeShowError((error && error.message) || "Outlook could not send that message.");
+    } finally {
+      mailComposeSetBusy(false);
+    }
+    return;
+  }
+
+  if (mailCompose.id) mailRemove(mailCompose.id);
+  const me = mailMe();
+  const sent = {
+    id: mailNewId(),
+    folder: "sent",
+    fromName: me.name,
+    fromEmail: me.email,
+    to: snapshot.to,
+    subject: snapshot.subject || "(no subject)",
+    body: mailTextToHtml(snapshot.body),
+    date: new Date().toISOString(),
+    read: true,
+    starred: false,
+    attachments: snapshot.attachments,
+  };
+  mailUpsert(sent);
+  mailPersist();
+  mailComposeHide();
+  mailActiveFolder = "sent";
+  mailActiveMessageId = null;
+  mailRenderAll();
+  if (typeof showSyncToast === "function") showSyncToast("Message sent to Sent", "success");
+}
+
+function mailBindCompose() {
+  const overlay = $("mailComposeOverlay");
+  if (!overlay) return;
+  $("mailComposeNewBtn").addEventListener("click", () => mailComposeOpen(null));
+  $("mailComposeToolbarBtn").addEventListener("click", () => mailComposeOpen(null));
+  $("mailComposeClose").addEventListener("click", () => mailComposeClose({ save: true }));
+  $("mailComposeDiscard").addEventListener("click", () => mailComposeClose({ save: false }));
+  $("mailComposeDraft").addEventListener("click", () => mailComposeSaveDraft(true));
+  $("mailComposeSend").addEventListener("click", mailComposeSend);
+  $("mailComposeAttachBtn").addEventListener("click", () => $("mailComposeFileInput").click());
+  $("mailComposeFileInput").addEventListener("change", async (event) => {
+    const files = [...(event.target.files || [])];
+    event.target.value = "";
+    for (const file of files) {
+      try {
+        const attachment = await mailAttachmentFromFile(
+          file,
+          mailCompose.provider === "graph" ? 3 * 1024 * 1024 : undefined
+        );
+        mailCompose.attachments.push(attachment);
+        mailComposeRenderAttachments();
+        mailComposeShowError("");
+      } catch (error) {
+        mailComposeShowError(error && error.message ? error.message : "Could not attach that file");
+      }
+    }
+  });
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) mailComposeClose({ save: true });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !overlay.classList.contains("hidden")) {
+      event.preventDefault();
+      mailComposeClose({ save: true });
+    }
+  });
+}
+
+// ---------- Outlook connection ----------
+function mailGraphConnectFlow() {
+  if (!window.MailGraph) {
+    if (typeof showSyncToast === "function") showSyncToast("The Outlook connector is still loading — try again", "warning");
+    return;
+  }
+  if (window.MailGraph.needsSetup()) {
+    mailOpenGraphSetup();
+    return;
+  }
+  window.MailGraph.connect().then((result) => {
+    if (result && result.needsSetup) mailOpenGraphSetup();
+  });
+}
+
+function mailOpenGraphSetup() {
+  const overlay = $("mailGraphSetupOverlay");
+  if (!overlay) return;
+  const input = $("mailGraphClientId");
+  if (input) input.value = window.MailGraph ? window.MailGraph.clientId() || "" : "";
+  const redirect = $("mailGraphRedirectUri");
+  if (redirect && window.MailGraph) redirect.textContent = window.MailGraph.redirectUri();
+  const error = $("mailGraphSetupError");
+  if (error) {
+    error.textContent = "";
+    error.classList.add("hidden");
+  }
+  overlay.classList.remove("hidden");
+  window.requestAnimationFrame(() => {
+    if (input) input.focus();
+  });
+}
+
+function mailCloseGraphSetup() {
+  const overlay = $("mailGraphSetupOverlay");
+  if (overlay) overlay.classList.add("hidden");
+}
+
+function mailSaveGraphSetup() {
+  if (!window.MailGraph) return;
+  const input = $("mailGraphClientId");
+  const error = $("mailGraphSetupError");
+  const value = input ? input.value.trim() : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+    if (error) {
+      error.textContent = "Paste the Application (client) ID from Microsoft Entra — it looks like 00000000-0000-0000-0000-000000000000.";
+      error.classList.remove("hidden");
+    }
+    if (input) input.focus();
+    return;
+  }
+  window.MailGraph.setClientId(value);
+  mailCloseGraphSetup();
+  window.MailGraph.connect().then((result) => {
+    if (result && result.needsSetup) mailOpenGraphSetup();
+  });
+}
+
+async function mailCopyGraphRedirect() {
+  if (!window.MailGraph) return;
+  const value = window.MailGraph.redirectUri();
+  try {
+    await navigator.clipboard.writeText(value);
+    if (typeof showSyncToast === "function") showSyncToast("Redirect URI copied", "success");
+  } catch (error) {
+    if (typeof showSyncToast === "function") showSyncToast("Select the redirect URI and copy it", "warning");
+  }
+}
+
+function mailBindGraphSetup() {
+  const overlay = $("mailGraphSetupOverlay");
+  if (!overlay) return;
+  const cancel = $("mailGraphSetupCancel");
+  if (cancel) cancel.addEventListener("click", mailCloseGraphSetup);
+  const close = $("mailGraphSetupClose");
+  if (close) close.addEventListener("click", mailCloseGraphSetup);
+  const save = $("mailGraphSetupSave");
+  if (save) save.addEventListener("click", mailSaveGraphSetup);
+  const copy = $("mailGraphCopyRedirect");
+  if (copy) copy.addEventListener("click", mailCopyGraphRedirect);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) mailCloseGraphSetup();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !overlay.classList.contains("hidden")) {
+      event.preventDefault();
+      mailCloseGraphSetup();
+    }
+  });
+}
+
+// ---------- Wiring ----------
+(function mailWire() {
+  const railTasks = $("railTasksBtn");
+  const railMail = $("railMailBtn");
+  const railWord = $("railWordBtn");
+  const railSettings = $("railSettingsBtn");
+  const railAvatar = $("railAvatar");
+  if (!railTasks || !railMail) return;
+
+  railTasks.addEventListener("click", () => {
+    if (mailIsOpen()) mailClose({ silent: true });
+    if (typeof switchToView === "function") switchToView("inbox", { label: "Tasks" });
+  });
+  railMail.addEventListener("click", () => mailOpen());
+  if (railWord) {
+    railWord.addEventListener("click", () => {
+      if (typeof window.openWordEditor === "function") window.openWordEditor();
+    });
+  }
+  const openAccount = () => {
+    if (mailIsOpen()) mailClose({ silent: true });
+    if (typeof openSettings === "function") openSettings("account");
+  };
+  if (railSettings) railSettings.addEventListener("click", openAccount);
+  if (railAvatar) railAvatar.addEventListener("click", openAccount);
+
+  const markAll = $("mailMarkAllReadBtn");
+  if (markAll) {
+    markAll.addEventListener("click", async () => {
+      if (mailGraphReady()) {
+        const count = await window.MailGraph.markAllRead(mailActiveFolder);
+        if (count && typeof showSyncToast === "function") showSyncToast("Folder marked read", "success");
+        return;
+      }
+      let changed = false;
+      mailFolderMessages(mailActiveFolder).forEach((message) => {
+        if (!message.read) {
+          message.read = true;
+          changed = true;
+        }
+      });
+      if (changed) {
+        mailPersist();
+        mailRenderAll();
+        if (typeof showSyncToast === "function") showSyncToast("Folder marked read", "success");
+      }
+    });
+  }
+
+  const refresh = $("mailRefreshBtn");
+  if (refresh) refresh.addEventListener("click", mailRefreshMailbox);
+
+  const foldersBtn = $("mailFoldersBtn");
+  if (foldersBtn) {
+    foldersBtn.addEventListener("click", () => {
+      const app = $("app");
+      const open = app.classList.toggle("mail-folders-open");
+      const backdrop = $("mailDrawerBackdrop");
+      if (backdrop) backdrop.classList.toggle("hidden", !open);
+    });
+  }
+  const backdrop = $("mailDrawerBackdrop");
+  if (backdrop) {
+    backdrop.addEventListener("click", () => {
+      $("app").classList.remove("mail-folders-open");
+      backdrop.classList.add("hidden");
+    });
+  }
+
+  // Anything in the Tasks sidebar should pull Mail out of the way first.
+  const sidebar = $("sidebar");
+  if (sidebar) {
+    sidebar.addEventListener(
+      "click",
+      (event) => {
+        if (!mailIsOpen()) return;
+        if (event.target.closest("#sidebarCollapseBtn")) return;
+        mailClose({ silent: true });
+      },
+      true
+    );
+  }
+
+  mailBindCompose();
+  mailBindGraphSetup();
+  mailUpdateRailBadge();
+})();
