@@ -458,7 +458,7 @@ function mailRenderReader() {
     ? `<div class="mail-reader-loading"><span class="mail-loading-dot"></span><span>Loading message…</span></div>`
     : message.bodyError
       ? `<div class="mail-reader-loading error"><strong>Could not load this message</strong><span>${escapeHtml(message.bodyError)}</span><button type="button" class="mail-mini-btn" id="mailReaderRetryBtn">Try again</button></div>`
-      : mailSafeHtml(message.body || "<p><br></p>");
+      : `<div class="mail-reader-paper">${mailSafeHtml(message.body || "<p><br></p>")}</div>`;
   const footer = mailGmailReady()
     ? "Synced with Gmail · changes are saved to your mailbox."
     : "Saved in this browser only — no mail server is connected.";

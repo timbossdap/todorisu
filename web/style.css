@@ -5920,6 +5920,24 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 .mail-reader-body img { max-width: 100%; border-radius: 10px; }
 .mail-reader-body ul, .mail-reader-body ol { padding-left: 22px; }
 .mail-reader-body hr { border: none; border-top: 1px solid var(--app-border-soft); margin: 20px 0; }
+/* Mail HTML is authored for a light page: senders set dark text but keep the
+   white canvas in a <style> block, which the sanitizer drops. Give the message
+   its own light surface so it cannot render dark-on-dark in the dark theme. */
+.mail-reader-paper {
+  padding: 22px 24px;
+  border-radius: 12px;
+  border: 1px solid var(--app-border-soft);
+  background: #ffffff;
+  color: #202124;
+  color-scheme: light;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+}
+.mail-reader-paper a { color: #0b57d0; }
+.mail-reader-paper a:visited { color: #681da8; }
+.mail-reader-paper blockquote { color: #5f6368; border-left-color: #c4c7c5; }
+.mail-reader-paper hr { border-top-color: #dadce0; }
+.mail-reader-paper table { max-width: 100%; }
+.mail-reader-paper pre, .mail-reader-paper code { color: #1f1f1f; }
 .mail-attachments { max-width: 760px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--app-border-soft); }
 .mail-attachments h3 {
   margin: 0 0 10px;
