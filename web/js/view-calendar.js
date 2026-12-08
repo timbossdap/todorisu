@@ -447,12 +447,6 @@ function calendarSidebarHtml() {
     </div>
     <div class="cal-side-foot">
       <span class="cal-side-status" id="calendarSideStatus">${escapeHtml(calendarCanvasStatus())}</span>
-      <form class="cal-quick-add" id="calQuickAdd">
-        <input type="text" class="cal-quick-input" id="calQuickInput" autocomplete="off"
-          placeholder="Add task for this day…" value="${escapeHtml(calendarDraft)}"
-          aria-label="New task for the selected day" />
-        <button type="submit" class="btn-primary cal-quick-save" aria-label="Add task">+</button>
-      </form>
     </div>
   </aside>`;
 }
@@ -808,6 +802,12 @@ function calendarAgendaHtml({ includeTasks = true } = {}) {
       ${relative ? `<span class="cal-agenda-rel">${escapeHtml(relative)}</span>` : ""}
     </header>
     <div class="cal-agenda-scroll" id="calAgendaScroll">${sections.join("")}</div>
+    <form class="cal-quick-add" id="calQuickAdd">
+      <input type="text" class="cal-quick-input" id="calQuickInput" autocomplete="off"
+        placeholder="Add task for ${escapeHtml(day.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}…"
+        value="${escapeHtml(calendarDraft)}" aria-label="New task for the selected day" />
+      <button type="submit" class="btn-primary cal-quick-save" aria-label="Add task">+</button>
+    </form>
   </aside>`;
 }
 
@@ -825,7 +825,9 @@ function calendarVisibleDays() {
 
 function calendarBodyHtml() {
   if (calendarMode === "week") {
-    return `<div class="cal-body cal-body-wide">${calendarTimeGridHtml(calendarVisibleDays())}</div>`;
+    return `<div class="cal-body">${calendarTimeGridHtml(calendarVisibleDays())}${calendarAgendaHtml({
+      includeTasks: false,
+    })}</div>`;
   }
   if (calendarMode === "day") {
     return `<div class="cal-body">${calendarTimeGridHtml([calendarSelected])}${calendarAgendaHtml({

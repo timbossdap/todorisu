@@ -54,7 +54,7 @@ The fourth app on the rail — **Day, Week and Month** over the same data, with 
 | **Birthdays** | Add people in the panel (name + date); they recur every year. Birthday events inside a subscribed feed are picked up too |
 | **Holidays** | Holiday-named feeds and holiday events (Christmas, Eid, Diwali, …) get their own switch and colour |
 | **Canvas pulls** | Read from `public.assessments` written by Mizukanvas, so each row carries the real course, type, weighting and marks — and links straight back to the assignment |
-| **Add in place** | Quick add in the left panel files the task on the selected day and hour; clicking an empty slot in Day or Week sets that hour |
+| **Add in place** | Quick add under the day panel files the task on the selected day and hour; clicking an empty slot in Day or Week sets that hour |
 | **Overdue** | Today's panel opens with everything past due, ready to reschedule |
 | **Keyboard** | `D` / `W` / `M` switch views, arrow keys walk days, `G` then `C` from anywhere |
 

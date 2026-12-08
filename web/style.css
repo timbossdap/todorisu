@@ -6791,8 +6791,10 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
    CALENDAR APP — day / week / month, mini calendar, sources
    ============================================================ */
 .app.calendar-open .sidebar { display: none; }
+/* The calendar owns the whole surface: 5px off the rail, 5px off the edge. */
+.app.calendar-open .main { padding: 5px 5px 24px; }
 
-#calendarView { padding-bottom: 4px; }
+#calendarView { padding-bottom: 0; }
 
 .cal-app {
   --cal-canvas: #6fd3c7;
@@ -6800,8 +6802,8 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   --cal-birthday: #ff9ec4;
   --cal-holiday: #9be08a;
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 5px;
   align-items: start;
 }
 
@@ -6813,11 +6815,11 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   flex-direction: column;
   gap: 14px;
   min-height: 0;
-  max-height: calc(100vh - 128px);
-  padding: 14px;
+  max-height: calc(100vh - 48px);
+  padding: 12px 10px;
   background: color-mix(in srgb, var(--app-card) 80%, transparent);
   border: 1px solid var(--app-border-soft);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .cal-side-head {
   display: flex;
@@ -7004,7 +7006,7 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 .cal-bday-form input:focus { outline: none; border-color: var(--app-primary); }
 .cal-bday-save { padding: 5px 8px; font-size: 11px; border-radius: 6px; }
 
-.cal-side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.cal-side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
 .cal-side-status {
   font-size: 9.5px;
   letter-spacing: .06em;
@@ -7102,11 +7104,10 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 
 .cal-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 322px;
+  gap: 5px;
   align-items: start;
 }
-.cal-body-wide { grid-template-columns: minmax(0, 1fr); }
 
 /* ---------- Month grid (squared) ---------- */
 .cal-grid-panel {
@@ -7334,7 +7335,7 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 .cal-tg-scroll {
   display: grid;
   grid-template-columns: var(--cal-gutter) minmax(0, 1fr);
-  max-height: calc(100vh - 268px);
+  max-height: calc(100vh - 190px);
   min-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -7370,7 +7371,8 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   left: 0;
   right: 0;
   height: 1.5px;
-  background: #ff7a7a;
+  background: var(--app-primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--app-primary) 55%, transparent);
   z-index: 20;
   pointer-events: none;
 }
@@ -7382,7 +7384,7 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ff7a7a;
+  background: var(--app-primary);
 }
 
 .cal-block {
@@ -7446,8 +7448,8 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  max-height: calc(100vh - 210px);
-  padding: 13px;
+  max-height: calc(100vh - 128px);
+  padding: 12px;
   background: color-mix(in srgb, var(--app-card) 80%, transparent);
   border: 1px solid var(--app-border-soft);
   border-radius: 12px;
@@ -7480,10 +7482,17 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   display: flex;
   flex-direction: column;
   gap: 11px;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
 }
+.cal-agenda .cal-quick-add {
+  flex: 0 0 auto;
+  padding-top: 9px;
+  border-top: 1px solid var(--app-border-soft);
+}
+.cal-agenda .cal-quick-input { font-size: 11.5px; }
 .cal-agenda-section-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .cal-section-dot { width: 6px; height: 6px; border-radius: 2px; flex: 0 0 6px; }
 .cal-section-title {
@@ -7588,7 +7597,7 @@ button.cal-canvas-row:hover { background: color-mix(in srgb, var(--cal-canvas) 1
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1240px) {
-  .cal-app { grid-template-columns: 224px minmax(0, 1fr); }
+  .cal-app { grid-template-columns: 210px minmax(0, 1fr); }
   .cal-body { grid-template-columns: minmax(0, 1fr); }
   .cal-agenda { position: static; max-height: none; }
   .cal-agenda-scroll { max-height: 32vh; }
@@ -7606,8 +7615,8 @@ button.cal-canvas-row:hover { background: color-mix(in srgb, var(--cal-canvas) 1
   .cal-side-foot { width: 100%; flex-direction: row; align-items: center; gap: 10px; }
   .cal-quick-add { flex: 1; }
   .cal-side-status { white-space: nowrap; }
-  .cal-body-wide { overflow-x: auto; }
-  .cal-body-wide .cal-tg { min-width: 560px; }
+  .cal-body > .cal-tg { overflow-x: auto; }
+  .cal-tg { min-width: 520px; }
 }
 
 @media (max-width: 780px) {
