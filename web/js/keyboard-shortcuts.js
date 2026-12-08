@@ -85,6 +85,7 @@ document.addEventListener("keydown", (e) => {
       t: ["today", "Today"],
       v: ["filters", "Filters & Labels"],
       a: ["reporting", "Reporting"],
+      c: ["calendar", "Calendar"],
     };
     if (k === "w") {
       e.preventDefault();

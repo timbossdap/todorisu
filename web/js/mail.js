@@ -965,7 +965,7 @@ function mailOpen(folder) {
     app.dataset.mailWasCollapsed = mailWasSidebarCollapsed ? "1" : "0";
   }
   app.classList.add("mail-open");
-  app.classList.remove("sidebar-collapsed");
+  app.classList.remove("sidebar-collapsed", "calendar-open");
   $("sidebar").classList.remove("open");
   $("mailSidebar").classList.remove("hidden");
   $("mailMain").classList.remove("hidden");

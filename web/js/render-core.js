@@ -67,10 +67,11 @@ function render() {
 
   // Switch view containers
   const isReporting = currentView === "reporting";
-  $("displayBtn").classList.toggle("hidden", isReporting);
+  const isCalendar = currentView === "calendar";
+  $("displayBtn").classList.toggle("hidden", isReporting || isCalendar);
   $("exportBtn").classList.toggle("hidden", !isReporting);
 
-  const allViewElements = ["upcomingView", "standardTaskView", "reportingView", "filtersView"];
+  const allViewElements = ["upcomingView", "standardTaskView", "reportingView", "filtersView", "calendarView"];
   allViewElements.forEach(id => {
     const el = $(id);
     if (el) el.classList.add("hidden");
@@ -98,8 +99,23 @@ function render() {
   } else if (currentView === "filters") {
     $("filtersView").classList.remove("hidden");
     renderFiltersView();
+  } else if (currentView === "calendar") {
+    $("calendarView").classList.remove("hidden");
+    renderCalendarView();
   } else {
     $("standardTaskView").classList.remove("hidden");
     renderStandardView();
+  }
+
+  // Calendar is the fourth rail app: give it the full width without the Tasks
+  // sidebar and light up its rail icon, then hand the icon back to Tasks.
+  const appShell = $("app");
+  if (appShell) {
+    appShell.classList.toggle("calendar-open", isCalendar);
+    if (isCalendar) {
+      if (typeof calendarActivateRail === "function") calendarActivateRail();
+    } else if (typeof calendarDeactivateRail === "function") {
+      calendarDeactivateRail();
+    }
   }
 }

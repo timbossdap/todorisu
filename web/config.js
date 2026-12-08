@@ -3,7 +3,7 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 // Bump together with sw.js CACHE/V and the ?v= in index.html. Settings shows
 // this number, so a screenshot always says which build produced a message and
 // an old cached build cannot pass for a new one.
-const APP_BUILD = "52";
+const APP_BUILD = "54";
 // The Gmail OAuth 2.0 Client ID is public (it ships in the page either way), so
 // it lives here: Mail can then connect straight to Google without anyone pasting
 // it into Setup first, and it survives clearing site data. Never put a client

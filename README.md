@@ -42,6 +42,20 @@ Type `Pay rent tomorrow 5pm every month @bills #Home p1` and press Enter. Mizusu
 | **History** | Completed tasks grouped by day, filterable by project and date, exportable to CSV |
 | **Offline-first** | Local cache + write outbox, so edits survive a flaky connection and sync when it returns |
 
+### 📅 A calendar that shows the work, not just the time
+
+The fourth app on the rail. One month grid, and a full agenda for whichever day you click — **tasks, Canvas pulls and calendar feeds in one place**, each with its own layer you can switch off.
+
+| | |
+| :--- | :--- |
+| **Layers** | Tasks with a due date · Canvas assessments · Outlook / iCal / Webcal feeds, toggled independently and remembered per device |
+| **Canvas pulls** | Read from `public.assessments` written by Mizukanvas, so each row carries the real course, assessment type, weighting and marks — and links straight back to the assignment |
+| **Overdue** | Today's agenda opens with everything past due, ready to reschedule |
+| **Add in place** | The agenda's quick-add parses the same natural language as everywhere else and files the task on the selected day |
+| **Navigation** | Month arrows, **Today**, or click any day; arrow keys move day by day, `G` then `C` from anywhere |
+
+Tasks and Canvas stay distinct on purpose: a task linked to an assessment appears once, under Canvas, with its marks — never twice.
+
 ### 📬 Mail that becomes work
 
 The rail switches the whole app over to a real mail client — Inbox, Logins, Drafts, Sent, Deleted, Junk — with one or **many** Gmail or Google Workspace accounts at once.
@@ -68,7 +82,8 @@ Material 3 tokens throughout, with **Mizuki** as the shipped look: deep plum sur
 
 ### 📅 Calendars and integrations
 
-- **Outlook / iCal / Webcal** feeds sync on startup and every 15 minutes, with full `RRULE` expansion and calendar event cards in Upcoming.
+- **Outlook / iCal / Webcal** feeds sync on startup and every 15 minutes, with full `RRULE` expansion, calendar event cards in Upcoming, and their own layer in the Calendar app.
+- **Mizukanvas** pushes Canvas assignments into tasks and `public.assessments`; the Calendar app reads that table directly, so courses, weightings and marks show up without a second sync.
 - **Outlook add-in** task pane included, with a downloadable `manifest.xml` from Settings.
 - **Command palette** (`Cmd/Ctrl+K`) and global shortcuts, `G`-then-key navigation, and a draggable sidebar.
 
@@ -187,9 +202,10 @@ The Android app doesn't just show the website in a window. It also talks to Supa
 | `q` | Quick add | | `G` `W` | Word editor |
 | `/` or `⌘/Ctrl K` | Command palette | | `G` `V` | Filters & Labels |
 | `Esc` | Close the active thing | | `G` `A` | Reporting |
-| `G` `I` | Tasks | | `O` `S` | Settings → Notifications |
-| `G` `T` | Today | | `O` `P` | Settings → Account |
-| `G` `H` | Upcoming | | `?` *(in Word)* | Vim cheat sheet |
+| `G` `I` | Tasks | | `G` `C` | Calendar |
+| `G` `T` | Today | | `O` `S` | Settings → Notifications |
+| `G` `H` | Upcoming | | `O` `P` | Settings → Account |
+| `?` *(in Word)* | Vim cheat sheet | | | |
 
 ---
 
