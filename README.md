@@ -44,15 +44,19 @@ Type `Pay rent tomorrow 5pm every month @bills #Home p1` and press Enter. Mizusu
 
 ### 📅 A calendar that shows the work, not just the time
 
-The fourth app on the rail. One month grid, and a full agenda for whichever day you click — **tasks, Canvas pulls and calendar feeds in one place**, each with its own layer you can switch off.
+The fourth app on the rail — **Day, Week and Month** over the same data, with a mini calendar on the left and a day panel that shows what a month grid can't: course, weighting, marks, and the Canvas assignment behind each assessment.
 
 | | |
 | :--- | :--- |
-| **Layers** | Tasks with a due date · Canvas assessments · Outlook / iCal / Webcal feeds, toggled independently and remembered per device |
-| **Canvas pulls** | Read from `public.assessments` written by Mizukanvas, so each row carries the real course, assessment type, weighting and marks — and links straight back to the assignment |
-| **Overdue** | Today's agenda opens with everything past due, ready to reschedule |
-| **Add in place** | The agenda's quick-add parses the same natural language as everywhere else and files the task on the selected day |
-| **Navigation** | Month arrows, **Today**, or click any day; arrow keys move day by day, `G` then `C` from anywhere |
+| **Day / Week / Month** | Month is a squared grid with up to three items per day; Week and Day are real time grids with all-day strips, an hour gutter, side-by-side blocks for overlaps, and a red "now" line |
+| **Mini calendar** | Always-visible month with dots on busy days; click any date to jump there, arrows to change month |
+| **My calendars** | One switch per source — Tasks, Canvas, each Outlook / iCal / Webcal feed you subscribed — remembered per device |
+| **Birthdays** | Add people in the panel (name + date); they recur every year. Birthday events inside a subscribed feed are picked up too |
+| **Holidays** | Holiday-named feeds and holiday events (Christmas, Eid, Diwali, …) get their own switch and colour |
+| **Canvas pulls** | Read from `public.assessments` written by Mizukanvas, so each row carries the real course, type, weighting and marks — and links straight back to the assignment |
+| **Add in place** | Quick add in the left panel files the task on the selected day and hour; clicking an empty slot in Day or Week sets that hour |
+| **Overdue** | Today's panel opens with everything past due, ready to reschedule |
+| **Keyboard** | `D` / `W` / `M` switch views, arrow keys walk days, `G` then `C` from anywhere |
 
 Tasks and Canvas stay distinct on purpose: a task linked to an assessment appears once, under Canvas, with its marks — never twice.
 
@@ -82,7 +86,7 @@ Material 3 tokens throughout, with **Mizuki** as the shipped look: deep plum sur
 
 ### 📅 Calendars and integrations
 
-- **Outlook / iCal / Webcal** feeds sync on startup and every 15 minutes, with full `RRULE` expansion, calendar event cards in Upcoming, and their own layer in the Calendar app.
+- **Outlook / iCal / Webcal** feeds sync on startup and every 15 minutes, with full `RRULE` expansion, calendar event cards in Upcoming, and their own switch in the Calendar app.
 - **Mizukanvas** pushes Canvas assignments into tasks and `public.assessments`; the Calendar app reads that table directly, so courses, weightings and marks show up without a second sync.
 - **Outlook add-in** task pane included, with a downloadable `manifest.xml` from Settings.
 - **Command palette** (`Cmd/Ctrl+K`) and global shortcuts, `G`-then-key navigation, and a draggable sidebar.

@@ -492,6 +492,9 @@ const CalendarManager = {
               location: e.location || "",
               stripe: "blue",
               isOutlook: false,
+              // Tagged so the Calendar app can switch one feed off on its own.
+              feedId: feed.id,
+              feedName: feed.name || "",
               sortKey: sDate ? sDate.getHours() * 60 + sDate.getMinutes() : 0
             });
           }
