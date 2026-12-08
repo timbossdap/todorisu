@@ -1,4 +1,4 @@
-package com.yourname.todolist
+package com.mizusuite.app
 
 import android.app.AlarmManager
 import android.app.PendingIntent

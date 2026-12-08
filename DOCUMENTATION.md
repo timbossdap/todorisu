@@ -62,7 +62,7 @@ mizusuite/
 │       ├── keyboard-shortcuts.js # Global keyboard shortcuts (q, /, Cmd+K, Esc, G+..., O+...)
 │       └── auth.js            # Email/password auth, Google OAuth, AndroidBridge token handoff
 └── android/
-    └── app/src/main/java/com/yourname/todolist/
+    └── app/src/main/java/com/mizusuite/app/
         ├── Constants.kt       # Supabase URL/key, Web App URL, notification channels
         ├── MainActivity.kt    # WebView host + AndroidBridge JS interface
         ├── SupabaseApi.kt     # Direct REST calls to Supabase for background sync
@@ -190,5 +190,5 @@ Parses natural-language input before saving:
 
 1. **Supabase**: Run `supabase/schema.sql` in the Supabase SQL Editor (or `supabase/migration_v4.sql` on an existing project). If sync ever failed with `NetworkError` while anonymous requests worked, run `supabase/fix_avatar_metadata.sql` too — it removes a data-URL avatar from `user_metadata` that had grown the access token past the header limit. Enable Email (and optionally Google OAuth) under Authentication → Providers.
 2. **Web App**: Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `web/config.js`, then host `web/` on any static host (e.g., GitHub Pages).
-3. **Android App**: Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `WEB_APP_URL` in `android/app/src/main/java/com/yourname/todolist/Constants.kt`, then build/run from Android Studio.
+3. **Android App**: Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `WEB_APP_URL` in `android/app/src/main/java/com/mizusuite/app/Constants.kt`, then build/run from Android Studio.
 4. **Mizukanvas (optional)**: Run `supabase/migration_v5_mizukanvas.sql` and then `supabase/migration_v6_mizukanvas_project.sql`, then `supabase functions deploy device-session` from the repository root. Pair from **Settings → Devices → Add device** with `mizukanvas auth pair --code ...`. Choose where Canvas captures are filed under **Settings → Devices → Canvas project** (`One project per Canvas course` keeps the old behaviour).

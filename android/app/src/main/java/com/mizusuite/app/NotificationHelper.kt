@@ -1,4 +1,4 @@
-package com.yourname.todolist
+package com.mizusuite.app
 
 import android.Manifest
 import android.app.NotificationChannel

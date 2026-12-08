@@ -1,4 +1,4 @@
-package com.yourname.todolist
+package com.mizusuite.app
 
 import org.json.JSONArray
 import org.json.JSONObject

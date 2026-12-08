@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.Tasks" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.Mizusuite" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">#DDAACC</item>
         <item name="colorPrimaryDark">#171015</item>
         <item name="android:statusBarColor">#171015</item>

@@ -32,10 +32,10 @@ You can stop here and just use it as a website/PWA (Android: open the site in Ch
 1. Install **Android Studio** (free): developer.android.com/studio
 2. Open Android Studio → Open → select the `android/` folder from this project.
 3. Let it sync (first sync downloads Gradle + dependencies, takes a few minutes).
-4. Open `app/src/main/java/com/yourname/todolist/Constants.kt` and fill in:
+4. Open `app/src/main/java/com/mizusuite/app/Constants.kt` and fill in:
    - `SUPABASE_URL` and `SUPABASE_ANON_KEY` — same values as `web/config.js`
    - `WEB_APP_URL` — your GitHub Pages URL from step 2.5
-5. (Optional) Rename the package from `com.yourname.todolist` to your own, using Android Studio: right-click the package in the project tree → Refactor → Rename. Also update `applicationId` and `namespace` in `app/build.gradle` and the manifest package references if you do this. It's fine to leave it as-is for personal use.
+5. (Optional) The app ships as `com.mizusuite.app`. To use your own id, rename the package in Android Studio (right-click the package → Refactor → Rename) and update `applicationId` and `namespace` in `app/build.gradle`. Changing the id makes Android treat it as a different app, so an installed copy has to be uninstalled first.
 6. Plug in your Android phone (enable Developer Options → USB debugging), or use an emulator.
 7. Click the green ▶ Run button. The app installs and opens.
 8. Sign in with the same account you created in step 2.6. Grant the notification permission when Android asks.

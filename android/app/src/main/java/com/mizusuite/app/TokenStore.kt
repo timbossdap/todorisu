@@ -1,4 +1,4 @@
-package com.yourname.todolist
+package com.mizusuite.app
 
 import android.content.Context
 import org.json.JSONObject

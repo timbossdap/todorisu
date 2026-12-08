@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.yourname.todolist'
+    namespace 'com.mizusuite.app'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.yourname.todolist"
+        applicationId "com.mizusuite.app"
         minSdk 26
         targetSdk 34
         versionCode 4

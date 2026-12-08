@@ -1,4 +1,4 @@
-package com.yourname.todolist
+package com.mizusuite.app
 
 object Constants {
     // Paste the SAME values you put in web/config.js
