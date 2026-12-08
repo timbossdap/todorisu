@@ -1762,6 +1762,10 @@ function mailInitSidebarResizer() {
     });
   }
 
+  // Phone layout: compose lives in a floating button, Gmail/Outlook style.
+  const composeFab = $("mailComposeFab");
+  if (composeFab) composeFab.addEventListener("click", () => mailComposeOpen(null));
+
   const refresh = $("mailRefreshBtn");
   if (refresh) refresh.addEventListener("click", mailRefreshMailbox);
 

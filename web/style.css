@@ -6547,3 +6547,242 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 .item-context-item.danger { color: #ff8f8f; }
 .item-context-item.danger:hover { background: rgba(255, 90, 90, .16); }
 .item-context-separator { height: 1px; margin: 4px 6px; background: var(--app-border-soft); }
+
+/* The labels are a phone/tablet convenience only; desktop rails stay icon-only. */
+.rail-label { display: none; }
+/* Compose FAB is the phone-only replacement for the toolbar compose button. */
+.mail-fab { display: none; }
+
+/* ============================================================
+   MOBILE NAVIGATION REBUILD (<= 780px)
+   The two navigation surfaces are swapped on phones:
+     · app switchers (Tasks / Mail / Word) move from the left rail
+       to a bottom tab bar, like every phone app;
+     · the task views (Inbox / Today / Upcoming / Browse) move from
+       the bottom bar to a narrow rail pinned on the left.
+   This block is last in the file on purpose: it overrides the older
+   mobile rules above instead of racing them.
+   ============================================================ */
+@media (max-width: 780px) {
+  :root { --mobile-appbar-h: 58px; --mobile-viewrail-w: 62px; }
+
+  /* ---------- App switcher: bottom tab bar ---------- */
+  .app > .app-rail,
+  .word-page > .app-rail {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    flex: none;
+    height: calc(var(--mobile-appbar-h) + env(safe-area-inset-bottom, 0px));
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
+    border-right: none;
+    border-top: 1px solid var(--app-border-soft);
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--app-primary) 8%, transparent), transparent 120px),
+      color-mix(in srgb, var(--app-sidebar) 96%, var(--app-bg));
+    backdrop-filter: blur(16px);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, .28);
+    overflow: visible;
+    z-index: 60;
+  }
+  .app > .app-rail .rail-app,
+  .word-page > .app-rail .rail-app {
+    flex: 1 1 0;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 3px 4px;
+    border-radius: 12px;
+  }
+  .app > .app-rail .rail-app svg,
+  .word-page > .app-rail .rail-app svg { width: 21px; height: 21px; }
+  .rail-label {
+    display: block;
+    font-family: var(--font-label);
+    font-size: 10px;
+    letter-spacing: .01em;
+    line-height: 1.15;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The left rail's pill indicator would point at nothing in a bottom bar. */
+  .app > .app-rail .rail-app.active::before,
+  .word-page > .app-rail .rail-app.active::before { display: none; }
+  .app > .app-rail .rail-app.active,
+  .word-page > .app-rail .rail-app.active {
+    background: color-mix(in srgb, var(--app-primary) 16%, transparent);
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .app > .app-rail .rail-badge { top: 1px; right: calc(50% - 20px); }
+  /* Settings and the account avatar live in the sidebar / profile menu on a phone. */
+  .app > .app-rail .rail-spacer,
+  .app > .app-rail #railSettingsBtn,
+  .app > .app-rail .rail-avatar,
+  .word-page > .app-rail .rail-spacer,
+  .word-page > .app-rail #railSettingsBtn,
+  .word-page > .app-rail .rail-avatar { display: none !important; }
+
+  /* Word keeps its status bar clear of the new bottom bar. */
+  .word-page { padding-bottom: calc(var(--mobile-appbar-h) + env(safe-area-inset-bottom, 0px)); }
+
+  /* ---------- Task views: narrow left rail ---------- */
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: calc(var(--mobile-appbar-h) + env(safe-area-inset-bottom, 0px));
+    right: auto;
+    width: var(--mobile-viewrail-w);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 6px 10px;
+    border-top: none;
+    border-right: 1px solid var(--app-border-soft);
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--app-primary) 10%, transparent), transparent 190px),
+      color-mix(in srgb, var(--app-sidebar) 92%, transparent);
+    backdrop-filter: blur(16px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    z-index: 55;
+  }
+  .mobile-bottom-nav::-webkit-scrollbar { display: none; }
+  .mobile-nav-item {
+    flex: 0 0 auto;
+    width: 100%;
+    gap: 3px;
+    padding: 9px 2px;
+    border-radius: 12px;
+    font-size: 9px;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-nav-item svg { width: 20px; height: 20px; }
+  .mobile-nav-item.active {
+    background: color-mix(in srgb, var(--app-primary) 16%, transparent);
+    color: var(--app-primary);
+  }
+  .mobile-nav-dot { top: 5px; right: 10px; }
+
+  /* Content clears the new left rail and bottom bar. */
+  .main { padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(var(--mobile-appbar-h) + 42px) calc(var(--mobile-viewrail-w) + 12px); }
+
+  /* The Browse drawer opens beside the rail so the rail and the bottom bar
+     stay reachable (Browse toggles the drawer shut again). */
+  .sidebar {
+    left: var(--mobile-viewrail-w);
+    width: calc(100vw - var(--mobile-viewrail-w));
+    max-width: calc(100vw - var(--mobile-viewrail-w));
+    transform: translateX(calc(-100% - var(--mobile-viewrail-w)));
+    padding-bottom: calc(var(--mobile-appbar-h) + 26px + env(safe-area-inset-bottom, 0px));
+  }
+  .sidebar.open { transform: translateX(0); }
+
+  /* Keep the bottom bar the same height while Mail is open. */
+  .app.mail-open > .app-rail { padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-fab { bottom: calc(var(--mobile-appbar-h) + 18px + env(safe-area-inset-bottom, 0px)); }
+
+  /* ---------- Mail on a phone: Gmail / Outlook style ---------- */
+  /* The view rail belongs to Tasks, so Mail gets the full width. */
+  .app.mail-open .mobile-bottom-nav { display: none !important; }
+  .app.mail-open .mail-main {
+    width: 100%;
+    padding-bottom: calc(var(--mobile-appbar-h) + env(safe-area-inset-bottom, 0px));
+  }
+  .mail-main { background: var(--app-bg); }
+
+  /* Folder drawer: full-width slide-over instead of a 56px-offset strip. */
+  .mail-sidebar {
+    left: 0;
+    width: min(330px, 88vw);
+    max-width: 88vw;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    border-right: 1px solid var(--app-border);
+  }
+  .mail-drawer-backdrop { inset: 0; }
+  .mail-sidebar .mail-compose-new span { display: inline; }
+
+  /* Toolbar: one compact row, compose lives in the FAB. */
+  .mail-toolbar {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+    gap: 8px;
+    background: color-mix(in srgb, var(--app-sidebar) 92%, transparent);
+  }
+  .mail-toolbar-left { gap: 6px; }
+  .mail-toolbar h1 { font-size: 20px; }
+  .mail-toolbar-titles span { font-size: 11px; }
+  .mail-toolbar-right { gap: 2px; }
+  .mail-toolbar-btn { padding: 7px; border-radius: 10px; }
+  #mailComposeToolbarBtn { display: none; }
+
+  /* List: edge-to-edge rows with hairline dividers, Gmail-style. */
+  .mail-list-pane { padding: 0 0 calc(var(--mobile-appbar-h) + 40px); }
+  .mail-list { gap: 0; }
+  .mail-row {
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px 12px 10px;
+    border: none;
+    border-bottom: 1px solid var(--app-border-soft);
+    border-radius: 0;
+  }
+  .mail-row:hover,
+  .mail-row.selected { border-color: var(--app-border-soft); background: color-mix(in srgb, var(--app-primary) 10%, transparent); }
+  .mail-unread-dot { margin-top: 0; align-self: center; }
+  .mail-row-top { gap: 8px; }
+  .mail-row-sender { font-size: 13.5px; }
+  .mail-row-subject { font-size: 13.5px; }
+  .mail-row-preview { font-size: 12px; }
+  .mail-row-tags { gap: 6px; }
+
+  /* Reader: full-width page with a back arrow, like a phone mail app. */
+  .mail-reader { padding: 10px 14px calc(var(--mobile-appbar-h) + 48px); }
+  .mail-reader-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 0 10px;
+    font-size: 13px;
+  }
+  .mail-reader-head h2 { font-size: 22px; margin: 8px 0 12px; }
+  .mail-reader-actions { flex-wrap: wrap; }
+
+  /* Compose FAB (Mail only). */
+  .mail-fab {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--mobile-appbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+    width: 54px;
+    height: 54px;
+    border-radius: 18px;
+    border: none;
+    background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+    color: var(--md-on-primary, #35111f);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--app-primary) 30%, rgba(0, 0, 0, .45));
+    cursor: pointer;
+    z-index: 56;
+  }
+  .mail-fab:active { transform: scale(.96); }
+  .app.mail-open .mail-fab { display: flex; }
+  .app.mail-open .mail-fab.hidden { display: none; }
+}
