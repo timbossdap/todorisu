@@ -807,6 +807,16 @@ function renderSettingsTabContent(tab) {
           : '<div style="background:#242424; border:1px solid #444; border-radius:8px; padding:16px; color:#ff9b9b; font-size:13px;">Device pairing did not load. Reload the page and try again.</div>'}
       </div>
 
+      <div style="margin-top: 18px; border-top: 1px solid #333; padding-top: 14px;">
+        <label style="font-size: 13px; font-weight: 600; color: #ccc; display: block; margin-bottom: 6px;">Canvas project</label>
+        <div class="settings-subtext" style="margin-bottom: 8px;">Where Mizukanvas files the Canvas pages it captures.</div>
+        <select id="mizukanvasTargetProjectSelect" style="width: 100%; max-width: 400px; background: #262626; border: 1px solid #383838; border-radius: 6px; padding: 8px 12px; color: #fff;">
+          <option value="">One project per Canvas course</option>
+          ${getProjects().map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}
+        </select>
+        <div id="mizukanvasTargetProjectNote" style="margin-top: 8px; font-size: 12px; color: #888;"></div>
+      </div>
+
       <details class="outlook-help-dropdown" style="margin-top: 18px; border-top: 1px solid #333; padding-top: 12px;">
         <summary>How device pairing works</summary>
         <ol>
@@ -820,6 +830,28 @@ function renderSettingsTabContent(tab) {
 
     if (typeof wireMizukanvasDeviceCard === "function") {
       wireMizukanvasDeviceCard(container);
+    }
+
+    const targetSelect = $("mizukanvasTargetProjectSelect");
+    const targetNote = $("mizukanvasTargetProjectNote");
+    if (targetSelect && typeof loadMizukanvasTargetProject === "function") {
+      targetSelect.value = getMizukanvasTargetProject();
+      loadMizukanvasTargetProject().then((value) => {
+        targetSelect.value = value || "";
+      });
+      targetSelect.addEventListener("change", async () => {
+        const result = await setMizukanvasTargetProject(targetSelect.value);
+        if (!targetNote) return;
+        if (result && result.ok) {
+          targetNote.style.color = "#8fd18f";
+          targetNote.textContent = targetSelect.value
+            ? `Canvas captures will be filed into “${targetSelect.value}”.`
+            : "Canvas captures will be filed into one project per course.";
+        } else {
+          targetNote.style.color = "#ff9b9b";
+          targetNote.textContent = `Could not save: ${(result && result.message) || "unknown error"}`;
+        }
+      });
     }
   } else if (tab === "account") {
     renderAccountTab(container);

@@ -24,9 +24,13 @@ function render() {
     btn.className = "nav-item project-item" + (currentProject === p ? " active" : "");
     const color = projColors[idx % projColors.length];
     btn.innerHTML = `<span class="project-dot" style="background:${color}"></span><span class="nav-label">${escapeHtml(p)}</span>`;
+    btn.title = "Right-click for rename or delete";
     btn.addEventListener("click", () => {
       switchToView("project", { project: p, label: p });
     });
+    if (typeof bindItemContextMenu === "function") {
+      bindItemContextMenu(btn, () => projectMenuItems(p));
+    }
     projectList.appendChild(btn);
   });
 
@@ -47,9 +51,13 @@ function render() {
     const btn = document.createElement("button");
     btn.className = "nav-item project-item" + (sameTag(currentTag, tag) ? " active" : "");
     btn.innerHTML = `<span class="nav-label">@${escapeHtml(tag)}</span>`;
+    btn.title = "Right-click for rename or delete";
     btn.addEventListener("click", () => {
       switchToView("tag", { tag, label: "@" + tag });
     });
+    if (typeof bindItemContextMenu === "function") {
+      bindItemContextMenu(btn, () => tagMenuItems(tag));
+    }
     tagList.appendChild(btn);
   });
 

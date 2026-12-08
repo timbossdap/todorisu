@@ -20,6 +20,7 @@ todorisu/
 │   ├── migration_v3.sql       # Migration adding completed_at for Reporting
 │   ├── migration_v4.sql       # Migration adding reminder_at + idempotent catch-up
 │   ├── migration_v5_mizukanvas.sql # Canvas assessments, conflicts and device pairing
+│   ├── migration_v6_mizukanvas_project.sql # Configurable Canvas destination project
 │   ├── functions/
 │   │   └── device-session/index.ts # Mints a separate session for a paired device
 │   └── fix_avatar_metadata.sql # Removes a data-URL avatar that bloated the access token
@@ -37,6 +38,7 @@ todorisu/
 │       ├── state.js           # Supabase client, global state, getMonday(), switchToView()
 │       ├── calendar-manager.js# Outlook & custom iCal/Webcal ICS parser and sync
 │       ├── date-utils.js      # Date predicates, tag colors, escapeHtml(), calendar grid helper
+│       ├── project-tags.js    # Custom projects/labels, right-click menus, Canvas destination project
 │       ├── notifications.js   # Service worker registration & Notification API timers
 │       ├── tasks-data.js      # Local-first task cache, offline outbox, Supabase CRUD, recurrence
 │       ├── date-picker.js     # Custom Todoist-style date/time picker popover
@@ -159,7 +161,13 @@ Parses natural-language input before saving:
 - `ThemeManager` persists `tasks_theme_prefs` (`mode`: `system` | `light` | `dark`, `scheme`: `mizuki`, `red`, `purple`, `blue`, `green`, `orange`, `teal`, `pink`) in `localStorage` and applies `--md-*` CSS custom properties immediately on load.
 - **Mizuki** is the default and the shipped visual language: Mizuclean's hand-tuned `#DDAACC` Material 3 palette (deep plum surfaces, rose ink) with SekaiPop-inspired pastel glows, rounded cards, ribbon accents and Cherry Bomb One type across the app (bundled locally, so it renders offline). A one-time theme revision migrates existing saved preferences to Mizuki without overriding later user choices.
 - Settings opens on a grouped list page (Account, General, Calendar; Personalization; Productivity; Data) in the Mizuclean theme. Tapping a row opens its detail page, and both the back arrow and the Android back gesture return to the list before closing the sheet. The same back handler unwinds other open sheets, the mobile drawer, and in-app view history instead of closing the app.
-- Settings pages include Notifications, Reminders, Theme, Calendars, Integrations (including dynamic `manifest.xml` download for the Outlook Add-in), Devices (Mizukanvas pairing), Account (avatar upload, display name, email/password update, Supabase TOTP 2FA, OAuth identity linking, JSON data export, account deletion), General, and Productivity (persisted `tasks_daily_goal`).
+- Settings pages include Notifications, Reminders, Theme, Calendars, Integrations (including dynamic `manifest.xml` download for the Outlook Add-in), Devices (Mizukanvas pairing and the Canvas destination project), Account (avatar upload, display name, email/password update, Supabase TOTP 2FA, OAuth identity linking, JSON data export, account deletion), General, and Productivity (persisted `tasks_daily_goal`).
+
+### Projects & Labels (`project-tags.js`)
+- Projects are the `project` name stored on each task; tasks with no project show under **Tasks**. `getProjects()` merges task-derived names with the custom list in `tasks_custom_projects`, so a project can exist before it holds any tasks.
+- **Sidebar → +** (or right-click → New project) prompts for a name and switches to the new project. Custom labels persist in `tasks_custom_labels`, so labels added from Filters & Labels survive reloads.
+- Right-clicking a project or label in the sidebar (or long-pressing on touch, 550 ms) opens an in-app context menu with Open, Rename, and Delete. Deleting a project moves its tasks to Tasks instead of deleting them; deleting a label removes it from every task. Renames and deletes update the local cache, persist changes, and sync through the normal offline outbox.
+- **Settings → Devices → Canvas project** stores the Mizukanvas destination (`mizukanvas_settings.target_project` for the account, mirrored in `tasks_mizukanvas_project`). When set, `upsert_assessment` files every Canvas capture into that project and treats `project` as not Canvas-owned; leaving it empty keeps one project per Canvas course.
 
 ### Keyboard Shortcuts (`keyboard-shortcuts.js`)
 | Shortcut | Action |
@@ -183,4 +191,4 @@ Parses natural-language input before saving:
 1. **Supabase**: Run `supabase/schema.sql` in the Supabase SQL Editor (or `supabase/migration_v4.sql` on an existing project). If sync ever failed with `NetworkError` while anonymous requests worked, run `supabase/fix_avatar_metadata.sql` too — it removes a data-URL avatar from `user_metadata` that had grown the access token past the header limit. Enable Email (and optionally Google OAuth) under Authentication → Providers.
 2. **Web App**: Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `web/config.js`, then host `web/` on any static host (e.g., GitHub Pages).
 3. **Android App**: Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `WEB_APP_URL` in `android/app/src/main/java/com/yourname/todolist/Constants.kt`, then build/run from Android Studio.
-4. **Mizukanvas (optional)**: Run `supabase/migration_v5_mizukanvas.sql`, then `supabase functions deploy device-session` from the repository root. Pair from **Settings → Devices → Add device** with `mizukanvas auth pair --code ...`.
+4. **Mizukanvas (optional)**: Run `supabase/migration_v5_mizukanvas.sql` and then `supabase/migration_v6_mizukanvas_project.sql`, then `supabase functions deploy device-session` from the repository root. Pair from **Settings → Devices → Add device** with `mizukanvas auth pair --code ...`. Choose where Canvas captures are filed under **Settings → Devices → Canvas project** (`One project per Canvas course` keeps the old behaviour).

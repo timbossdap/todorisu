@@ -6516,3 +6516,34 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
 .mail-setup-note { margin: 10px 0 0; font-size: 10px; line-height: 1.5; color: var(--app-text-muted); }
 .mail-setup-card .mail-compose-field input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .mail-compose-foot button:disabled { opacity: .55; cursor: default; }
+
+/* Right-click / long-press menu for sidebar projects and tags */
+.item-context-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 170px;
+  padding: 5px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: 10px;
+  background: var(--app-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.item-context-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-text-primary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.item-context-item:hover { background: color-mix(in srgb, var(--app-primary) 20%, transparent); }
+.item-context-item.danger { color: #ff8f8f; }
+.item-context-item.danger:hover { background: rgba(255, 90, 90, .16); }
+.item-context-separator { height: 1px; margin: 4px 6px; background: var(--app-border-soft); }

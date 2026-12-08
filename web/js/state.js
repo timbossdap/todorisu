@@ -40,7 +40,20 @@ let currentProject = null;
 let currentTag = null;
 let currentFilter = null;
 let recentViews = ["Tasks", "Today", "Upcoming"];
-let customLabels = ["read", "Exams/Tests", "Homework", "Hobby"];
+// Projects can exist before a task uses them, and labels/projects must survive
+// a reload. Both lists are kept in localStorage next to the other UI prefs.
+function readStoredList(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback.slice();
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value : fallback.slice();
+  } catch (_) {
+    return fallback.slice();
+  }
+}
+let customProjects = readStoredList("tasks_custom_projects", []);
+let customLabels = readStoredList("tasks_custom_labels", ["read", "Exams/Tests", "Homework", "Hobby"]);
 let isMyFiltersCollapsed = false;
 let isLabelsCollapsed = false;
 let editingTaskId = null;

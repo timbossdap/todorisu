@@ -63,7 +63,20 @@ function getTagColor(tag) {
 }
 
 function getProjects() {
-  return [...new Set(tasks.map(t => t.project || "Inbox"))].filter(p => p !== "Inbox").sort();
+  // Projects come from tasks plus the ones created from the sidebar while
+  // empty. Dedupe case-insensitively, keeping the first spelling seen.
+  const seen = new Set();
+  const list = [];
+  const push = (name) => {
+    const clean = String(name || "").trim();
+    const key = clean.toLowerCase();
+    if (!key || key === "inbox" || seen.has(key)) return;
+    seen.add(key);
+    list.push(clean);
+  };
+  (typeof customProjects !== "undefined" ? customProjects : []).forEach(push);
+  tasks.forEach(t => push(t.project || "Inbox"));
+  return list.sort((a, b) => a.localeCompare(b));
 }
 
 function getTags() {

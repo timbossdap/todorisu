@@ -39,6 +39,10 @@ function renderFiltersView() {
     row.addEventListener("click", () => {
       switchToView("tag", { tag, label: "@" + tag });
     });
+    if (typeof bindItemContextMenu === "function") {
+      row.title = "Right-click for tag actions";
+      bindItemContextMenu(row, () => tagMenuItems(tag));
+    }
 
     container.appendChild(row);
   });
@@ -79,9 +83,13 @@ $("addLabelBtn").addEventListener("click", (e) => {
   const label = prompt("Enter new label name:");
   if (label && label.trim()) {
     const clean = label.trim().replace(/^@/, "");
-    if (!customLabels.includes(clean)) {
-      customLabels.push(clean);
-      renderFiltersView();
+    if (!clean) return;
+    if (customLabels.some(tag => sameTag(tag, clean)) || getTags().some(tag => sameTag(tag, clean))) {
+      alert(`A label called “@${clean}” already exists.`);
+      return;
     }
+    customLabels.push(clean);
+    if (typeof saveCustomLabels === "function") saveCustomLabels();
+    render();
   }
 });
