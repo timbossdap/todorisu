@@ -1,4 +1,4 @@
--- Todorisu: undo an access token that a stored profile photo grew too large.
+-- Mizusuite: undo an access token that a stored profile photo grew too large.
 --
 -- Supabase copies user_metadata into every access token, so a photo saved
 -- there as a data URL grows the Authorization header on every request until
@@ -9,7 +9,7 @@
 --
 -- Run this once in the Supabase SQL editor (Dashboard > SQL Editor > New
 -- query). It only removes data-URL photos; Google/Facebook picture URLs stay.
--- Then open Todorisu, sign out and sign in again (or wait for the session to
+-- Then open Mizusuite, sign out and sign in again (or wait for the session to
 -- refresh) so this device receives a small token.
 
 update auth.users

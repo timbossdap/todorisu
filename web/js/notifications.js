@@ -182,7 +182,7 @@ function scheduleWebNotification(task) {
   const timerId = setTimeout(() => {
     try {
       const projLabel = task.project && task.project !== "Inbox" ? ` · #${task.project}` : "";
-      const n = new Notification(task.title || "Todorisu Task Reminder", {
+      const n = new Notification(task.title || "Mizusuite Task Reminder", {
         body: `${bodyText}${projLabel}`,
         tag: task.id,
       });
@@ -221,9 +221,9 @@ async function showTestNotification() {
   if (permission === "default") permission = await Notification.requestPermission();
   if (permission !== "granted") return false;
 
-  new Notification("Todorisu reminders are working", {
+  new Notification("Mizusuite reminders are working", {
     body: "This is what a task reminder will look like.",
-    tag: "todorisu-test",
+    tag: "mizusuite-test",
   });
   return true;
 }

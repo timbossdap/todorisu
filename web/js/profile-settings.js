@@ -95,7 +95,7 @@ const menuItemWhatsNew = $("menuItemWhatsNew");
 if (menuItemWhatsNew) {
   menuItemWhatsNew.addEventListener("click", () => {
     closeProfileDropdown();
-    alert("What's new in Todorisu:\n• Redesigned Profile Card & Modal Settings\n• Command Palette Search (Cmd+K)\n• Quick task drawer and filters view");
+    alert("What's new in Mizusuite:\n• Redesigned Profile Card & Modal Settings\n• Command Palette Search (Cmd+K)\n• Quick task drawer and filters view");
   });
 }
 
@@ -121,7 +121,7 @@ const menuChangelogBtn = $("menuChangelogBtn");
 if (menuChangelogBtn) {
   menuChangelogBtn.addEventListener("click", () => {
     closeProfileDropdown();
-    alert("Todorisu v11486 Changelog:\n• Modern Todoist design system\n• Settings popup dialog with tabs");
+    alert("Mizusuite v11486 Changelog:\n• Modern Todoist design system\n• Settings popup dialog with tabs");
   });
 }
 
@@ -237,7 +237,7 @@ function openIdleGamePopout() {
   const features = `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no,location=no`;
 
   try {
-    const popout = window.open(url, "TodorisuIdleTycoon", features);
+    const popout = window.open(url, "MizusuiteIdleTycoon", features);
     if (!popout || popout.closed || typeof popout.closed === "undefined") {
       window.open(url, "_blank");
     } else {
@@ -315,11 +315,11 @@ function renderReminderSettings(container, mode) {
   const title = isRemindersTab ? "Reminders" : "Notifications";
   const subtitle = isRemindersTab
     ? "Choose when new tasks remind you. Individual tasks can override this in the task editor."
-    : "Todorisu schedules real Android alarms, so reminders fire even when the app is closed.";
+    : "Mizusuite schedules real Android alarms, so reminders fire even when the app is closed.";
   const statusText = status.allowed
     ? (isNativeAndroid() ? "Android notifications are allowed." : "Browser notifications are allowed.")
     : (isNativeAndroid()
-      ? "Notifications are blocked for Todorisu in Android settings."
+      ? "Notifications are blocked for Mizusuite in Android settings."
       : "Browser notifications are blocked. Allow them to get reminders.");
   const exactText = isNativeAndroid()
     ? (status.exact
@@ -471,7 +471,7 @@ function renderSettingsTabContent(tab) {
     const prefs = ThemeManager.getPrefs();
     container.innerHTML = `
       <div class="settings-group-heading" style="margin-top: 0;">Theme</div>
-      <div class="settings-subtext">Personalize your Todorisu experience with light, dark, and custom accent colors.</div>
+      <div class="settings-subtext">Personalize your Mizusuite experience with light, dark, and custom accent colors.</div>
 
       <div style="margin-bottom: 24px;">
         <div style="font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 10px;">Appearance</div>
@@ -697,13 +697,13 @@ function renderSettingsTabContent(tab) {
           </div>
 
           <details class="outlook-help-dropdown" style="margin-top: 14px; border-top: 1px solid #333; padding-top: 10px;">
-            <summary>How to install the Todorisu add-in in Microsoft Outlook</summary>
+            <summary>How to install the Mizusuite add-in in Microsoft Outlook</summary>
             <ol>
               <li>Click <strong>Download manifest.xml</strong> above to save the add-in configuration file.</li>
               <li>In <strong>Outlook on the web</strong> or <strong>Outlook Desktop (Windows/Mac)</strong>, click <strong>Get Add-ins</strong> on the ribbon (or <strong>Apps</strong> → <strong>Add apps</strong>).</li>
               <li>Click <strong>My add-ins</strong> on the left, scroll down to <strong>Custom add-ins</strong>, and choose <strong>Add from file...</strong></li>
               <li>Select your downloaded <code>manifest.xml</code> and click <strong>Install</strong>.</li>
-              <li>Open any email — the <strong>Add to Todorisu</strong> button will appear right on your ribbon!</li>
+              <li>Open any email — the <strong>Add to Mizusuite</strong> button will appear right on your ribbon!</li>
             </ol>
           </details>
         </div>
@@ -799,7 +799,7 @@ function renderSettingsTabContent(tab) {
   } else if (tab === "devices") {
     container.innerHTML = `
       <div class="settings-group-heading" style="margin-top: 0;">Devices</div>
-      <div class="settings-subtext">Pair the Mizukanvas browser extension with this Todorisu account. Captures become tasks here; Canvas stays read-only.</div>
+      <div class="settings-subtext">Pair the Mizukanvas browser extension with this Mizusuite account. Captures become tasks here; Canvas stays read-only.</div>
 
       <div style="margin-top: 16px;">
         ${typeof renderMizukanvasDeviceCard === "function"
@@ -1028,7 +1028,7 @@ const PROVIDER_ICONS = {
 
 // Function to dynamically generate and download Outlook Add-in manifest XML
 function downloadOutlookManifest() {
-  const origin = window.location.origin || "https://todorisu.app";
+  const origin = window.location.origin || "https://mizusuite.app";
   const taskpaneUrl = `${origin}/outlook-addin.html`;
   const manifestXml = `<?xml version="1.0" encoding="UTF-8"?>
 <OfficeApp
@@ -1039,9 +1039,9 @@ function downloadOutlookManifest() {
   xsi:type="MailApp">
   <Id>b29f0e15-7762-42da-9118-8d59132194d2</Id>
   <Version>1.0.0.0</Version>
-  <ProviderName>Todorisu</ProviderName>
+  <ProviderName>Mizusuite</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="Todorisu for Outlook"/>
+  <DisplayName DefaultValue="Mizusuite for Outlook"/>
   <Description DefaultValue="Todoist-style task manager for Microsoft Outlook. Turn emails into tasks, schedule follow-ups, and manage your agenda right inside your inbox."/>
   <IconUrl DefaultValue="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2705.png"/>
   <HighResolutionIconUrl DefaultValue="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2705.png"/>
@@ -1079,9 +1079,9 @@ function downloadOutlookManifest() {
         <DesktopFormFactor>
           <ExtensionPoint xsi:type="MessageReadCommandSurface">
             <OfficeTab id="TabDefault">
-              <Group id="todorisuGroup">
+              <Group id="mizusuiteGroup">
                 <Label resid="groupLabel"/>
-                <Control xsi:type="Button" id="todorisuAddBtn">
+                <Control xsi:type="Button" id="mizusuiteAddBtn">
                   <Label resid="btnLabel"/>
                   <Supertip>
                     <Title resid="btnTitle"/>
@@ -1113,12 +1113,12 @@ function downloadOutlookManifest() {
         <bt:Url id="taskpaneUrl" DefaultValue="${taskpaneUrl}"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="groupLabel" DefaultValue="Todorisu"/>
-        <bt:String id="btnLabel" DefaultValue="Add to Todorisu"/>
-        <bt:String id="btnTitle" DefaultValue="Todorisu Task Manager"/>
+        <bt:String id="groupLabel" DefaultValue="Mizusuite"/>
+        <bt:String id="btnLabel" DefaultValue="Add to Mizusuite"/>
+        <bt:String id="btnTitle" DefaultValue="Mizusuite Task Manager"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="btnDesc" DefaultValue="Add this email as a task in Todorisu and manage your agenda without leaving Outlook."/>
+        <bt:String id="btnDesc" DefaultValue="Add this email as a task in Mizusuite and manage your agenda without leaving Outlook."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
@@ -1331,8 +1331,8 @@ function renderAccountTab(container) {
     <div class="account-divider"></div>
 
     <div class="settings-group-heading" style="margin-top: 0;">Connected accounts</div>
-    <div class="settings-subtext">Log in to Todorisu with your Google, Facebook, or Apple account.</div>
-    ${googleIdentity ? `<div class="settings-subtext">You can log in to Todorisu with your Google account <strong>${escapeHtml(googleIdentity.identity_data?.email || email)}</strong>.</div>` : ""}
+    <div class="settings-subtext">Log in to Mizusuite with your Google, Facebook, or Apple account.</div>
+    ${googleIdentity ? `<div class="settings-subtext">You can log in to Mizusuite with your Google account <strong>${escapeHtml(googleIdentity.identity_data?.email || email)}</strong>.</div>` : ""}
 
     <div class="connected-accounts-list">
       <button class="provider-btn" id="accountGoogleBtn">${PROVIDER_ICONS.google}<span>${googleIdentity ? "Disconnect Google" : "Connect with Google"}</span></button>
@@ -1468,7 +1468,7 @@ function wireAccountTabEvents(container) {
 // therefore shrunk hard: try each size and keep the first that fits.
 const AVATAR_DATA_URL_LIMIT = 4000;
 const LARGE_AVATAR_FIX_SQL = [
-  "-- Todorisu: remove a photo that grew the access token too large.",
+  "-- Mizusuite: remove a photo that grew the access token too large.",
   "-- Run once in the Supabase SQL editor, then sign out and sign back in.",
   "update auth.users",
   "   set raw_user_meta_data = raw_user_meta_data - 'avatar_url'",
@@ -1584,7 +1584,7 @@ async function refreshAccount2FAStatus() {
   if (!toggle || typeof sb.auth.mfa === "undefined") return;
   const { data, error } = await sb.auth.mfa.listFactors();
   if (error) {
-    statusText.textContent = "2FA is disabled on your Todorisu account.";
+    statusText.textContent = "2FA is disabled on your Mizusuite account.";
     toggle.disabled = false;
     return;
   }
@@ -1593,8 +1593,8 @@ async function refreshAccount2FAStatus() {
   toggle.disabled = false;
   toggle.dataset.factorId = verifiedTotp ? verifiedTotp.id : "";
   statusText.textContent = verifiedTotp
-    ? "2FA is enabled on your Todorisu account."
-    : "2FA is disabled on your Todorisu account.";
+    ? "2FA is enabled on your Mizusuite account."
+    : "2FA is disabled on your Mizusuite account.";
 }
 
 async function handleAccount2FAToggle(e) {
@@ -1680,7 +1680,7 @@ async function handleAccountExportData() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `todorisu-export-${new Date().toISOString().split("T")[0]}.json`;
+  a.download = `mizusuite-export-${new Date().toISOString().split("T")[0]}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }

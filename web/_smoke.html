@@ -1,0 +1,2072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+<title>Tasks</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#171015" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>" />
+<link rel="stylesheet" href="style.css?v=52" />
+<script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push(String(e.message))});</script><script src="theme.js?v=52"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="authScreen" class="auth-screen hidden">
+  <div class="auth-card">
+    <div class="auth-mark"></div>
+    <h1>Tasks</h1>
+    <p class="auth-sub">Sign in to sync across web, mobile, and Outlook.</p>
+
+    <!-- Real Google / Gmail Sign In -->
+    <button type="button" id="authGoogleBtn" class="google-auth-btn">
+      <svg width="18" height="18" viewBox="0 0 48 48">
+        <path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.9c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.5-9.5 6.5-16.2z"/>
+        <path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9h-7.3v5.7C7.7 40.9 15.2 46 24 46z"/>
+        <path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.7-.7-4.1s.2-2.8.7-4.1v-5.7H4.5C3 17.3 2.2 20.5 2.2 24s.8 6.7 2.3 9.6l7.3-5.3z"/>
+        <path fill="#EA4335" d="M24 10.6c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.2 2 7.7 7.1 4.5 14.4l7.3 5.7c1.7-5.2 6.5-9.5 12.2-9.5z"/>
+      </svg>
+      <span>Continue with Google</span>
+    </button>
+
+    <div class="auth-divider">
+      <span>OR</span>
+    </div>
+
+    <form id="authForm">
+      <input type="email" id="authEmail" placeholder="Email" autocomplete="email" required />
+      <input type="password" id="authPassword" placeholder="Password" autocomplete="current-password" required />
+      <button type="submit" id="authSubmit">Sign in</button>
+    </form>
+    <button id="authToggle" class="link-btn">Need an account? Create one</button>
+    <p id="authError" class="auth-error"></p>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="app">
+  <!-- APP RAIL: switch between Tasks, Mail and Word -->
+  <nav class="app-rail" id="appRail" aria-label="Apps">
+    <button class="rail-app active" id="railTasksBtn" data-rail-app="tasks" title="Tasks" aria-label="Tasks">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+      <span class="rail-label">Tasks</span>
+    </button>
+    <button class="rail-app" id="railMailBtn" data-rail-app="mail" title="Mail" aria-label="Mail">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="22 6 12 13 2 6"></polyline></svg>
+      <span class="rail-label">Mail</span>
+      <span class="rail-badge hidden" id="railMailBadge"></span>
+    </button>
+    <button class="rail-app" id="railWordBtn" data-rail-app="word" title="Word" aria-label="Word">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+      <span class="rail-label">Word</span>
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="rail-app" id="railSettingsBtn" title="Settings" aria-label="Settings">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    </button>
+    <button class="rail-avatar" id="railAvatar" title="Account" aria-label="Account">T</button>
+  </nav>
+
+  <aside class="sidebar" id="sidebar">
+    <!-- User Profile Row -->
+    <div class="sidebar-profile">
+      <div class="user-info">
+        <div class="user-avatar" id="userAvatar">T</div>
+        <button class="user-dropdown-btn" id="userDropdownBtn">
+          <span id="userName">Timothy</span>
+          <svg class="chevron-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+      </div>
+      <div class="profile-actions">
+        <button id="notifIconBtn" class="icon-btn-small" title="Notifications">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span class="notif-dot"></span>
+        </button>
+        <button id="sidebarCollapseBtn" class="icon-btn-small desktop-only-btn" title="Collapse sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+        </button>
+        <button id="mobileSettingsBtn" class="icon-btn-small mobile-only-btn" title="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- PROFILE DROPDOWN MENU (Matching Todoist Screenshot 2) -->
+    <div id="profileDropdownMenu" class="profile-dropdown hidden">
+      <!-- User / Goal Row -->
+      <div class="profile-menu-item profile-goal-item" id="menuItemProfile">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        </div>
+        <div class="profile-goal-text">
+          <span class="profile-goal-name" id="menuUserName">Timothy Ng</span>
+          <span class="profile-goal-sub" id="menuUserTasksCount">1/5 tasks</span>
+        </div>
+        <span class="profile-shortcut">O then P</span>
+      </div>
+
+      <div class="profile-dropdown-divider"></div>
+
+      <!-- Settings -->
+      <button class="profile-menu-item" id="menuItemSettings">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </div>
+        <span class="profile-menu-label">Settings</span>
+        <span class="profile-shortcut">O then S</span>
+      </button>
+
+      <!-- Add a team -->
+      <button class="profile-menu-item" id="menuItemAddTeam">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </div>
+        <span class="profile-menu-label">Add a team</span>
+      </button>
+
+      <div class="profile-dropdown-divider"></div>
+
+      <!-- Reporting -->
+      <button class="profile-menu-item" id="menuItemReporting">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        </div>
+        <span class="profile-menu-label">Reporting</span>
+        <span class="profile-shortcut">G then A</span>
+      </button>
+
+      <!-- Print -->
+      <button class="profile-menu-item" id="menuItemPrint">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+        </div>
+        <span class="profile-menu-label">Print</span>
+        <span class="profile-shortcut">⌘ P</span>
+      </button>
+
+      <!-- What's new -->
+      <button class="profile-menu-item" id="menuItemWhatsNew">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"></polyline><rect x="2" y="7" width="20" height="5"></rect><line x1="12" y1="22" x2="12" y2="7"></line><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path></svg>
+        </div>
+        <span class="profile-menu-label">What's new</span>
+      </button>
+
+      <div class="profile-dropdown-divider"></div>
+
+
+
+      <!-- Sync -->
+      <button class="profile-menu-item" id="menuItemSync">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+        </div>
+        <span class="profile-menu-label">Sync</span>
+        <span class="profile-sub-right" id="syncStatusText">Just now</span>
+      </button>
+
+      <div class="profile-dropdown-divider"></div>
+
+      <!-- Log out -->
+      <button class="profile-menu-item" id="menuItemLogout">
+        <div class="profile-menu-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+        </div>
+        <span class="profile-menu-label">Log out</span>
+      </button>
+
+      <div class="profile-dropdown-divider"></div>
+
+      <!-- Footer -->
+      <div class="profile-menu-footer">
+        <span>v11486 · <span id="menuChangelogBtn" class="link-coral">Changelog</span></span>
+      </div>
+    </div>
+
+    <!-- Quick Add Button -->
+    <div class="sidebar-add-wrap">
+      <button id="quickAddBtn" class="todoist-add-btn">
+        <div class="add-circle-icon">+</div>
+        <span class="add-btn-label">Add task</span>
+        <svg class="add-quick-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v18M8 7v10M16 7v10M4 11v2M20 11v2"/></svg>
+      </button>
+    </div>
+
+    <!-- Search Button / Bar -->
+    <div class="sidebar-search">
+      <button id="searchBtn" class="nav-item search-item" title="Quick Search">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <span>Search</span>
+      </button>
+    </div>
+
+    <!-- Main Navigation Views -->
+    <nav class="views" id="viewNavList">
+      <button class="nav-item active" data-view="inbox" data-nav-key="inbox" draggable="true" title="Tasks — drag to reorder">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+        <span class="nav-label">Tasks</span>
+        <span id="countInbox" class="count-badge"></span>
+      </button>
+      <button class="nav-item" data-view="today" data-nav-key="today" draggable="true" title="Today — drag to reorder">
+        <div class="today-cal-icon">
+          <span class="cal-day-num" id="todayIconDay">10</span>
+        </div>
+        <span class="nav-label">Today</span>
+        <span id="countToday" class="count-badge red-badge"></span>
+      </button>
+      <button class="nav-item" data-view="upcoming" data-nav-key="upcoming" draggable="true" title="Upcoming — drag to reorder">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><line x1="9" y1="10" x2="9" y2="22"></line><line x1="15" y1="10" x2="15" y2="22"></line></svg>
+        <span class="nav-label">Upcoming</span>
+      </button>
+      <button class="nav-item" data-view="filters" data-nav-key="filters" draggable="true" title="Filters & Labels — drag to reorder">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        <span class="nav-label">Filters & Labels</span>
+      </button>
+      <button class="nav-item" data-view="reporting" data-nav-key="reporting" draggable="true" title="Reporting — drag to reorder">
+        <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        <span class="nav-label">Reporting</span>
+      </button>
+    </nav>
+
+    <!-- Favorites Section -->
+    <div class="nav-section-title collapsible-header" id="favoritesHeader">
+      <span>Favorites</span>
+      <button class="section-chevron-btn" id="favoritesChevron" title="Collapse">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
+      </button>
+    </div>
+    <nav class="projects" id="favoritesList">
+      <button class="nav-item project-item" data-favorite="hobby">
+        <span class="favorite-icon">⬡</span>
+        <span class="nav-label">Hobby</span>
+        <span class="count-badge">1</span>
+      </button>
+    </nav>
+
+    <!-- Projects Section -->
+    <div class="nav-section-title projects-header collapsible-header" id="projectsHeader">
+      <span>My Projects</span>
+      <button class="section-add-btn" id="addProjectBtn" title="Add project">+</button>
+      <button class="section-chevron-btn" id="projectsChevron" title="Collapse">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
+      </button>
+    </div>
+    <nav id="projectList" class="projects"></nav>
+
+    <!-- Tags Section -->
+    <div class="nav-section-title">
+      <span>Tags</span>
+    </div>
+    <nav id="tagList" class="projects"></nav>
+
+    <!-- Sidebar Bottom (Decluttered, settings & logout accessed via profile menu) -->
+    <div class="sidebar-bottom">
+      <button id="browseTemplatesBtn" class="sidebar-link-btn" title="Browse templates & Play Mizusuite Idle Game">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+        <span>Browse templates</span>
+        <span style="margin-left: auto; font-size: 13px; opacity: 0.8;" title="Play Idle Game">🎮</span>
+      </button>
+      <button id="helpBtn" class="sidebar-link-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <span>Help & resources</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIL FOLDER SIDEBAR (opens next to the Tasks sidebar) -->
+  <aside class="mail-sidebar hidden" id="mailSidebar" aria-label="Mail folders">
+    <div class="mail-sidebar-head">
+      <div class="mail-brand">
+        <span class="mail-brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="22 6 12 13 2 6"></polyline></svg>
+        </span>
+        <span>Mail</span>
+      </div>
+      <button id="mailComposeNewBtn" class="mail-compose-new" title="New mail">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>New mail</span>
+      </button>
+    </div>
+
+    <div class="mail-accounts" id="mailAccounts"></div>
+
+    <nav class="mail-folders" id="mailFolderList"></nav>
+
+    <div class="mail-connection" id="mailConnection"></div>
+  </aside>
+
+  <main class="main" id="mainContent">
+    <!-- Top Action Bar -->
+    <div class="top-action-bar">
+      <div class="top-left">
+        <!-- Burger menu button: pops out ONLY when sidebar is hidden/collapsed -->
+        <button id="menuBtn" class="icon-btn menu-btn hidden" aria-label="Open sidebar" title="Open sidebar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="top-right" id="topRightActions">
+        <button id="displayBtn" class="display-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+          <span>Display</span>
+        </button>
+        <button id="exportBtn" class="display-btn hidden" title="Export completed tasks">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Export</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Global Quick Add Composer -->
+    <div id="quickAdd" class="quick-add hidden">
+      <input id="quickAddInput" type="text" placeholder='e.g. "Pay rent every thursday biweekly around 5pm @bills #Home"' />
+      <div id="smartPreview" class="smart-preview hidden"></div>
+      <div class="quick-add-row">
+        <select id="quickAddProject"></select>
+        <input id="quickAddDate" type="hidden" value="" />
+        <button type="button" id="quickAddDateBtn" class="date-trigger-btn" title="Set due date">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span class="date-trigger-label">Date</span>
+          <span class="date-trigger-clear hidden" title="Clear date">✕</span>
+        </button>
+        <select id="quickAddPriority">
+          <option value="4">No priority</option>
+          <option value="3">Priority 3</option>
+          <option value="2">Priority 2</option>
+          <option value="1">Priority 1</option>
+        </select>
+        <select id="quickAddRecurrence">
+          <option value="">Doesn't repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekday">Every weekday</option>
+          <option value="weekly">Every week</option>
+          <option value="biweekly">Every 2 weeks (Biweekly)</option>
+          <option value="monthly">Every month</option>
+          <option value="bimonthly">Every 2 months</option>
+          <option value="yearly">Every year</option>
+        </select>
+        <input id="quickAddTags" type="text" placeholder="tags, comma separated" />
+      </div>
+      <div class="quick-add-actions">
+        <button id="quickAddSave" class="btn-primary">Add task</button>
+        <button id="quickAddCancel" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+
+    <!-- UPCOMING VIEW -->
+    <div id="upcomingView" class="view-content hidden">
+      <h1 class="view-main-title">Upcoming</h1>
+
+      <!-- Month & Week Navigation Bar -->
+      <div class="upcoming-nav-bar">
+        <div class="month-label-wrap">
+          <button id="monthTitleBtn" class="month-title-btn">
+            <span id="upcomingMonthLabel"></span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <div class="week-nav-group">
+          <button id="prevWeekBtn" class="nav-arrow-btn" title="Previous week">‹</button>
+          <button id="todayWeekBtn" class="today-nav-btn">Today</button>
+          <button id="nextWeekBtn" class="nav-arrow-btn" title="Next week">›</button>
+        </div>
+      </div>
+
+      <!-- Horizontal 7-Day Week Strip -->
+      <div id="upcomingWeekStrip" class="week-strip"></div>
+
+      <!-- Overdue Section -->
+      <div id="overdueSection" class="overdue-section hidden">
+        <div class="overdue-header">
+          <button id="toggleOverdueBtn" class="overdue-toggle-btn">
+            <span class="chevron" id="overdueChevron">⌵</span>
+            <span>Overdue</span>
+          </button>
+          <button id="rescheduleBtn" class="reschedule-btn">Reschedule</button>
+        </div>
+        <ul id="overdueTaskList" class="task-list"></ul>
+      </div>
+
+      <!-- Day-by-Day Sections Container -->
+      <div id="upcomingDaysContainer" class="upcoming-days-container"></div>
+    </div>
+
+    <!-- REPORTING VIEW (Matching Screenshot!) -->
+    <div id="reportingView" class="view-content hidden">
+      <div class="reporting-header-row">
+        <h1 class="reporting-title">
+          <span>Reporting: My completed tasks</span>
+          <svg class="chevron-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </h1>
+      </div>
+
+      <!-- Filter Pills Bar -->
+      <div class="reporting-filters-bar">
+        <button class="filter-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          <span>All workspaces</span>
+          <svg class="chevron-svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <button class="filter-pill" id="reportingProjectFilter">
+          <span id="reportingProjectLabel"># All projects</span>
+          <svg class="chevron-svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <button class="filter-pill" id="reportingEveryoneFilter">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <span>Everyone</span>
+          <svg class="chevron-svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div class="filter-pill active-pill" id="reportingCompletedStatusPill">
+          <span class="pill-check-icon">✓</span>
+          <span id="reportingCompletedCountText">Completed tasks</span>
+          <span class="status-dot"></span>
+        </div>
+        <button class="filter-pill" id="reportingDateFilter">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span id="reportingDateLabel">Any date</span>
+          <svg class="chevron-svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+      </div>
+
+      <!-- Reporting Groups List -->
+      <div id="reportingGroupsContainer" class="reporting-groups-container"></div>
+      <p class="history-end-msg">That's it. No more history to load.</p>
+    </div>
+
+    <!-- STANDARD TASK VIEW (Today, Inbox, Projects, Tags) -->
+    <div id="standardTaskView" class="view-content">
+      <header class="main-header">
+        <h1 id="viewTitle" class="view-main-title">Tasks</h1>
+        <span id="viewDate" class="view-date"></span>
+      </header>
+
+      <!-- Calendar Events on Today View -->
+      <div id="todayCalendarCard" class="day-calendar-box hidden"></div>
+
+      <div class="inline-add-row" id="standardAddRow">
+        <button id="standardInlineAddBtn" class="inline-add-task-btn">
+          <span class="plus-red">+</span>
+          <span>Add task</span>
+        </button>
+      </div>
+
+      <ul id="taskList" class="task-list"></ul>
+      <p id="emptyState" class="empty-state hidden">Nothing here. Add a task to get started.</p>
+
+      <div class="completed-toggle-wrap">
+        <button id="toggleCompleted" class="link-btn">Show completed</button>
+      </div>
+      <ul id="completedList" class="task-list hidden"></ul>
+    </div>
+
+
+
+    <!-- FILTERS & LABELS VIEW (Matching Todoist Screenshot) -->
+    <div id="filtersView" class="view-content hidden">
+      <h1 class="view-main-title">Filters &amp; Labels</h1>
+
+      <!-- My Filters Section -->
+      <div class="filters-group-section">
+        <div class="filters-section-header" id="toggleMyFiltersBtn">
+          <div class="filters-header-left">
+            <span class="filters-chevron" id="myFiltersChevron">⌵</span>
+            <div class="filters-avatar-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+            </div>
+            <span class="filters-title-text">My Filters</span>
+            <span class="filters-used-tag" id="filtersUsedTag">USED: 2/3</span>
+          </div>
+          <button class="section-add-btn" id="addFilterBtn" title="Add filter">+</button>
+        </div>
+        <div class="filters-items-container" id="myFiltersContainer">
+          <div class="filter-row-item" data-filter="assigned">
+            <div class="filter-row-left">
+              <svg class="teardrop-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
+              <span class="filter-row-label">Assigned to me</span>
+            </div>
+            <span class="filter-row-count" id="countAssigned"></span>
+          </div>
+          <div class="filter-row-item" data-filter="priority1">
+            <div class="filter-row-left">
+              <svg class="teardrop-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
+              <span class="filter-row-label">Priority 1</span>
+            </div>
+            <span class="filter-row-count" id="countPriority1"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Labels Section -->
+      <div class="filters-group-section">
+        <div class="filters-section-header" id="toggleLabelsBtn">
+          <div class="filters-header-left">
+            <span class="filters-chevron" id="labelsChevron">⌵</span>
+            <span class="filters-title-text">Labels</span>
+          </div>
+          <button class="section-add-btn" id="addLabelBtn" title="Add label">+</button>
+        </div>
+        <div class="filters-items-container" id="labelsContainer">
+          <!-- Populated dynamically matching screenshot -->
+        </div>
+      </div>
+    </div>
+
+    <!-- TASK EDIT PANEL -->
+    <div id="taskEditOverlay" class="task-edit-overlay hidden"></div>
+    <div id="taskEditPanel" class="task-edit-panel hidden">
+      <div class="task-edit-header">
+        <div class="task-edit-header-proj">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+          <select id="taskEditProject" class="task-edit-proj-select"></select>
+        </div>
+        <button id="taskEditClose" class="task-edit-close" title="Close">✕</button>
+      </div>
+
+      <div class="task-edit-body">
+        <div class="task-edit-title-row">
+          <button id="taskEditCheck" class="task-check" data-priority="4" title="Toggle completion"></button>
+          <input id="taskEditTitle" class="task-edit-title-input" type="text" placeholder="Task name" />
+        </div>
+
+        <div class="task-edit-field">
+          <textarea id="taskEditNotes" class="task-edit-notes" placeholder="Description" rows="3"></textarea>
+        </div>
+
+        <div class="task-edit-meta-grid">
+          <div class="task-edit-meta-item">
+            <label class="task-edit-meta-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              <span>Due date</span>
+            </label>
+            <input id="taskEditDue" type="hidden" value="" />
+            <button type="button" id="taskEditDueBtn" class="date-trigger-btn task-edit-date-btn" title="Set due date">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              <span class="date-trigger-label">Date</span>
+              <span class="date-trigger-clear hidden" title="Clear date">✕</span>
+            </button>
+          </div>
+
+          <div class="task-edit-meta-item">
+            <label class="task-edit-meta-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              <span>Priority</span>
+            </label>
+            <select id="taskEditPriority" class="task-edit-select">
+              <option value="1">🔴 Priority 1</option>
+              <option value="2">🟠 Priority 2</option>
+              <option value="3">🔵 Priority 3</option>
+              <option value="4" selected>⚪ Priority 4 (None)</option>
+            </select>
+          </div>
+
+          <div class="task-edit-meta-item">
+            <label class="task-edit-meta-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+              <span>Labels</span>
+            </label>
+            <input id="taskEditTags" class="task-edit-input" type="text" placeholder="e.g. read, Homework" />
+          </div>
+
+          <div class="task-edit-meta-item">
+            <label class="task-edit-meta-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              <span>Repeat</span>
+            </label>
+            <select id="taskEditRecurrence" class="task-edit-select">
+              <option value="">Doesn't repeat</option>
+              <option value="daily">Every day (Daily)</option>
+              <option value="weekday">Every weekday</option>
+              <option value="weekly">Every week</option>
+              <option value="biweekly">Every 2 weeks (Biweekly)</option>
+              <option value="monthly">Every month</option>
+              <option value="yearly">Every year</option>
+            </select>
+          </div>
+
+          <div class="task-edit-meta-item">
+            <label class="task-edit-meta-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+              <span>Notification</span>
+            </label>
+            <select id="taskEditReminder" class="task-edit-select">
+              <option value="none">No reminder</option>
+              <option value="0">At time of due date</option>
+              <option value="5">5 minutes before</option>
+              <option value="10">10 minutes before</option>
+              <option value="15">15 minutes before</option>
+              <option value="30">30 minutes before</option>
+              <option value="60">1 hour before</option>
+              <option value="120">2 hours before</option>
+              <option value="1440">1 day before</option>
+              <option value="custom">Custom date & time...</option>
+            </select>
+            <input id="taskEditReminderCustom" type="hidden" value="" />
+            <button type="button" id="taskEditReminderCustomBtn" class="date-trigger-btn task-edit-input hidden" title="Pick reminder date & time" style="margin-top: 4px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              <span class="date-trigger-label">Date</span>
+              <span class="date-trigger-clear hidden" title="Clear date">✕</span>
+            </button>
+            <div id="taskEditNotifPermissionWarning" class="task-notif-warning hidden" style="font-size: 11px; color: #ff9800; line-height: 1.3; margin-top: 2px;">
+              Notifications not allowed in browser. <button type="button" id="taskEditEnableNotifBtn" style="background: none; border: none; color: #dc4c3e; text-decoration: underline; cursor: pointer; padding: 0; font-size: 11px;">Enable</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="task-edit-footer">
+        <button id="taskEditDelete" class="btn-danger-ghost">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+          <span>Delete</span>
+        </button>
+        <div class="task-edit-footer-right">
+          <button id="taskEditCancel" class="btn-ghost">Cancel</button>
+          <button id="taskEditSave" class="btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- MAIL CLIENT -->
+  <main class="mail-main hidden" id="mailMain" aria-label="Mail client">
+    <div id="mailResizer" class="mail-resizer" role="separator" aria-orientation="vertical" aria-label="Resize mail folders" aria-valuemin="200" aria-valuemax="460" aria-valuenow="246" tabindex="0" title="Drag to resize · double-click to reset"></div>
+    <header class="mail-toolbar">
+      <div class="mail-toolbar-left">
+        <button id="mailFoldersBtn" class="mail-toolbar-btn mail-folders-btn" title="Mail folders" aria-label="Mail folders">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="16" y2="18"></line></svg>
+        </button>
+        <div class="mail-toolbar-titles">
+          <h1 id="mailFolderTitle">Inbox</h1>
+          <span id="mailFolderSub"></span>
+        </div>
+      </div>
+      <div class="mail-toolbar-right">
+        <div class="mail-sort" id="mailSort">
+          <button id="mailSortBtn" class="mail-toolbar-btn" title="Sort messages" aria-haspopup="menu" aria-expanded="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="14" y2="12"></line><line x1="4" y1="18" x2="9" y2="18"></line></svg>
+            <span>Sort</span>
+          </button>
+          <div id="mailSortMenu" class="mail-sort-menu hidden" role="menu" aria-label="Sort messages">
+            <button type="button" class="mail-sort-option" data-mail-sort="smart" role="menuitemradio" aria-checked="true">Smart <small>junk last</small></button>
+            <button type="button" class="mail-sort-option" data-mail-sort="newest" role="menuitemradio" aria-checked="false">Newest first</button>
+            <button type="button" class="mail-sort-option" data-mail-sort="oldest" role="menuitemradio" aria-checked="false">Oldest first</button>
+            <button type="button" class="mail-sort-option" data-mail-sort="unread" role="menuitemradio" aria-checked="false">Unread first</button>
+          </div>
+        </div>
+        <button id="mailRefreshBtn" class="mail-toolbar-btn hidden" title="Refresh mailbox">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          <span>Refresh</span>
+        </button>
+        <button id="mailMarkAllReadBtn" class="mail-toolbar-btn" title="Mark this folder as read">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          <span>Mark all read</span>
+        </button>
+        <button id="mailComposeToolbarBtn" class="mail-toolbar-btn mail-toolbar-primary" title="New mail">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>New mail</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="mail-body" id="mailBody">
+      <section class="mail-list-pane" aria-label="Messages">
+        <div id="mailList" class="mail-list"></div>
+        <p id="mailEmpty" class="mail-empty hidden">Nothing in this folder.</p>
+      </section>
+      <section class="mail-reader" id="mailReader" aria-label="Message"></section>
+    </div>
+  </main>
+  <div id="mailDrawerBackdrop" class="mail-drawer-backdrop hidden"></div>
+
+  <!-- MAIL COMPOSE -->
+  <div id="mailComposeOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card" role="dialog" aria-modal="true" aria-labelledby="mailComposeHeading">
+      <div class="mail-compose-head">
+        <h2 id="mailComposeHeading">New message</h2>
+        <button id="mailComposeClose" class="mail-compose-close" title="Close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="mail-compose-fields">
+        <label class="mail-compose-field">
+          <span>To</span>
+          <input id="mailComposeTo" type="email" placeholder="name@example.com" autocomplete="off" />
+        </label>
+        <label class="mail-compose-field">
+          <span>Subject</span>
+          <input id="mailComposeSubject" type="text" placeholder="Subject" autocomplete="off" />
+        </label>
+        <textarea id="mailComposeBody" class="mail-compose-body" placeholder="Write your message…"></textarea>
+        <div id="mailComposeAttachments" class="mail-compose-attachments"></div>
+        <div class="mail-compose-attach-row">
+          <button id="mailComposeAttachBtn" class="mail-attach-btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+            <span>Attach file</span>
+          </button>
+          <input id="mailComposeFileInput" type="file" multiple class="hidden" />
+          <span id="mailComposeHint" class="mail-compose-hint">.docx, .txt, .md and more — open them in Word later</span>
+        </div>
+        <p id="mailComposeError" class="mail-compose-error hidden"></p>
+      </div>
+      <div class="mail-compose-foot">
+        <button id="mailComposeDiscard" class="btn-ghost" type="button">Discard</button>
+        <div class="mail-compose-foot-right">
+          <button id="mailComposeDraft" class="btn-ghost" type="button">Save draft</button>
+          <button id="mailComposeSend" class="btn-primary" type="button">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GMAIL CONNECTION SETUP -->
+  <div id="mailGmailSetupOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card mail-setup-card" role="dialog" aria-modal="true" aria-labelledby="mailGmailSetupHeading">
+      <div class="mail-compose-head">
+        <h2 id="mailGmailSetupHeading">Connect Gmail</h2>
+        <button id="mailGmailSetupClose" class="mail-compose-close" title="Close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="mail-compose-fields">
+        <p class="mail-setup-intro">Mail can sync a real Gmail or Google Workspace mailbox through the Gmail API. The app talks to Google directly from this page; no mail server is involved.</p>
+        <div class="mail-setup-launch">
+          <a id="mailGmailConsoleBtn" class="btn-primary mail-setup-console" data-gcloud="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Open Google Cloud Console</a>
+          <span class="mail-setup-console-hint">as <strong id="mailGmailConsoleAccount">your Google account</strong></span>
+        </div>
+        <ol class="mail-setup-steps">
+          <li>Open the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" data-gcloud="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create or select a project, and click <strong>Enable</strong> for the Gmail API.</li>
+          <li>Open the <a href="https://console.cloud.google.com/auth/overview" data-gcloud="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> (older projects may still say <em>OAuth consent screen</em>). Under <strong>Branding</strong> fill in the app name and support email, then under <strong>Audience</strong> choose <strong>External</strong> (or Internal for a Workspace domain) and add your address under <strong>Test users</strong> while the app is in Testing.</li>
+          <li><strong>Where the scopes go:</strong> in that same left-hand menu, open <strong>Data access</strong> → <strong>Add or remove scopes</strong>. Paste <code>https://www.googleapis.com/auth/gmail.modify</code> into <strong>Manually add scopes</strong>, add the box, then do the same for <code>https://www.googleapis.com/auth/userinfo.email</code> and <code>https://www.googleapis.com/auth/userinfo.profile</code>. Click <strong>Update</strong>. The two <code>userinfo</code> scopes show up under <em>Your non-sensitive scopes</em> and <code>gmail.modify</code> shows up under <em>Your restricted scopes → Gmail scopes</em>, then click <strong>Save</strong> at the bottom left. Scopes typed anywhere else (for example the old consent-screen "Scopes" step) are not used.</li>
+          <li>Open <a href="https://console.cloud.google.com/apis/credentials" data-gcloud="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → <strong>Create credentials</strong> → <strong>OAuth client ID</strong> → <strong>Web application</strong>. Under <strong>Authorized JavaScript origins</strong>, add this exact origin (no path):
+            <div class="mail-setup-uri"><code id="mailGmailOriginUri"></code><button id="mailGmailCopyOrigin" class="mail-mini-btn" type="button">Copy</button></div>
+          </li>
+          <li>Copy the <strong>OAuth 2.0 Client ID</strong> (it ends with <code>.apps.googleusercontent.com</code>) and paste it below. No client secret is needed.</li>
+        </ol>
+        <p class="mail-setup-note"><strong>Using a school or work Google account?</strong> Sign in with that account when Google asks. You can create the Cloud project and OAuth client with a personal Google account; it can still authorize a school mailbox if IT allows the app. If your Workspace admin blocks third-party apps, Google returns <em>Access blocked</em> (<code>admin_policy_enforced</code> or <code>access_denied</code>): ask IT to allow this OAuth client and the Gmail scopes above. If the consent screen is still in Testing, only the test users you added can connect. Publishing an External app with the Gmail scope requires Google's verification review, so for personal use keeping it in Testing is usually easier. <strong>When you connect, Mail asks which address to use:</strong> type your personal address there so Google opens that account even if the browser is signed in to a school account.</p>
+        <label class="mail-compose-field">
+          <span>OAuth 2.0 Client ID</span>
+          <input id="mailGmailClientId" type="text" placeholder="1234567890-abc123.apps.googleusercontent.com" autocomplete="off" spellcheck="false" />
+        </label>
+        <p id="mailGmailSetupError" class="mail-compose-error hidden"></p>
+        <p class="mail-setup-note">Google sign-in opens in a small window. Your password is only entered on Google's page, and the app never sees it. Disconnect any time from the Mail sidebar.</p>
+      </div>
+      <div class="mail-compose-foot">
+        <button id="mailGmailSetupCancel" class="btn-ghost" type="button">Cancel</button>
+        <div class="mail-compose-foot-right">
+          <button id="mailGmailSetupSave" class="btn-primary" type="button">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GMAIL ACCOUNT CHOOSER -->
+  <div id="mailGmailAccountOverlay" class="mail-compose-overlay hidden">
+    <div class="mail-compose-card mail-setup-card mail-account-card" role="dialog" aria-modal="true" aria-labelledby="mailGmailAccountHeading">
+      <div class="mail-compose-head">
+        <h2 id="mailGmailAccountHeading">Which Google account?</h2>
+        <button id="mailGmailAccountClose" class="mail-compose-close" title="Close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="mail-compose-fields">
+        <p class="mail-setup-intro">Google opens whichever account your browser is already signed in to. If that is a school or work account whose admin blocks this app, type the Gmail address you actually want and Google will go straight to it.</p>
+        <label class="mail-compose-field">
+          <span>Gmail address (optional)</span>
+          <input id="mailGmailAccountEmail" type="email" placeholder="you@gmail.com" autocomplete="off" spellcheck="false" />
+        </label>
+        <p id="mailGmailAccountNote" class="mail-setup-note"></p>
+        <p id="mailGmailAccountError" class="mail-compose-error hidden"></p>
+      </div>
+      <div class="mail-compose-foot">
+        <button id="mailGmailAccountCancel" class="btn-ghost" type="button">Cancel</button>
+        <div class="mail-compose-foot-right">
+          <button id="mailGmailAccountContinue" class="btn-primary" type="button">Continue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOBILE BOTTOM NAVIGATION (Android app style) -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav">
+    <button class="mobile-nav-item" data-mobile-view="inbox">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+      <span>Inbox</span>
+    </button>
+    <button class="mobile-nav-item" data-mobile-view="today">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+      <span>Today</span>
+    </button>
+    <button class="mobile-nav-item" data-mobile-view="upcoming">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><line x1="9" y1="10" x2="9" y2="22"></line><line x1="15" y1="10" x2="15" y2="22"></line></svg>
+      <span>Upcoming</span>
+    </button>
+    <button class="mobile-nav-item" id="mobileBrowseBtn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      <span>Browse</span>
+      <span class="mobile-nav-dot"></span>
+    </button>
+  </nav>
+
+  <!-- MOBILE FLOATING ADD BUTTON -->
+  <button class="mobile-fab" id="mobileFab" title="Add task" aria-label="Add task">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+  </button>
+
+  <!-- MOBILE COMPOSE BUTTON (Mail) -->
+  <button class="mail-fab" id="mailComposeFab" title="New mail" aria-label="New mail">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>
+  </button>
+</div>
+
+<!-- WORD / NOTES EDITOR (fullscreen) -->
+<div id="wordPage" class="word-page hidden" data-paper="plum" data-width="standard" data-mode="normal" role="dialog" aria-modal="true" aria-label="Word editor">
+  <!-- APP RAIL: Word keeps the same three app switches as the task page -->
+  <nav class="app-rail word-rail" id="wordRail" aria-label="Apps">
+    <button class="rail-app" id="wordRailTasksBtn" title="Tasks" aria-label="Tasks">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+      <span class="rail-label">Tasks</span>
+    </button>
+    <button class="rail-app" id="wordRailMailBtn" title="Mail" aria-label="Mail">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="22 6 12 13 2 6"></polyline></svg>
+      <span class="rail-label">Mail</span>
+      <span class="rail-badge hidden" id="wordRailMailBadge"></span>
+    </button>
+    <button class="rail-app active" id="wordRailWordBtn" title="Word" aria-label="Word">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+      <span class="rail-label">Word</span>
+    </button>
+  </nav>
+  <div id="wordDrawerBackdrop" class="word-drawer-backdrop hidden"></div>
+  <div class="word-shell" id="wordShell">
+
+  <!-- Title bar -->
+  <header class="word-titlebar">
+    <div class="word-titlebar-left">
+      <button id="wordMenuBtn" class="word-icon-btn" title="Open sidebar" aria-label="Open sidebar">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+      <button id="wordLogoBtn" class="word-app-icon word-logo-btn" type="button" title="All documents" aria-label="Open all documents">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h9l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"></path><polyline points="14 4 14 9 19 9"></polyline><line x1="7" y1="14" x2="14" y2="14"></line><line x1="7" y1="17" x2="12" y2="17"></line></svg>
+      </button>
+      <input id="wordDocTitle" class="word-doc-title" type="text" value="Untitled document" aria-label="Document title" spellcheck="false" />
+      <span id="wordSaveState" class="word-save-state">Saved</span>
+      <button id="wordStarBtn" class="word-icon-btn word-star-btn" title="Pin document" aria-label="Pin document">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+      </button>
+    </div>
+
+    <div class="word-titlebar-center">
+      <div class="word-commandbar">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input id="wordPaletteInput" type="text" placeholder="Search for tools, help, and more (Alt + Q)" autocomplete="off" spellcheck="false" />
+        <span class="word-kbd-hint"><kbd>Alt</kbd><kbd>Q</kbd></span>
+      </div>
+      <div id="wordPalette" class="word-palette hidden">
+        <div id="wordPaletteList" class="word-palette-list"></div>
+      </div>
+    </div>
+
+    <div class="word-titlebar-right">
+      <button id="wordRibbonToggle" class="word-icon-btn" title="Collapse the ribbon" aria-label="Collapse ribbon">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 15 12 9 18 15"></polyline></svg>
+      </button>
+      <button id="wordSettingsBtn" class="word-icon-btn" title="Editor settings" aria-label="Editor settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      </button>
+      <button id="wordAvatar" class="word-avatar" title="Account">T</button>
+      <button id="wordCloseBtn" class="word-icon-btn word-close-btn" title="Close editor" aria-label="Close editor">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Menu bar -->
+  <div class="word-menubar">
+    <nav class="word-menu-tabs" id="wordMenuTabs" role="tablist" aria-label="Editor menu">
+      <button class="word-menu-tab active" data-word-menu="home" role="tab" aria-selected="true">Home</button>
+      <button class="word-menu-tab" data-word-menu="file" role="tab" aria-haspopup="menu" aria-expanded="false">File</button>
+      <button class="word-menu-tab" data-word-menu="insert" role="tab">Insert</button>
+      <button class="word-menu-tab" data-word-menu="layout" role="tab">Layout</button>
+      <button class="word-menu-tab" data-word-menu="references" role="tab">References</button>
+      <button class="word-menu-tab" data-word-menu="review" role="tab">Review</button>
+      <button class="word-menu-tab" data-word-menu="view" role="tab">View</button>
+      <button class="word-menu-tab" data-word-menu="help" role="tab">Help</button>
+    </nav>
+    <div class="word-menubar-right">
+      <button id="wordFindChip" class="word-chip-btn" title="Find in document (Ctrl+F)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <span>Find</span>
+      </button>
+      <button id="wordVimChip" class="word-chip-btn" title="Open the Vim cheat sheet">
+        <span class="word-mode-dot" data-mode="normal"></span>
+        <span id="wordVimChipLabel">Vim: on</span>
+      </button>
+      <button id="wordReadOnlyBtn" class="word-chip-btn" title="Toggle read-only view">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        <span id="wordReadOnlyLabel">Editing</span>
+      </button>
+      <div class="word-pop-wrap">
+        <button id="wordShareBtn" class="word-share-btn" title="Share this document" aria-haspopup="menu">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          <span>Share</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="wordSharePop" class="word-pop hidden" role="menu">
+          <button class="word-pop-item" data-word-share="text">Copy as plain text</button>
+          <button class="word-pop-item" data-word-share="html">Copy as rich text</button>
+          <button class="word-pop-item" data-word-share="html-file">Download .html</button>
+          <button class="word-pop-item" data-word-share="print">Print document</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- File menu: a Google Docs-style dropdown over the editor -->
+  <div id="wordFileMenu" class="word-file-menu hidden" role="menu" aria-label="File actions">
+    <div class="word-file-group">
+      <button id="wordFileNew" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></span>
+        <span class="word-file-label">New</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="New">
+        <button id="wordFileBlank" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Blank document</span></button>
+        <button id="wordFileImport" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">From a .docx file</span></button>
+      </div>
+    </div>
+    <button id="wordFileOpen" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
+      <span class="word-file-label">Open</span>
+      <span class="word-file-hint">Ctrl+O</span>
+    </button>
+    <button id="wordFileImportTop" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span>
+      <span class="word-file-label">Import .docx</span>
+    </button>
+    <button id="wordFileCopy" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span>
+      <span class="word-file-label">Make a copy</span>
+    </button>
+    <div class="word-file-sep" role="separator"></div>
+    <div class="word-file-group">
+      <button id="wordFileShare" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg></span>
+        <span class="word-file-label">Share</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="Share">
+        <button id="wordFileShareRich" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Copy as rich text</span></button>
+        <button id="wordFileShareText" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Copy as plain text</span></button>
+      </div>
+    </div>
+    <div class="word-file-group">
+      <button id="wordFileDownload" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span>
+        <span class="word-file-label">Download</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="Download">
+        <button id="wordFileDownloadDocx" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .docx</span></button>
+        <button id="wordFileDownloadHtml" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .html</span></button>
+        <button id="wordFileDownloadMd" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .md</span></button>
+        <button id="wordFileDownloadTxt" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Download .txt</span></button>
+      </div>
+    </div>
+    <div class="word-file-group">
+      <button id="wordFileAutoSave" class="word-file-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false">
+        <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="8 13 10.5 15.5 15.5 10.5"></polyline></svg></span>
+        <span class="word-file-label">Auto-save to folder</span>
+        <span id="wordFileFolderHint" class="word-file-hint">Off</span>
+        <span class="word-file-chevron"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"></polyline></svg></span>
+      </button>
+      <div class="word-file-sub" role="menu" aria-label="Auto-save to folder">
+        <button id="wordFileFolderChoose" class="word-file-item" type="button" role="menuitem"><span class="word-file-label">Choose folder…</span></button>
+        <button id="wordFileFolderReconnect" class="word-file-item hidden" type="button" role="menuitem"><span class="word-file-label">Reconnect folder access</span></button>
+        <button id="wordFileFolderSave" class="word-file-item" type="button" role="menuitem" disabled><span class="word-file-label">Save now</span></button>
+        <button id="wordFileFolderOff" class="word-file-item" type="button" role="menuitem" disabled><span class="word-file-label">Turn off auto-save</span></button>
+      </div>
+    </div>
+    <div class="word-file-sep" role="separator"></div>
+    <button id="wordFileRename" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></span>
+      <span class="word-file-label">Rename</span>
+    </button>
+    <button id="wordFileDelete" class="word-file-item word-danger" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></span>
+      <span class="word-file-label">Move to bin</span>
+    </button>
+    <div class="word-file-sep" role="separator"></div>
+    <button id="wordFileDetails" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="16" x2="12" y2="11"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg></span>
+      <span class="word-file-label">Document details</span>
+    </button>
+    <button id="wordFilePageSetup" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg></span>
+      <span class="word-file-label">Page setup</span>
+    </button>
+    <button id="wordFilePrint" class="word-file-item" type="button" role="menuitem">
+      <span class="word-file-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg></span>
+      <span class="word-file-label">Print</span>
+      <span class="word-file-hint">Ctrl+P</span>
+    </button>
+  </div>
+
+  <!-- Per-document actions in the file opener -->
+  <div id="wordDocRowMenu" class="word-file-menu word-doc-menu hidden" role="menu" aria-label="Document actions"></div>
+
+  <!-- Ribbon tool menus (table size, margins, zoom, …) -->
+  <div id="wordToolMenu" class="word-tool-menu hidden" role="menu" aria-label="Tool options"></div>
+
+  <!-- Ribbon -->
+  <div class="word-ribbon" id="wordRibbon">
+    <!-- HOME -->
+    <div class="word-ribbon-panel" data-word-panel="home">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordHomeNewBtn" title="New document">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            <span>New</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordHomeOpenBtn" title="Open recent documents (Ctrl+O)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <span>Open</span>
+          </button>
+        </div>
+        <span class="word-group-label">File</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordHomeExportDocx" title="Export as .docx">DOCX</button>
+          <button class="word-tool word-tool-wide" id="wordHomeExportHtml" title="Export as .html">HTML</button>
+          <button class="word-tool word-tool-wide" id="wordHomeExportMd" title="Export as Markdown">MD</button>
+          <button class="word-tool word-tool-wide" id="wordHomeExportTxt" title="Export as plain text">TXT</button>
+        </div>
+        <span class="word-group-label">Export</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" id="wordUndoBtn" title="Undo (Ctrl+Z)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+          </button>
+          <button class="word-tool" id="wordRedoBtn" title="Redo (Ctrl+Shift+Z)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="15 14 20 9 15 4"></polyline><path d="M4 20v-7a4 4 0 0 1 4-4h12"></path></svg>
+          </button>
+        </div>
+        <span class="word-group-label">History</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" data-word-cmd="cut" title="Cut (Ctrl+X)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="copy" title="Copy (Ctrl+C)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          </button>
+          <button class="word-tool" id="wordPasteBtn" title="Paste (Ctrl+V)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect></svg>
+          </button>
+          <button class="word-tool" id="wordClearFormatBtn" title="Clear formatting">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 20H8l-4-4a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-7 7"></path><line x1="9" y1="15" x2="15" y2="9"></line></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Clipboard</span>
+      </div>
+
+      <div class="word-group word-group-font">
+        <div class="word-group-row">
+          <select id="wordFontFamily" class="word-select word-font-family" title="Font">
+            <option value="">Mizuki Sans</option>
+            <option value="Google Sans Flex, Noto Sans, sans-serif">Sans</option>
+            <option value="Georgia, Times New Roman, serif">Serif</option>
+            <option value="Maple Mono, ui-monospace, monospace">Mono</option>
+            <option value="Cherry Bomb One, Google Sans Flex, sans-serif">Display</option>
+          </select>
+          <select id="wordFontSize" class="word-select word-font-size" title="Font size">
+            <option>11</option><option>12</option><option>13</option><option>14</option>
+            <option selected>16</option><option>18</option><option>20</option><option>24</option>
+            <option>28</option><option>36</option><option>48</option>
+          </select>
+          <button class="word-tool" id="wordGrowFontBtn" title="Grow font">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="5 8 9 4 13 8"></polyline><line x1="9" y1="4" x2="9" y2="20"></line><line x1="16" y1="9" x2="21" y2="9"></line><line x1="16" y1="14" x2="21" y2="14"></line></svg>
+          </button>
+          <button class="word-tool" id="wordShrinkFontBtn" title="Shrink font">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="5 16 9 20 13 16"></polyline><line x1="9" y1="20" x2="9" y2="4"></line><line x1="16" y1="9" x2="21" y2="9"></line><line x1="16" y1="14" x2="21" y2="14"></line></svg>
+          </button>
+          <span class="word-divider"></span>
+          <button class="word-tool word-tool-text" data-word-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="word-tool word-tool-text" data-word-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="word-tool word-tool-text" data-word-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+          <button class="word-tool word-tool-text" data-word-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+          <span class="word-divider"></span>
+          <button class="word-tool word-color-tool" id="wordTextColorBtn" title="Text color">
+            <span class="word-letter-a">A</span><i class="word-color-bar" id="wordTextColorBar"></i>
+          </button>
+          <button class="word-tool word-color-tool" id="wordHighlightBtn" title="Highlight color">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>
+            <i class="word-color-bar" id="wordHighlightBar"></i>
+          </button>
+        </div>
+        <span class="word-group-label">Font</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool" data-word-cmd="insertUnorderedList" title="Bulleted list">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="9" y1="6" x2="20" y2="6"></line><line x1="9" y1="12" x2="20" y2="12"></line><line x1="9" y1="18" x2="20" y2="18"></line><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"></circle><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"></circle></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="insertOrderedList" title="Numbered list">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="10" y1="6" x2="20" y2="6"></line><line x1="10" y1="12" x2="20" y2="12"></line><line x1="10" y1="18" x2="20" y2="18"></line><path d="M4 5h1.5v3M4 8h2"></path><path d="M4 15.5A1.5 1.5 0 0 1 5.5 14h.5a1.5 1.5 0 0 1 0 3H4l2.5 3H4"></path></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="outdent" title="Decrease indent">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="11" y1="12" x2="21" y2="12"></line><line x1="11" y1="18" x2="21" y2="18"></line><polyline points="3 9 7 12 3 15"></polyline></svg>
+          </button>
+          <button class="word-tool" data-word-cmd="indent" title="Increase indent">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="11" y1="12" x2="21" y2="12"></line><line x1="11" y1="18" x2="21" y2="18"></line><polyline points="7 9 3 12 7 15"></polyline></svg>
+          </button>
+          <span class="word-divider"></span>
+          <button class="word-tool" data-word-align="justifyLeft" title="Align left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="10" x2="15" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="3" y1="18" x2="13" y2="18"></line></svg>
+          </button>
+          <button class="word-tool" data-word-align="justifyCenter" title="Align center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="7" y1="10" x2="17" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="8" y1="18" x2="16" y2="18"></line></svg>
+          </button>
+          <button class="word-tool" data-word-align="justifyRight" title="Align right">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="9" y1="10" x2="21" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="11" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <button class="word-tool" data-word-align="justifyFull" title="Justify">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><line x1="3" y1="14" x2="21" y2="14"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <select id="wordLineHeight" class="word-select word-line-height" title="Line spacing">
+            <option value="">Spacing</option>
+            <option value="1">1.0</option>
+            <option value="1.15">1.15</option>
+            <option value="1.5">1.5</option>
+            <option value="1.75">1.75</option>
+            <option value="2">2.0</option>
+          </select>
+        </div>
+        <span class="word-group-label">Paragraph</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <select id="wordBlockStyle" class="word-select word-block-style" title="Styles">
+            <option value="p">Normal</option>
+            <option value="h1">Title</option>
+            <option value="h2">Heading 1</option>
+            <option value="h3">Heading 2</option>
+            <option value="blockquote">Quote</option>
+            <option value="pre">Code</option>
+          </select>
+        </div>
+        <span class="word-group-label">Styles</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordFindBtn" title="Find in document (Ctrl+F)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <span>Find</span>
+          </button>
+        </div>
+        <span class="word-group-label">Editing</span>
+      </div>
+    </div>
+
+    <!-- INSERT -->
+    <div class="word-ribbon-panel hidden" data-word-panel="insert">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="pageBreak" title="Insert a page break">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4h18M3 20h18"></path><path d="M7 12h2l4-4M13 16l-4-4"></path></svg>
+            <span>Page break</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="table" title="Insert a table" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+            <span>Table</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="pictures" title="Insert a picture" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            <span>Pictures</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="drawing" title="Create a drawing">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15.5 3.5a2.1 2.1 0 0 1 3 3L7 18l-4 1 1-4z"></path><line x1="13.5" y1="5.5" x2="16.5" y2="8.5"></line></svg>
+            <span>Drawing</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="link" title="Insert a link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            <span>Link</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="toc" title="Table of contents" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="8" y1="12" x2="20" y2="12"></line><line x1="8" y1="18" x2="20" y2="18"></line><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"></circle><circle cx="5" cy="18" r="1" fill="currentColor" stroke="none"></circle></svg>
+            <span>Table of Contents</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="bookmarks" title="Bookmarks" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"></path></svg>
+            <span>Bookmarks</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="video" title="Insert an online video">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="5" width="20" height="14" rx="2"></rect><polygon points="10 9 16 12 10 15 10 9"></polygon></svg>
+            <span>Online Video</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="comment" title="Add a comment">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="12" y1="8" x2="12" y2="13"></line><line x1="9.5" y1="10.5" x2="14.5" y2="10.5"></line></svg>
+            <span>New Comment</span>
+          </button>
+        </div>
+        <span class="word-group-label">Insert</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="headerFooter" title="Header and footer" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="8" x2="21" y2="8"></line><line x1="3" y1="16" x2="21" y2="16"></line><line x1="6" y1="6" x2="12" y2="6"></line><line x1="6" y1="18" x2="12" y2="18"></line></svg>
+            <span>Header &amp; Footer</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="pageNumbers" title="Page numbers" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M10 9h1v6M9.5 15h3"></path><line x1="8" y1="18" x2="16" y2="18"></line></svg>
+            <span>Page Numbers</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Page</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="equation" title="Insert an equation">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12h3l3 8 5-16h7"></path><line x1="15" y1="17" x2="21" y2="17"></line></svg>
+            <span>Equation</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="symbol" title="Insert a symbol" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 16v-4a3 3 0 0 1 3-3h2V5h2v4h2a3 3 0 0 1 3 3v4M6 20h12"></path></svg>
+            <span>Symbol</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="emoji" title="Insert an emoji" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 14c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"></path><circle cx="9" cy="9.5" r=".8" fill="currentColor" stroke="none"></circle><circle cx="15" cy="9.5" r=".8" fill="currentColor" stroke="none"></circle></svg>
+            <span>Emoji</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Symbols</span>
+      </div>
+    </div>
+
+    <!-- LAYOUT -->
+    <div class="word-ribbon-panel hidden" data-word-panel="layout">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="margins" title="Page margins" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M9 12h6M9 12l2-2M9 12l2 2M15 12l-2-2M15 12l-2 2"></path></svg>
+            <span>Margins</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="orientation" title="Page orientation" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="12" rx="2"></rect><line x1="7" y1="10" x2="13" y2="10"></line><line x1="7" y1="14" x2="11" y2="14"></line></svg>
+            <span>Orientation</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="pageSize" title="Page size" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M9 8h6M9 12h6M9 16h3"></path></svg>
+            <span>Size</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="columns" title="Columns" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="16" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+            <span>Columns</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="breaks" title="Insert a break" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12h5M16 12h5"></path><path d="M9 7l6 10"></path><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"></circle></svg>
+            <span>Breaks</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="lineNumbers" title="Line numbers" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h2v2H4zM4 11h2v2H4zM4 17h2v2H4z"></path><line x1="9" y1="6" x2="20" y2="6"></line><line x1="9" y1="12" x2="20" y2="12"></line><line x1="9" y1="18" x2="20" y2="18"></line></svg>
+            <span>Line Numbers</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Page setup</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <label class="word-spin" title="Left indent">
+            <span>Indent left</span>
+            <span class="word-spin-box"><input id="wordIndentLeft" type="number" min="0" max="4" step="0.25" value="0" aria-label="Left indent in inches"><em>in</em></span>
+          </label>
+          <label class="word-spin" title="Right indent">
+            <span>Indent right</span>
+            <span class="word-spin-box"><input id="wordIndentRight" type="number" min="0" max="4" step="0.25" value="0" aria-label="Right indent in inches"><em>in</em></span>
+          </label>
+          <span class="word-divider"></span>
+          <label class="word-spin" title="Spacing before the paragraph">
+            <span>Spacing before</span>
+            <span class="word-spin-box"><input id="wordSpacingBefore" type="number" min="0" max="72" step="1" value="0" aria-label="Paragraph spacing before in points"><em>pt</em></span>
+          </label>
+          <label class="word-spin" title="Spacing after the paragraph">
+            <span>Spacing after</span>
+            <span class="word-spin-box"><input id="wordSpacingAfter" type="number" min="0" max="72" step="1" value="0" aria-label="Paragraph spacing after in points"><em>pt</em></span>
+          </label>
+        </div>
+        <span class="word-group-label">Indentation &amp; spacing</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="pageBorders" title="Page borders" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="3 2"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+            <span>Page Borders</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="pageColor" title="Page color" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 13l7-8 7 7-7 7z"></path><path d="M4 13l7 7H6a2 2 0 0 1-2-2z"></path><path d="M17 15c1.5 2 2 3 2 4a2 2 0 1 1-4 0c0-1 .5-2 2-4z"></path></svg>
+            <span>Page Color</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Borders &amp; color</span>
+      </div>
+    </div>
+
+    <!-- REFERENCES -->
+    <div class="word-ribbon-panel hidden" data-word-panel="references">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="toc" title="Table of contents" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="8" y1="12" x2="20" y2="12"></line><line x1="8" y1="18" x2="20" y2="18"></line><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"></circle><circle cx="5" cy="18" r="1" fill="currentColor" stroke="none"></circle></svg>
+            <span>Table of Contents</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Contents</span>
+      </div>
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="footnote" title="Insert a footnote">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4h9M3 9h7M3 14h9M3 19h7"></path><path d="M16 12v7M14 14h4" stroke-width="1.6"></path><circle cx="19" cy="8" r="1" fill="currentColor" stroke="none"></circle></svg>
+            <span>Insert Footnote</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="endnote" title="Insert an endnote">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="3" width="14" height="18" rx="2"></rect><line x1="8" y1="8" x2="14" y2="8"></line><line x1="8" y1="12" x2="14" y2="12"></line><path d="M16 17h5M19 14l3 3-3 3"></path></svg>
+            <span>Insert Endnote</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="citations" title="Citations" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 7h4v5H7z"></path><path d="M13 7h4v5h-4z"></path><path d="M7 12c0 3-1.5 4.5-4 5"></path><path d="M13 12c0 3-1.5 4.5-4 5"></path><path d="M17 3h4v18h-4"></path></svg>
+            <span>Citations</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Notes &amp; sources</span>
+      </div>
+    </div>
+
+    <!-- REVIEW -->
+    <div class="word-ribbon-panel hidden" data-word-panel="review">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="editor" title="Writing suggestions" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"></path><path d="M18 2l.6 1.4L20 4l-1.4.6L18 6l-.6-1.4L16 4l1.4-.6z" fill="currentColor" stroke="none"></path></svg>
+            <span>Editor</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="spelling" title="Spelling and grammar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18L8 6h2l4 12M6 14h6"></path><path d="M15 17l2 2 4-5"></path></svg>
+            <span>Spelling &amp; Grammar</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="wordCount" title="Word count">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><line x1="4" y1="20" x2="4" y2="12"></line><line x1="10" y1="20" x2="10" y2="6"></line><line x1="16" y1="20" x2="16" y2="9"></line><line x1="21" y1="20" x2="21" y2="4"></line></svg>
+            <span>Word Count</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="accessibility" title="Check accessibility">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="7.5" r="1.5"></circle><path d="M6.5 10.5c3.5 1.2 7.5 1.2 11 0M12 9v5M9 19l3-5 3 5"></path></svg>
+            <span>Check Accessibility</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="translate" title="Translate the document" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h8M7 3v2M4 9c2 3 6 5 8 5M11 5c0 4-4 8-8 9"></path><path d="M14 19l3-8 3 8M15.5 16h3"></path></svg>
+            <span>Translate</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Proofing</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="comment" title="Add a comment">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="12" y1="8" x2="12" y2="13"></line><line x1="9.5" y1="10.5" x2="14.5" y2="10.5"></line></svg>
+            <span>New Comment</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="commentsDelete" title="Delete comments" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="14" y2="11"></line></svg>
+            <span>Delete</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="commentsShow" title="Show all comments">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="8" y1="8" x2="16" y2="8"></line><line x1="8" y1="12" x2="13" y2="12"></line></svg>
+            <span>Show Comments</span>
+          </button>
+        </div>
+        <span class="word-group-label">Comments</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="markupView" title="Show or hide comment markup" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 11l-6 6v3h9l3-3"></path><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>
+            <span>Markup View</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="trackChanges" title="Track changes" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"></path><line x1="4" y1="5" x2="8" y2="5"></line><line x1="6" y1="3" x2="6" y2="7"></line></svg>
+            <span>Track Changes</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Suggestions</span>
+      </div>
+    </div>
+
+    <!-- VIEW -->
+    <div class="word-ribbon-panel hidden" data-word-panel="view">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="separatePages" title="Show separate pages" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="11" height="15" rx="1.5"></rect><path d="M7 21h12a1 1 0 0 0 1-1V8"></path></svg>
+            <span>Separate Pages</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="readingView" title="Reading view" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 4h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H2z"></path><path d="M22 4h-7a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h7z"></path></svg>
+            <span>Reading View</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="immersive" title="Open the immersive reader">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 15v-3a8 8 0 0 1 16 0v3"></path><rect x="2" y="14" width="4" height="7" rx="1.5"></rect><rect x="18" y="14" width="4" height="7" rx="1.5"></rect><path d="M20 21a3 3 0 0 1-3 2h-2"></path></svg>
+            <span>Immersive Reader</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="zoom" title="Zoom" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="7"></circle><line x1="21" y1="21" x2="15.6" y2="15.6"></line><line x1="7.5" y1="10.5" x2="13.5" y2="10.5"></line></svg>
+            <span id="wordZoomMenuLabel">100%</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">View</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="ruler" title="Show or hide the ruler" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 15L15 3l6 6L9 21z"></path><path d="M8 10l2 2M11 7l2 2M14 4l2 2"></path></svg>
+            <span>Ruler</span>
+          </button>
+          <button class="word-tool word-tool-wide" data-word-action="navigation" title="Show the document outline" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line><line x1="12" y1="8" x2="18" y2="8"></line><line x1="12" y1="12" x2="18" y2="12"></line><line x1="12" y1="16" x2="16" y2="16"></line></svg>
+            <span>Navigation</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="headerFooter" title="Header and footer" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="8" x2="21" y2="8"></line><line x1="3" y1="16" x2="21" y2="16"></line></svg>
+            <span>Header &amp; Footer</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Show</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="darkMode" title="Toggle dark mode" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+            <span>Dark Mode</span>
+          </button>
+          <button class="word-tool word-tool-wide word-menu-btn" data-word-menu="background" title="Switch the page background" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"></path></svg>
+            <span>Switch Background</span>
+            <svg class="word-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <span class="word-group-label">Theme</span>
+      </div>
+
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" id="wordVimToggle" title="Enable or disable Vim motions">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            <span>Vim Motions</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordVimHelpBtn2" title="Open the Vim cheat sheet">Cheat sheet</button>
+        </div>
+        <span class="word-group-label">Vim</span>
+      </div>
+    </div>
+
+    <!-- HELP -->
+    <div class="word-ribbon-panel hidden" data-word-panel="help">
+      <div class="word-group">
+        <div class="word-group-row">
+          <button class="word-tool word-tool-wide" data-word-action="searchTools" title="Search tools and commands">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <span>Search tools</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordShortcutsBtn" title="Keyboard shortcuts">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"></rect><line x1="6" y1="10" x2="6" y2="10"></line><line x1="10" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="14" y2="10"></line><line x1="18" y1="10" x2="18" y2="10"></line><line x1="7" y1="14" x2="17" y2="14"></line></svg>
+            <span>Shortcuts</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordVimHelpBtn3" title="Open the Vim cheat sheet">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            <span>Vim cheat sheet</span>
+          </button>
+          <button class="word-tool word-tool-wide" id="wordAboutBtn" title="About this editor">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="11" x2="12" y2="16"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            <span>About Word</span>
+          </button>
+        </div>
+        <span class="word-group-label">Help</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILE backstage -->
+  <div id="wordBackstage" class="word-backstage hidden">
+    <aside class="word-backstage-side">
+      <div class="word-backstage-title">File</div>
+      <button id="wordNewDocBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>New document</span>
+      </button>
+      <button id="wordImportDocxBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="15" x2="15" y2="15"></line><line x1="12" y1="12" x2="12" y2="18"></line></svg>
+        <span>Import .docx</span>
+      </button>
+      <div class="word-backstage-label">Export</div>
+      <button id="wordExportDocxBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M9 13h6M9 17h4"></path></svg>
+        <span>Export .docx</span>
+      </button>
+      <button id="wordExportHtmlBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+        <span>Export .html</span>
+      </button>
+      <button id="wordExportMdBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+        <span>Export .md</span>
+      </button>
+      <button id="wordExportTxtBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="16" y2="18"></line></svg>
+        <span>Export .txt</span>
+      </button>
+      <button id="wordPrintBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+        <span>Print</span>
+      </button>
+      <div class="word-backstage-label">Document</div>
+      <button id="wordDeleteDocBtn" class="word-backstage-action word-danger">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <span>Delete</span>
+      </button>
+      <button id="wordCloseDocBtn" class="word-backstage-action">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        <span>Close editor</span>
+      </button>
+      <p class="word-backstage-note">Local drafts stay in this browser unless auto-save to a folder is on. Export before clearing site data.</p>
+    </aside>
+    <div class="word-backstage-main">
+      <div class="word-backstage-head">
+        <span>Recent documents</span>
+        <span id="wordDocCount" class="word-backstage-count"></span>
+      </div>
+      <div id="wordDocList" class="word-doc-list"></div>
+      <p class="word-backstage-hint">Drop a .docx file anywhere in the editor to import it.</p>
+    </div>
+  </div>
+
+  <!-- Find bar -->
+  <div id="wordFindBar" class="word-findbar hidden">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="wordFindInput" type="text" placeholder="Find in document" autocomplete="off" />
+    <span id="wordFindCount" class="word-find-count">0/0</span>
+    <button id="wordFindPrev" class="word-icon-btn" title="Previous match">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"></polyline></svg>
+    </button>
+    <button id="wordFindNext" class="word-icon-btn" title="Next match">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+    <button id="wordFindClose" class="word-icon-btn" title="Close find">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
+  <!-- Page canvas -->
+  <div class="word-canvas" id="wordCanvas">
+    <aside id="wordNavigation" class="word-navigation hidden" aria-label="Document outline">
+      <div class="word-navigation-head">
+        <span>Outline</span>
+        <button id="wordNavigationClose" class="word-icon-btn" type="button" title="Close outline" aria-label="Close outline">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div id="wordNavigationList" class="word-navigation-list"></div>
+    </aside>
+    <div class="word-sheet-wrap">
+      <div class="word-ruler" id="wordRuler" aria-hidden="true"></div>
+      <div class="word-sheet" id="wordSheet">
+        <div id="wordHeader" class="word-header" contenteditable="true" spellcheck="false" role="textbox" aria-label="Document header" data-placeholder="Header"></div>
+        <div id="wordDoc" class="word-doc" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Document body" data-placeholder="Start writing — press i for insert mode, or ? for Vim motions"></div>
+        <div id="wordFooter" class="word-footer" contenteditable="true" spellcheck="false" role="textbox" aria-label="Document footer" data-placeholder="Footer"></div>
+        <div class="word-sheet-foot"><span id="wordDocFoot">Mizusuite Word</span><span id="wordSheetPage">1</span></div>
+      </div>
+    </div>
+    <button id="wordFocusExit" class="word-focus-exit hidden">Exit focus mode</button>
+    <button id="wordReadingExit" class="word-focus-exit hidden">Exit reading view</button>
+  </div>
+
+  <!-- Status bar -->
+  <footer class="word-statusbar">
+    <div class="word-status-left">
+      <span id="wordPageCount">Page 1 of 1</span>
+      <span class="word-dot">·</span>
+      <span id="wordWordCount">0 words</span>
+      <span class="word-dot">·</span>
+      <span id="wordReadTime">1 min read</span>
+      <span id="wordFlash" class="word-flash" role="status" aria-live="polite"></span>
+    </div>
+    <div class="word-status-right">
+      <span id="wordModeChip" class="word-mode-chip" data-mode="normal" title="Vim mode — press ? for the cheat sheet">NORMAL</span>
+      <span id="wordCursorPos" class="word-cursor-pos">Ln 1, Col 1</span>
+      <button id="wordVimHelpBtn" class="word-status-btn" title="Vim cheat sheet">Vim</button>
+      <div class="word-zoom">
+        <button id="wordZoomOut" class="word-status-btn" title="Zoom out" aria-label="Zoom out">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <span id="wordZoomLabel" class="word-zoom-label">100%</span>
+        <button id="wordZoomIn" class="word-status-btn" title="Zoom in" aria-label="Zoom in">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Immersive reader -->
+  <div id="wordImmersive" class="word-immersive hidden" role="dialog" aria-modal="true" aria-label="Immersive reader">
+    <div class="word-immersive-card">
+      <header class="word-immersive-head">
+        <div>
+          <div class="word-immersive-kicker">Immersive reader</div>
+          <h2 id="wordImmersiveTitle">Untitled document</h2>
+        </div>
+        <div class="word-immersive-actions">
+          <button id="wordImmersiveRead" class="btn-ghost" type="button">Read aloud</button>
+          <button id="wordImmersiveClose" class="word-icon-btn" type="button" title="Close immersive reader" aria-label="Close immersive reader">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+      </header>
+      <article id="wordImmersiveBody" class="word-immersive-body"></article>
+    </div>
+  </div>
+
+  <!-- Vim block cursor (normal and visual modes) -->
+  <div id="wordVimCursor" class="word-vim-cursor" aria-hidden="true"></div>
+
+  <!-- Vim command line -->
+  <div id="wordCmdline" class="word-cmdline hidden">
+    <span>:</span>
+    <input id="wordCmdlineInput" type="text" spellcheck="false" autocomplete="off" aria-label="Vim command" />
+  </div>
+
+  <!-- Vim cheat sheet -->
+  <aside id="wordVimPanel" class="word-vim-panel hidden" aria-label="Vim cheat sheet">
+    <div class="word-vim-head">
+      <div>
+        <div class="word-vim-title">Vim motions</div>
+        <div class="word-vim-sub">Normal mode by default</div>
+      </div>
+      <button id="wordVimPanelClose" class="word-icon-btn" title="Close cheat sheet" aria-label="Close cheat sheet">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+    <div class="word-vim-body">
+      <div class="word-vim-mode-row">
+        <span class="word-mode-chip" data-mode="normal">NORMAL</span>
+        <span class="word-mode-chip" data-mode="insert">INSERT</span>
+        <span class="word-mode-chip" data-mode="visual">VISUAL</span>
+      </div>
+
+      <div class="word-vim-section">Write</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>i</kbd><kbd>a</kbd></dt><dd>Insert before / after the caret</dd></div>
+        <div><dt><kbd>I</kbd><kbd>A</kbd></dt><dd>Insert at line start / end</dd></div>
+        <div><dt><kbd>o</kbd><kbd>O</kbd></dt><dd>Open a line below / above</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Back to normal mode</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Move</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd></dt><dd>Character and paragraph</dd></div>
+        <div><dt><kbd>w</kbd><kbd>b</kbd><kbd>e</kbd></dt><dd>Word forward, back, end</dd></div>
+        <div><dt><kbd>0</kbd><kbd>^</kbd><kbd>$</kbd></dt><dd>Line start, first word, end</dd></div>
+        <div><dt><kbd>gg</kbd><kbd>G</kbd></dt><dd>First and last line</dd></div>
+        <div><dt><kbd>3j</kbd></dt><dd>Counts repeat any motion</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Edit</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>x</kbd><kbd>X</kbd></dt><dd>Delete under / before caret</dd></div>
+        <div><dt><kbd>dd</kbd><kbd>cc</kbd><kbd>yy</kbd></dt><dd>Delete, change, yank line</dd></div>
+        <div><dt><kbd>dw</kbd><kbd>cw</kbd></dt><dd>Delete or change a word</dd></div>
+        <div><dt><kbd>D</kbd><kbd>C</kbd><kbd>S</kbd></dt><dd>To line end / change line</dd></div>
+        <div><dt><kbd>p</kbd><kbd>P</kbd></dt><dd>Paste register</dd></div>
+        <div><dt><kbd>u</kbd><kbd>Ctrl</kbd>+<kbd>r</kbd></dt><dd>Undo / redo</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Visual</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>v</kbd><kbd>V</kbd></dt><dd>Select characters / lines</dd></div>
+        <div><dt><kbd>d</kbd><kbd>y</kbd><kbd>c</kbd></dt><dd>Delete, yank, change selection</dd></div>
+      </dl>
+
+      <div class="word-vim-section">Command</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>:w</kbd></dt><dd>Save the document</dd></div>
+        <div><dt><kbd>:q</kbd><kbd>:wq</kbd></dt><dd>Close, or save and close</dd></div>
+        <div><dt><kbd>:new</kbd></dt><dd>Start a new document</dd></div>
+        <div><dt><kbd>:help</kbd></dt><dd>Toggle this cheat sheet</dd></div>
+      </dl>
+
+      <div class="word-vim-section">App</div>
+      <dl class="word-vim-list">
+        <div><dt><kbd>Ctrl</kbd>+<kbd>S</kbd></dt><dd>Save</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>F</kbd></dt><dd>Find in document</dd></div>
+        <div><dt><kbd>Alt</kbd>+<kbd>Q</kbd></dt><dd>Search tools and commands</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Toggle the cheat sheet</dd></div>
+      </dl>
+    </div>
+  </aside>
+  </div>
+</div>
+
+<!-- Word dialogs and file inputs -->
+<div id="wordDialog" class="modal-overlay hidden">
+  <div class="modal-card word-dialog-card">
+    <div class="modal-header">
+      <h2 id="wordDialogTitle">Word</h2>
+      <button id="wordDialogClose" class="close-btn" title="Close">✕</button>
+    </div>
+    <div id="wordDialogBody" class="word-dialog-body"></div>
+    <div class="word-dialog-actions">
+      <button id="wordDialogCancel" class="btn-ghost">Cancel</button>
+      <button id="wordDialogOk" class="btn-primary">Insert</button>
+    </div>
+  </div>
+</div>
+<div id="wordColorPop" class="word-pop word-color-pop hidden"></div>
+<input type="file" id="wordDocxInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" />
+<input type="file" id="wordImageFileInput" accept="image/*" class="hidden" />
+
+<!-- SEARCH / COMMAND PALETTE MODAL (Matching Todoist Screenshot) -->
+<div id="searchModal" class="modal-overlay hidden">
+  <div class="modal-card search-card">
+    <div class="search-input-wrap">
+      <svg class="search-modal-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="text" id="searchInput" placeholder="Search or type a command..." autocomplete="off" />
+      <div class="cmd-k-badge">
+        <kbd>⌘</kbd><kbd>K</kbd>
+      </div>
+    </div>
+    <div id="searchResults" class="search-results-list"></div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL: list first, then a detail page per row (Mizuclean theme) -->
+<div id="settingsModal" class="modal-overlay hidden">
+  <div class="settings-modal-card">
+    <!-- Settings list -->
+    <div class="settings-modal-sidebar">
+      <div class="settings-sidebar-top">
+        <button id="settingsListBackBtn" class="settings-back-btn" title="Back" aria-label="Back to app">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="20" y1="12" x2="4" y2="12"></line><polyline points="10 18 4 12 10 6"></polyline></svg>
+        </button>
+        <h2 class="settings-sidebar-title">Settings</h2>
+        <button id="closeSettingsList" class="settings-close-btn" title="Close" aria-label="Close settings">✕</button>
+      </div>
+      <div class="settings-tabs-list" id="settingsTabsList">
+        <button class="settings-tab-btn" data-tab="account">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"></path></svg>
+          <span class="settings-tab-text"><span>Account</span></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="general">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span class="settings-tab-text"><span>General</span></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="calendars">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span class="settings-tab-text"><span>Calendar</span></span>
+        </button>
+
+        <div class="settings-section-label">Personalization</div>
+        <button class="settings-tab-btn" data-tab="theme">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9c0-1.7-1.4-3-3-3h-1.5a2 2 0 0 1-2-2V6a3 3 0 0 0-2.5-3z"></path><circle cx="7.5" cy="10" r=".8" fill="currentColor"></circle><circle cx="10" cy="6.8" r=".8" fill="currentColor"></circle><circle cx="14.5" cy="6.8" r=".8" fill="currentColor"></circle><circle cx="7.5" cy="14" r=".8" fill="currentColor"></circle></svg>
+          <span class="settings-tab-text"><span>Theme</span><small id="tabSubTheme"></small></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="sidebar">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+          <span class="settings-tab-text"><span>Navigation bar</span></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="quickadd">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+          <span class="settings-tab-text"><span>Quick Add</span></span>
+        </button>
+
+        <div class="settings-section-label">Productivity</div>
+        <button class="settings-tab-btn" data-tab="productivity">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"></circle><polyline points="7.5 13 10.5 16 16.5 9"></polyline></svg>
+          <span class="settings-tab-text"><span>Productivity</span></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="reminders">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2 2"></path><path d="M5 3L2 6"></path><path d="M22 6l-3-3"></path></svg>
+          <span class="settings-tab-text"><span>Reminders</span></span>
+        </button>
+        <button class="settings-tab-btn active" data-tab="notifications">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span class="settings-tab-text"><span>Notifications</span></span>
+        </button>
+
+        <div class="settings-section-label">Data</div>
+        <button class="settings-tab-btn" data-tab="backups">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+          <span class="settings-tab-text"><span>Backups</span></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="integrations">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>
+          <span class="settings-tab-text"><span>Integrations</span></span>
+        </button>
+        <button class="settings-tab-btn" data-tab="devices">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="14" height="11" rx="2"></rect><path d="M2 18h14"></path><rect x="17" y="9" width="5" height="11" rx="1.5"></rect></svg>
+          <span class="settings-tab-text"><span>Devices</span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Settings detail page -->
+    <div class="settings-modal-content">
+      <div class="settings-content-header">
+        <button id="settingsBackBtn" class="settings-back-btn" title="Back to settings" aria-label="Back to settings">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="20" y1="12" x2="4" y2="12"></line><polyline points="10 18 4 12 10 6"></polyline></svg>
+        </button>
+        <h2 id="settingsHeaderTitle">Notifications</h2>
+        <button id="closeSettingsModal" class="settings-close-btn" title="Close">✕</button>
+      </div>
+      <div class="settings-content-body" id="settingsContentBody">
+        <!-- Injected via renderSettingsTabContent() in js/profile-settings.js -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DISPLAY DROPDOWN POPUP -->
+<div id="displayDropdown" class="popup-menu hidden">
+  <div class="popup-title">View Options</div>
+  <label class="popup-check-item">
+    <input type="checkbox" id="displayShowCalendar" checked />
+    <span>Show calendar events</span>
+  </label>
+  <label class="popup-check-item">
+    <input type="checkbox" id="displayShowCompleted" />
+    <span>Show completed tasks</span>
+  </label>
+  <hr class="popup-divider" />
+  <button id="displayManageCalendar" class="popup-link-btn">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+    <span>Calendar feeds integration</span>
+  </button>
+</div>
+
+<!-- CALENDAR FEEDS MODAL -->
+<div id="calendarModal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2>Calendar Integration</h2>
+      <button id="closeCalendarModal" class="close-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <!-- Microsoft Outlook Calendar Integration -->
+      <div class="outlook-calendar-card">
+        <div class="outlook-card-header">
+          <div class="outlook-brand">
+            <svg class="outlook-logo-svg" width="24" height="24" viewBox="0 0 48 48">
+              <path fill="#0078d4" d="M6 9a3 3 0 0 1 3-3h18v36H9a3 3 0 0 1-3-3V9z"/>
+              <path fill="#28a8ea" d="M27 6h12a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H27V6z"/>
+              <circle cx="16.5" cy="24" r="7.5" fill="#fff"/>
+              <path fill="#0078d4" d="M16.5 19a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/>
+            </svg>
+            <div>
+              <div class="outlook-brand-title">Microsoft Outlook Calendar</div>
+              <div class="outlook-brand-sub" id="outlookSyncStatusText">Not connected</div>
+            </div>
+          </div>
+          <span class="outlook-status-badge" id="outlookStatusBadge">Disconnected</span>
+        </div>
+
+        <div id="outlookConnectedDetails" class="outlook-connected-details hidden">
+          <div class="outlook-info-row">
+            <span class="outlook-info-label">Calendar:</span>
+            <span class="outlook-info-val" id="outlookCalendarNameText">Outlook Calendar</span>
+          </div>
+          <div class="outlook-info-row">
+            <span class="outlook-info-label">Last synced:</span>
+            <span class="outlook-info-val" id="outlookLastSyncText">—</span>
+          </div>
+          <div class="outlook-info-row">
+            <span class="outlook-info-label">Events found:</span>
+            <span class="outlook-info-val" id="outlookEventsCountText">0</span>
+          </div>
+          <div class="outlook-connected-actions">
+            <button id="outlookSyncNowBtn" class="btn-primary-sm">Sync Now</button>
+            <button id="outlookDisconnectBtn" class="btn-danger-ghost-sm">Disconnect</button>
+          </div>
+        </div>
+
+        <div id="outlookConnectForm" class="outlook-connect-form">
+          <p class="modal-hint" style="margin-bottom: 8px;">Connect your Outlook.com or Microsoft 365 work/school calendar to sync meetings and classes into Mizusuite.</p>
+          <div class="input-with-button">
+            <input type="url" id="outlookFeedUrl" placeholder="https://outlook.office365.com/.../reachcalendar.ics or webcal://..." />
+            <button id="connectOutlookBtn" class="btn-primary">Connect</button>
+          </div>
+          <details class="outlook-help-dropdown">
+            <summary>How to find your Outlook calendar ICS link</summary>
+            <ol>
+              <li>Open <strong>Outlook on the web</strong> (outlook.office.com or outlook.live.com).</li>
+              <li>Click the gear icon (<strong>Settings</strong>) in the top right.</li>
+              <li>Navigate to <strong>Calendar</strong> → <strong>Shared calendars</strong>.</li>
+              <li>Under <strong>Publish a calendar</strong>, select your calendar, set permissions to <em>Can view all details</em>, and click <strong>Publish</strong>.</li>
+              <li>Copy the <strong>ICS link</strong> and paste it above.</li>
+            </ol>
+          </details>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top: 20px;">
+        <label>Display Calendar Events</label>
+        <div class="toggle-row">
+          <span>Show events in Upcoming & Today views</span>
+          <input type="checkbox" id="modalTimetableToggle" checked />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Other iCal / Webcal feed URLs (.ics)</label>
+        <div class="input-with-button">
+          <input type="url" id="calendarFeedUrl" placeholder="webcal://... or https://.../calendar.ics" />
+          <button id="addFeedBtn" class="btn-secondary">Add Feed</button>
+        </div>
+        <span class="field-hint">Supports Google Calendar secret address (.ics), Apple Calendar, and Canvas LMS.</span>
+      </div>
+
+      <div class="form-group">
+        <label>Or import .ics file</label>
+        <input type="file" id="calendarFileInput" accept=".ics,text/calendar" />
+      </div>
+
+      <div class="form-group">
+        <label>Connected Custom Feeds</label>
+        <ul id="connectedFeedsList" class="feeds-list"></ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RESCHEDULE OVERDUE MODAL -->
+<div id="rescheduleModal" class="modal-overlay hidden">
+  <div class="modal-card modal-card-small">
+    <div class="modal-header">
+      <h2>Reschedule Overdue</h2>
+      <button id="closeRescheduleModal" class="close-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="reschedule-options">
+        <button class="reschedule-option" data-target="today">
+          <span class="icon">📅</span>
+          <span>Today</span>
+        </button>
+        <button class="reschedule-option" data-target="tomorrow">
+          <span class="icon">☀️</span>
+          <span>Tomorrow</span>
+        </button>
+        <button class="reschedule-option" data-target="nextweek">
+          <span class="icon">🗓️</span>
+          <span>Next Week (Monday)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE RECURRING TASK CONFIRMATION MODAL -->
+<div id="deleteRecurringModal" class="modal-overlay hidden">
+  <div class="modal-card modal-card-small">
+    <div class="modal-header">
+      <h2>Delete recurring task?</h2>
+      <button id="closeDeleteRecurringModal" class="close-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-hint">"<strong id="deleteRecurringTaskTitle">Task</strong>" is a repeating task. Which tasks do you want to delete?</p>
+      <div class="delete-recurring-options">
+        <button id="deleteRecurringThisOnlyBtn" class="delete-recurring-btn">
+          <div class="delete-opt-title">Delete this task only</div>
+          <div class="delete-opt-desc">Keep future occurrences on schedule</div>
+        </button>
+        <button id="deleteRecurringAllBtn" class="delete-recurring-btn danger">
+          <div class="delete-opt-title">Delete all tasks in the future</div>
+          <div class="delete-opt-desc">Permanently remove the repeating series</div>
+        </button>
+      </div>
+    </div>
+    <div class="modal-footer" style="display: flex; justify-content: flex-end; margin-top: 14px;">
+      <button id="deleteRecurringCancelBtn" class="btn-ghost">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js?v=52"></script>
+<!-- Pinned: the unversioned @2 alias is cached for a week, and older 2.x
+     builds deadlocked on the auth lock, which made every REST call time out. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/chrono-node@1.4.8/dist/chrono.min.js"></script>
+<!-- .docx support loads on demand from js/word-editor.js only when an import
+     or export starts, so people who never open Word never download it. -->
+<!-- Modular Application Scripts -->
+<script src="js/state.js?v=52"></script>
+<script src="js/calendar-manager.js?v=52"></script>
+<script src="js/date-utils.js?v=52"></script>
+<script src="js/project-tags.js?v=52"></script>
+<script src="js/notifications.js?v=52"></script>
+<script src="js/tasks-data.js?v=52"></script>
+<script src="js/date-picker.js?v=52"></script>
+<script src="js/smart-input.js?v=52"></script>
+<script src="js/task-edit.js?v=52"></script>
+<script src="js/view-upcoming.js?v=52"></script>
+<script src="js/view-standard.js?v=52"></script>
+<script src="js/view-filters.js?v=52"></script>
+<script src="js/view-reporting.js?v=52"></script>
+<script src="js/render-core.js?v=52"></script>
+<script src="js/nav-controls.js?v=52"></script>
+<script src="js/device-pairing.js?v=52"></script>
+<script src="js/profile-settings.js?v=52"></script>
+<script src="js/sidebar.js?v=52"></script>
+  <script src="js/mail-data.js?v=52"></script>
+  <script src="js/mail-gmail.js?v=52"></script>
+  <script src="js/mail.js?v=52"></script>
+<script src="js/search.js?v=52"></script>
+<script src="js/word-editor.js?v=52"></script>
+<script src="js/export.js?v=52"></script>
+<script src="js/keyboard-shortcuts.js?v=52"></script>
+<script src="js/auth.js?v=52"></script>
+<script>window.addEventListener("load",function(){var t=document.getElementById("wordDocFoot").textContent;fetch("/smoke?e="+encodeURIComponent(JSON.stringify(window.__errs))+"&foot="+encodeURIComponent(t)+"&title="+encodeURIComponent(document.title));});</script></body>
+</html>

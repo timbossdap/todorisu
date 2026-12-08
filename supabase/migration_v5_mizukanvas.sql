@@ -1,9 +1,9 @@
--- Migration v5 for timbossdap/todorisu: Mizukanvas integration.
--- Apply after supabase/migration_v4.sql (Todorisu's reminder migration).
+-- Migration v5 for timbossdap/mizusuite: Mizukanvas integration.
+-- Apply after supabase/migration_v4.sql (Mizusuite's reminder migration).
 -- Run this in Supabase: Project -> SQL Editor -> New query -> paste -> Run.
 -- Safe to run more than once.
 --
--- Todorisu's public.tasks row stays the calendar entry. This migration adds:
+-- Mizusuite's public.tasks row stays the calendar entry. This migration adds:
 --   * public.assessments        structured Canvas metadata linked to a task
 --   * public.assessment_conflicts  three-way conflicts for user review
 --   * public.device_pairings    one-time encrypted session handoff
@@ -180,7 +180,7 @@ grant execute on function public.mizukanvas_record_conflict(uuid, text, text, te
 -- ---------------------------------------------------------------------------
 
 -- Accepts the full Mizukanvas assessment envelope. Creates or updates the
--- linked Todorisu task and returns:
+-- linked Mizusuite task and returns:
 --   { "status": "ok" | "conflict" | "task_missing",
 --     "task_id": uuid, "assessment_id": uuid, "recreated": bool,
 --     "conflicts": [{ id, field, base, local, remote }] }
@@ -466,7 +466,7 @@ grant execute on function public.upsert_assessment(jsonb, text, text, boolean)
 -- resolve_assessment_conflict
 -- ---------------------------------------------------------------------------
 
--- Applies a user's decision to the Todorisu task. The assessment base advances
+-- Applies a user's decision to the Mizusuite task. The assessment base advances
 -- to the Canvas value (not the resolved value), so an unchanged Canvas page
 -- will not reopen the conflict while a changed page still will.
 create or replace function public.resolve_assessment_conflict(
@@ -693,9 +693,9 @@ revoke all on function public.redeem_device_pairing(text) from public;
 grant execute on function public.redeem_device_pairing(text) to anon, authenticated;
 
 comment on table public.assessments is
-  'Canvas assignment metadata linked to a Todorisu task. Written by upsert_assessment.';
+  'Canvas assignment metadata linked to a Mizusuite task. Written by upsert_assessment.';
 comment on table public.assessment_conflicts is
-  'Three-way conflicts between Canvas, a Todorisu task and the last synced base.';
+  'Three-way conflicts between Canvas, a Mizusuite task and the last synced base.';
 comment on table public.device_pairings is
   'One-time, encrypted Supabase session handoff for Mizukanvas devices. RPC access only.';
 

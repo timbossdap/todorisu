@@ -1,9 +1,9 @@
-# Todorisu cloud sync — failure report
+# Mizusuite cloud sync — failure report
 
 **Date:** 2026-12-04
-**Repository:** `timbossdap/todorisu`, branch `main`
+**Repository:** `timbossdap/mizusuite`, branch `main`
 **Reported at commit:** `c950c1c`
-**Affected build:** `https://timbossdap.github.io/todorisu/web/` (cache `tasks-v23`)
+**Affected build:** `https://timbossdap.github.io/mizusuite/web/` (cache `tasks-v23`)
 **Platforms:** Chrome for Android, Firefox for Android, Android WebView app (`WEB_APP_URL` points at the live site)
 
 ## 1. Summary

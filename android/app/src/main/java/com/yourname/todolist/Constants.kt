@@ -6,7 +6,7 @@ object Constants {
     const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtyaGRxcmFuaWRtZXBlcHl1eHRpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwMDc1NTMsImV4cCI6MjEwNDU4MzU1M30.-EYb39lgDUfe3j1O64Z1mqEJUiuF-yD6wKbGz8TN6x8"
 
     // The URL where you deployed the web app (e.g. GitHub Pages)
-    const val WEB_APP_URL = "https://timbossdap.github.io/todorisu/web/"
+    const val WEB_APP_URL = "https://timbossdap.github.io/mizusuite/web/"
 
     const val NOTIF_CHANNEL_ID = "task_reminders"
     const val SYNC_WORK_NAME = "task_sync_work"

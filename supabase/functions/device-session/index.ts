@@ -1,4 +1,4 @@
-// Mint a separate Supabase session for a signed-in Todorisu user.
+// Mint a separate Supabase session for a signed-in Mizusuite user.
 //
 // The browser calls this function with its normal access token. We validate
 // that token, generate a magic link for the same email with the service role,

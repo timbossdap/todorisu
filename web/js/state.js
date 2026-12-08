@@ -35,7 +35,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 
 let currentUser = null;
 let tasks = [];
-let currentView = "inbox"; // Opening Todorisu always starts in Tasks.
+let currentView = "inbox"; // Opening Mizusuite always starts in Tasks.
 let currentProject = null;
 let currentTag = null;
 let currentFilter = null;

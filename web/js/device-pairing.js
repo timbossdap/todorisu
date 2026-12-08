@@ -1,7 +1,7 @@
 // ============================================================
 // MIZUKANVAS DEVICE PAIRING
 // ============================================================
-// Todorisu never hands its own browser refresh token to Mizukanvas. The
+// Mizusuite never hands its own browser refresh token to Mizukanvas. The
 // device-session Edge Function mints a separate session for the signed-in
 // user, and this module encrypts that refresh token with a one-time code.
 // Only the SHA-256 of the normalised code and the AES-GCM envelope are stored.
@@ -167,7 +167,7 @@
       return "Could not reach the device-session function. Deploy it with `supabase functions deploy device-session` and check your connection.";
     }
     if (/not authenticated|invalid jwt|jwt expired/i.test(detail)) {
-      return "Your Todorisu session expired. Reload the page, sign in again, and retry.";
+      return "Your Mizusuite session expired. Reload the page, sign in again, and retry.";
     }
     return detail || "Could not create a device session.";
   }
@@ -274,7 +274,7 @@
                 <span style="font-weight:600; font-size:14px; color:#fff;">Mizukanvas</span>
                 <span style="background:rgba(124,58,237,0.18); color:#c4b5fd; border:1px solid rgba(124,58,237,0.35); font-size:10px; padding:2px 6px; border-radius:4px; font-weight:600;">Canvas capture</span>
               </div>
-              <div style="font-size:12px; color:#888; margin-top:3px;">Capture Canvas assignments from Firefox into this Todorisu account.</div>
+              <div style="font-size:12px; color:#888; margin-top:3px;">Capture Canvas assignments from Firefox into this Mizusuite account.</div>
             </div>
           </div>
           <button id="mizukanvasAddDeviceBtn" class="btn-primary" style="background:#7c3aed; font-size:12px; padding:6px 14px; white-space:nowrap;">Add device</button>

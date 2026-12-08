@@ -7,7 +7,7 @@
 const WORD_DOCS_KEY = "tasks_word_docs";
 const WORD_ACTIVE_KEY = "tasks_word_active_doc";
 const WORD_PREFS_KEY = "tasks_word_prefs";
-const WORD_FS_DB = "todorisu_word_fs";
+const WORD_FS_DB = "mizusuite_word_fs";
 const WORD_FS_STORE = "handles";
 const WORD_FS_HANDLE_KEY = "autoSaveDir";
 const WORD_DOCX_CDN = "https://cdn.jsdelivr.net/npm/docx@9.16.2/dist";
@@ -433,7 +433,7 @@ function wordUpdateDocChrome() {
   if (document.activeElement !== $("wordDocTitle")) $("wordDocTitle").value = title;
   $("wordStarBtn").classList.toggle("is-on", !!doc.starred);
   $("wordStarBtn").setAttribute("aria-pressed", doc.starred ? "true" : "false");
-  $("wordDocFoot").textContent = title + " · Todorisu Word";
+  $("wordDocFoot").textContent = title + " · Mizusuite Word";
   $("wordSheetPage").textContent = "1";
 }
 
@@ -594,7 +594,7 @@ function wordRenderDocList() {
     const words = wordHtmlWordCount(doc.html);
     const place = doc.folderFile
       ? (wordState.folderName || "Auto-save folder") + " · " + doc.folderFile
-      : "Todorisu Word · " + words + " word" + (words === 1 ? "" : "s");
+      : "Mizusuite Word · " + words + " word" + (words === 1 ? "" : "s");
     row.innerHTML = `
       <button class="word-doc-open" type="button">
         <span class="word-doc-row-icon">
@@ -904,7 +904,7 @@ async function wordChooseAutoSaveFolder() {
     return;
   }
   try {
-    const handle = await window.showDirectoryPicker({ id: "todorisu-word-autosave", mode: "readwrite" });
+    const handle = await window.showDirectoryPicker({ id: "mizusuite-word-autosave", mode: "readwrite" });
     const permission = await wordFolderPermission(handle, true);
     if (permission !== "granted") {
       wordFlash("Folder access was not granted");
@@ -2250,9 +2250,9 @@ async function wordBuildDocxBlob(docOverride) {
   if (footerParts.length) section.footers = { default: new docx.Footer({ children: footerParts }) };
 
   const document = new docx.Document({
-    creator: "Todorisu",
+    creator: "Mizusuite",
     title: doc.title || "Untitled document",
-    description: "Exported from Todorisu Word",
+    description: "Exported from Mizusuite Word",
     styles: { default: { document: { run: { font: "Calibri", size: 22 } } } },
     sections: [section],
   });
@@ -3856,7 +3856,7 @@ function wordShowAbout() {
     hideCancel: true,
     confirmText: "Close",
     bodyHtml: `
-      <p><strong>Word</strong> is Todorisu's local document editor: a full-screen page with a ribbon, Vim motions and Microsoft Word import/export, living beside your tasks.</p>
+      <p><strong>Word</strong> is Mizusuite's local document editor: a full-screen page with a ribbon, Vim motions and Microsoft Word import/export, living beside your tasks.</p>
       <p>Documents are saved in this browser. Use <strong>Home → Export</strong> or <strong>File → Download</strong> to keep a copy, and import a <strong>.docx</strong> to bring an existing document in.</p>
       <p>On Chrome or Edge, <strong>File → Auto-save to folder</strong> writes a <strong>.docx</strong> copy after each save. Pick a OneDrive-synced folder to keep it in the cloud without connecting a Microsoft account.</p>
       <p>Vim is on by default: press <strong>i</strong> to write, <strong>Esc</strong> to return to normal mode, and <strong>?</strong> for every motion.</p>

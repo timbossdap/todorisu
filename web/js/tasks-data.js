@@ -1729,7 +1729,7 @@ async function runNetworkDiagnosis() {
     diagnosis.blockedAt = "auth-header";
     diagnosis.verdict = "The same request answers with only the apikey header, but not with a 79-char dummy Authorization header (" +
       `${signed.dummyRead.detail}) — something between this browser and Supabase drops signed-in requests.`;
-    diagnosis.remedy = "Open Todorisu in a private window with extensions off, or in another browser. If sync works there, disable the extension or antivirus web shield that blocks supabase.co.";
+    diagnosis.remedy = "Open Mizusuite in a private window with extensions off, or in another browser. If sync works there, disable the extension or antivirus web shield that blocks supabase.co.";
     diagnosis.toast = "Cloud sync failed: this browser drops signed-in requests to Supabase — changes saved locally";
   } else if (signed && !signed.authRead.responded && signed.shortRead && signed.shortRead.responded) {
     diagnosis.blockedAt = "auth-token";
@@ -1916,7 +1916,7 @@ async function testSupabaseConnection() {
 
 function formatConnectionReport(report) {
   const lines = [];
-  lines.push("Todorisu sync report — build " + (report.build || "unknown")
+  lines.push("Mizusuite sync report — build " + (report.build || "unknown")
     + " — " + new Date(report.at).toLocaleString()
     + (report.session.signedIn ? ` — token ${report.session.tokenLength || 0} chars` : ""));
   lines.push("Verdict: " + report.verdict);
@@ -1985,7 +1985,7 @@ function exportPendingChanges() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `todorisu-unsynced-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `mizusuite-unsynced-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();

@@ -1,13 +1,13 @@
 # device-session
 
-Mints a separate Supabase session for a signed-in Todorisu user. The browser
+Mints a separate Supabase session for a signed-in Mizusuite user. The browser
 uses it once, encrypts the refresh token with a Mizukanvas pairing code, and
-stores only the encrypted envelope. Todorisu's own browser session is not
+stores only the encrypted envelope. Mizusuite's own browser session is not
 reused, so a Mizukanvas refresh cannot sign the web app out.
 
 ## Deploy
 
-From the Todorisu repository root, with the Supabase CLI linked to the project:
+From the Mizusuite repository root, with the Supabase CLI linked to the project:
 
 ```bash
 supabase functions deploy device-session

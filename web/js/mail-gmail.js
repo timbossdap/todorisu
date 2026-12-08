@@ -4,7 +4,7 @@
 // A static app cannot speak IMAP, so this talks to the Gmail REST API over
 // HTTPS using Google Identity Services' token model. The Google OAuth client
 // is a public web client: no client secret is stored here, and tokens are kept
-// per signed-in Todorisu account in localStorage. Google access tokens last
+// per signed-in Mizusuite account in localStorage. Google access tokens last
 // about an hour; GIS renews them silently while the Google session is alive.
 const MAIL_GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me";
 const MAIL_GMAIL_USERINFO = "https://www.googleapis.com/oauth2/v3/userinfo";
@@ -1564,8 +1564,8 @@ async function mailGmailMarkAllRead(folder) {
 
 // ---------- Compose / drafts ----------
 async function mailGmailBuildRaw(compose) {
-  const boundaryMixed = "todorisu_mixed_" + Math.random().toString(36).slice(2);
-  const boundaryAlt = "todorisu_alt_" + Math.random().toString(36).slice(2);
+  const boundaryMixed = "mizusuite_mixed_" + Math.random().toString(36).slice(2);
+  const boundaryAlt = "mizusuite_alt_" + Math.random().toString(36).slice(2);
   const html = compose.bodyHtml || "<p><br></p>";
   const text = typeof mailPlainText === "function" ? mailPlainText(html) : "";
   const attachments = compose.attachments || [];
@@ -1722,7 +1722,7 @@ async function mailGmailRefreshTokensFor(meta) {
 }
 
 async function mailGmailConnect(hint) {
-  if (!currentUser) return { error: "Sign in to Todorisu before connecting Gmail." };
+  if (!currentUser) return { error: "Sign in to Mizusuite before connecting Gmail." };
   if (mailGmailState.connecting) return { started: false };
   const clientId = mailGmailClientId();
   if (!clientId || !mailGmailIsClientId(clientId)) {
@@ -1855,7 +1855,7 @@ async function mailGmailSwitchAccount(accountId) {
 
 async function mailGmailOnSignedIn() {
   if (!currentUser) return;
-  // A different Todorisu account means a different list of mailboxes.
+  // A different Mizusuite account means a different list of mailboxes.
   if (mailGmailState.initializedFor !== currentUser.id) mailGmailState.accountsLoaded = false;
   if (mailGmailState.initializedFor === currentUser.id && mailGmailState.connected) {
     if (typeof mailUpdateRailBadge === "function") mailUpdateRailBadge();

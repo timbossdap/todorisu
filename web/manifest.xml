@@ -7,13 +7,13 @@
   xsi:type="MailApp">
   <Id>b29f0e15-7762-42da-9118-8d59132194d2</Id>
   <Version>1.0.0.0</Version>
-  <ProviderName>Todorisu</ProviderName>
+  <ProviderName>Mizusuite</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="Todorisu for Outlook"/>
+  <DisplayName DefaultValue="Mizusuite for Outlook"/>
   <Description DefaultValue="Todoist-style task manager for Microsoft Outlook. Turn emails into tasks, schedule follow-ups, and manage your agenda right inside your inbox."/>
   <IconUrl DefaultValue="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2705.png"/>
   <HighResolutionIconUrl DefaultValue="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2705.png"/>
-  <SupportUrl DefaultValue="https://todorisu.app"/>
+  <SupportUrl DefaultValue="https://mizusuite.app"/>
   <AppDomains>
     <AppDomain>https://krhdqranidmepepyuxti.supabase.co</AppDomain>
     <AppDomain>https://cdn.jsdelivr.net</AppDomain>
@@ -29,7 +29,7 @@
   <FormSettings>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
-        <SourceLocation DefaultValue="https://todorisu.app/outlook-addin.html"/>
+        <SourceLocation DefaultValue="https://mizusuite.app/outlook-addin.html"/>
         <RequestedHeight>450</RequestedHeight>
       </DesktopSettings>
     </Form>
@@ -46,9 +46,9 @@
         <DesktopFormFactor>
           <ExtensionPoint xsi:type="MessageReadCommandSurface">
             <OfficeTab id="TabDefault">
-              <Group id="todorisuGroup">
+              <Group id="mizusuiteGroup">
                 <Label resid="groupLabel"/>
-                <Control xsi:type="Button" id="todorisuAddBtn">
+                <Control xsi:type="Button" id="mizusuiteAddBtn">
                   <Label resid="btnLabel"/>
                   <Supertip>
                     <Title resid="btnTitle"/>
@@ -77,15 +77,15 @@
         <bt:Image id="icon80" DefaultValue="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2705.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="taskpaneUrl" DefaultValue="https://todorisu.app/outlook-addin.html"/>
+        <bt:Url id="taskpaneUrl" DefaultValue="https://mizusuite.app/outlook-addin.html"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="groupLabel" DefaultValue="Todorisu"/>
-        <bt:String id="btnLabel" DefaultValue="Add to Todorisu"/>
-        <bt:String id="btnTitle" DefaultValue="Todorisu Task Manager"/>
+        <bt:String id="groupLabel" DefaultValue="Mizusuite"/>
+        <bt:String id="btnLabel" DefaultValue="Add to Mizusuite"/>
+        <bt:String id="btnTitle" DefaultValue="Mizusuite Task Manager"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="btnDesc" DefaultValue="Add this email as a task in Todorisu and manage your agenda without leaving Outlook."/>
+        <bt:String id="btnDesc" DefaultValue="Add this email as a task in Mizusuite and manage your agenda without leaving Outlook."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

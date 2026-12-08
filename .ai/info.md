@@ -1,20 +1,20 @@
-# Todorisu Architecture & Codebase Map
+# Mizusuite Architecture & Codebase Map
 
-This document outlines the modular structure of the Todorisu codebase, detailing what every file does, where it is located, and how the modules interact.
+This document outlines the modular structure of the Mizusuite codebase, detailing what every file does, where it is located, and how the modules interact.
 
 ---
 
 ## 1. Project Directory Structure
 
 ```text
-todorisu/
+mizusuite/
 ├── .ai/
 │   └── info.md                  # Codebase documentation and file catalog (this file)
 ├── android/                     # Native Android wrapper (Capacitor/WebView integration)
 ├── supabase/                    # Supabase database migrations, schemas, and RLS policies
 │   ├── migration.sql
 │   └── migration_v2.sql
-├── web/                         # Todorisu Web App (HTML5 / CSS / Modular JS PWA)
+├── web/                         # Mizusuite Web App (HTML5 / CSS / Modular JS PWA)
 │   ├── config.js                # Supabase configuration (URL & Anon Key)
 │   ├── index.html               # Main single-page HTML layout & UI views
 │   ├── manifest.json            # PWA manifest
@@ -181,7 +181,7 @@ The application logic was modularized into 19 focused JavaScript files loaded in
   - `wordOpenImmersive()`/`wordToggleReadAloud()`, `wordToggleReadingView()`, `wordToggleNavigation()`/`wordRenderNavigation()`, `wordToggleDarkMode()`: reading modes and the heading outline.
   - `wordImportDocx(file)`: mammoth `.docx` conversion, sanitizing and oversize-image trimming.
   - `wordExportDocx()` / `wordBuildDocxBlob()`: on-demand `docx@9.16.2` HTML-to-OOXML export with headings, lists, tables, links, data images, page breaks, headers/footers/page numbers and page setup. `wordDocxPrepareHtml()` accepts suggestions, drops deletions and embeds remote images where CORS allows.
-  - `wordChooseAutoSaveFolder()` / `wordAutoSaveToFolder()`: File System Access API directory handle stored in IndexedDB (`todorisu_word_fs`); writes `<title>.docx` after local saves and can target a OneDrive-synced folder. `wordReconnectAutoSaveFolder()` re-requests `readwrite` permission from a user gesture; `wordTurnOffAutoSaveFolder()` clears the handle.
+  - `wordChooseAutoSaveFolder()` / `wordAutoSaveToFolder()`: File System Access API directory handle stored in IndexedDB (`mizusuite_word_fs`); writes `<title>.docx` after local saves and can target a OneDrive-synced folder. `wordReconnectAutoSaveFolder()` re-requests `readwrite` permission from a user gesture; `wordTurnOffAutoSaveFolder()` clears the handle.
   - `wordExport(kind)`, `wordPrint()`, `wordCopyRichText()`, `wordCopyPlainText()`: `.html`, `.md`, `.txt` and print.
   - Vim layer: `wordDocKeydown()`, `wordVimNormalKey()`, `wordVimVisualKey()`, `wordMoveVimCaret()`, `wordVimOperator()`, `wordVimLinewise()`, `wordVimPaste()`, `wordRunCommand()` for `:w`, `:q`, `:wq`, `:new`, `:help`; `O` opens a line above and `o` below. A document-level keydown fallback routes normal-mode keys when focus drifts to the page chrome. `wordUpdateVimUi()` drives the status-bar mode chip and the cheat sheet. `wordCaretBox()`/`wordDrawVimCursor()` position the block cursor overlay (`#wordVimCursor`) in normal and visual modes.
   - `wordStyle` is CSS-driven; `wordSetZoom()`, `wordToggleFocusMode()`, `wordToggleRuler()`, `wordSetReadOnly()` cover the remaining View/Layout controls.

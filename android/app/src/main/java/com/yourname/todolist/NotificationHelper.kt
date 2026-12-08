@@ -286,7 +286,7 @@ object NotificationHelper {
 
         val builder = NotificationCompat.Builder(context, Constants.NOTIF_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Todorisu reminders are working")
+            .setContentTitle("Mizusuite reminders are working")
             .setContentText("This is what a task reminder will look like.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

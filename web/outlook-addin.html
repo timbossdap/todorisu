@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Todorisu for Outlook</title>
+  <title>Mizusuite for Outlook</title>
   <!-- Office.js library -->
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <!-- Supabase -->
@@ -81,7 +81,7 @@
   <div class="addin-header">
     <div class="addin-logo">
       <span style="color: var(--primary);">✓</span>
-      <span>Todorisu</span>
+      <span>Mizusuite</span>
       <span class="addin-badge">Outlook</span>
     </div>
     <div class="user-pill" id="userEmailLabel">Loading...</div>
@@ -92,7 +92,7 @@
     <span style="font-size: 10px; opacity: 0.8;">Inside Outlook, reads emails automatically</span>
   </div>
 
-  <!-- Add Email to Todorisu Card -->
+  <!-- Add Email to Mizusuite Card -->
   <div class="card">
     <div class="card-title">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
@@ -128,12 +128,12 @@
     </div>
 
     <button id="addTaskBtn" class="btn-add">
-      <span>+ Add to Todorisu</span>
+      <span>+ Add to Mizusuite</span>
     </button>
-    <div id="successBanner" class="success-banner">✓ Task created in Todorisu!</div>
+    <div id="successBanner" class="success-banner">✓ Task created in Mizusuite!</div>
   </div>
 
-  <!-- My Todorisu Tasks in Outlook -->
+  <!-- My Mizusuite Tasks in Outlook -->
   <div class="card">
     <div class="task-section-header">
       <span>My Tasks</span>
@@ -149,7 +149,7 @@
   </div>
 
   <div class="addin-footer">
-    <a href="index.html" target="_blank" class="link-open-app">Open full Todorisu web app ↗</a>
+    <a href="index.html" target="_blank" class="link-open-app">Open full Mizusuite web app ↗</a>
   </div>
 
   <script>
@@ -295,7 +295,7 @@
         alert("Failed to save task: " + err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "+ Add to Todorisu";
+        btn.textContent = "+ Add to Mizusuite";
       }
     });
 

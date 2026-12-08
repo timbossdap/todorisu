@@ -33,7 +33,7 @@ grant select, insert, update, delete on public.mizukanvas_settings to authentica
 -- upsert_assessment (v6: honours mizukanvas_settings.target_project)
 -- ---------------------------------------------------------------------------
 -- Accepts the full Mizukanvas assessment envelope. Creates or updates the
--- linked Todorisu task and returns:
+-- linked Mizusuite task and returns:
 --   { "status": "ok" | "conflict" | "task_missing",
 --     "task_id": uuid, "assessment_id": uuid, "recreated": bool,
 --     "conflicts": [{ id, field, base, local, remote }] }

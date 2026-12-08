@@ -42,19 +42,19 @@ You can stop here and just use it as a website/PWA (Android: open the site in Ch
 9. To get a real installable file: Build menu → Build Bundle(s)/APK(s) → Build APK(s). Android Studio shows a "locate" link to the generated `.apk` — copy that to your phone (or any Android device) to install it directly, no Play Store needed. You'll need to allow "install unknown apps" for whichever app you use to open the file.
 
 ### Download a test APK from GitHub Actions
-Every push to `main` builds a fresh debug APK and uploads it to the **Android debug APK** workflow. Open the repository's **Actions** tab → **Android debug APK** → the latest run → **Artifacts**, download `todorisu-debug-apk`, unzip it, and install `app-debug.apk`. You can also start a build manually with **Run workflow**. Debug APKs are signed with the standard debug key, so they can't update a release-signed install — uninstall the old app first if Android refuses the install.
+Every push to `main` builds a fresh debug APK and uploads it to the **Android debug APK** workflow. Open the repository's **Actions** tab → **Android debug APK** → the latest run → **Artifacts**, download `mizusuite-debug-apk`, unzip it, and install `app-debug.apk`. You can also start a build manually with **Run workflow**. Debug APKs are signed with the standard debug key, so they can't update a release-signed install — uninstall the old app first if Android refuses the install.
 
 ### How the reminders actually work
 The Android app doesn't just show the website in a window — it also talks to Supabase directly in the background (via Android's WorkManager, checking every 15 minutes, plus right after you sign in, after a task change, and right after a reboot) and schedules native Android alarms for upcoming due dates and custom reminder times. Those alarms use `AlarmManager`, the same mechanism native alarm-clock apps use, so they fire even if the app is closed or the phone was restarted. This is meaningfully more reliable than browser notifications, though Android's battery optimization can still occasionally delay a notification by a few minutes on some phones — if that happens, go to Settings → Apps → Tasks → Battery → set to "Unrestricted".
 
-Android 14+ also requires the "Alarms & reminders" special access for exact timing. If reminders are late, open Todorisu → Settings → Notifications and tap **Allow exact alarms**. The same screen has a **Send test notification** button and the live permission status.
+Android 14+ also requires the "Alarms & reminders" special access for exact timing. If reminders are late, open Mizusuite → Settings → Notifications and tap **Allow exact alarms**. The same screen has a **Send test notification** button and the live permission status.
 
 ### A note on limits
 This is a solid personal-use setup, not a polished commercial app — e.g. there's no password reset flow yet. Per-task reminders support "at due time", relative times, and a custom date/time; Settings → Reminders also has a default for new tasks.
 
 ## Optional: Mizukanvas Canvas capture
 
-Mizukanvas is a separate CLI + Firefox extension that captures Canvas assignments into Todorisu. It only reads Canvas; it never writes there.
+Mizukanvas is a separate CLI + Firefox extension that captures Canvas assignments into Mizusuite. It only reads Canvas; it never writes there.
 
 1. In Supabase → SQL Editor, run `supabase/migration_v5_mizukanvas.sql` (safe to re-run).
 2. From this repository, deploy the device-session function with the Supabase CLI (run `supabase link --project-ref <your-project-ref>` first if this checkout is not linked):
@@ -62,13 +62,13 @@ Mizukanvas is a separate CLI + Firefox extension that captures Canvas assignment
    supabase functions deploy device-session
    ```
    The function uses Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; no extra secrets are needed. Never put the service-role key in `web/config.js`.
-3. In Todorisu, open **Settings → Devices → Add device**.
+3. In Mizusuite, open **Settings → Devices → Add device**.
 4. Copy the one-time code and run, on the computer with Mizukanvas:
    ```bash
    mizukanvas auth pair --code XXXX-XXXX-XXXX
    ```
 
-The code expires after five minutes and is shown once. Mizukanvas gets its own Supabase session, so your Todorisu browser stays signed in.
+The code expires after five minutes and is shown once. Mizukanvas gets its own Supabase session, so your Mizusuite browser stays signed in.
 
 ## What's new: themes, smart dates, tags, repeating tasks
 

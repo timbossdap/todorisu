@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Todorisu Idle — Task Tycoon Pro</title>
+  <title>Mizusuite Idle — Task Tycoon Pro</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐿️</text></svg>">
   <style>
     :root {
@@ -1753,7 +1753,7 @@
       <div class="brand">
         <div class="brand-icon">🐿️</div>
         <div>
-          <div class="brand-title">Todorisu Idle</div>
+          <div class="brand-title">Mizusuite Idle</div>
           <div class="brand-subtitle">
             <span>Tycoon Pro</span>
             <span class="company-lvl-badge" id="companyLvlBadge">Tier 1: Garage Startup</span>
@@ -2107,7 +2107,7 @@
     class AudioEngine {
       constructor() {
         this.ctx = null;
-        this.muted = localStorage.getItem("todorisu_idle_muted") === "true";
+        this.muted = localStorage.getItem("mizusuite_idle_muted") === "true";
       }
 
       init() {
@@ -2227,7 +2227,7 @@
 
       toggleMute() {
         this.muted = !this.muted;
-        localStorage.setItem("todorisu_idle_muted", this.muted);
+        localStorage.setItem("mizusuite_idle_muted", this.muted);
         return this.muted;
       }
     }
@@ -2518,7 +2518,7 @@
     /* =========================================================
        MAIN GAME CONTROLLER
        ========================================================= */
-    class TodorisuIdleGame {
+    class MizusuiteIdleGame {
       constructor() {
         this.state = getDefaultState();
         this.buyMultiplier = 1;
@@ -2579,12 +2579,12 @@
 
       save() {
         this.state.lastSaveTime = Date.now();
-        localStorage.setItem("todorisu_idle_game_data", JSON.stringify(this.state));
+        localStorage.setItem("mizusuite_idle_game_data", JSON.stringify(this.state));
       }
 
       loadSave() {
         try {
-          const raw = localStorage.getItem("todorisu_idle_game_data");
+          const raw = localStorage.getItem("mizusuite_idle_game_data");
           if (raw) {
             const parsed = JSON.parse(raw);
             this.state = {
@@ -3756,7 +3756,7 @@
         });
         document.getElementById("wipeSaveBtn").addEventListener("click", () => {
           if (confirm("Are you sure you want to completely erase all progress and restart from zero?")) {
-            localStorage.removeItem("todorisu_idle_game_data");
+            localStorage.removeItem("mizusuite_idle_game_data");
             location.reload();
           }
         });
@@ -4684,7 +4684,7 @@ if (lastGenUIRefreshTimer >= 1.0) {
 
     // Launch game on page load
     window.addEventListener("DOMContentLoaded", () => {
-      window.gameInstance = new TodorisuIdleGame();
+      window.gameInstance = new MizusuiteIdleGame();
       window.gameInstance.init();
     });
   </script>

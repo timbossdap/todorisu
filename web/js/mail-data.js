@@ -132,7 +132,7 @@ function mailStoreKey() {
 }
 
 function mailMe() {
-  const email = (currentUser && currentUser.email) || "you@todorisu.app";
+  const email = (currentUser && currentUser.email) || "you@mizusuite.app";
   const meta = (currentUser && currentUser.user_metadata) || {};
   const rawName = meta.display_name || meta.full_name || meta.name || email.split("@")[0] || "You";
   return { name: String(rawName).trim() || "You", email };
@@ -298,9 +298,9 @@ function mailSeedMessages() {
   const invitation = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Todorisu Mail//EN",
+    "PRODID:-//Mizusuite Mail//EN",
     "BEGIN:VEVENT",
-    "UID:" + mailNewId() + "@todorisu.app",
+    "UID:" + mailNewId() + "@mizusuite.app",
     "DTSTAMP:" + mailIcsStamp(new Date()),
     "DTSTART:" + mailIcsStamp(eventDate),
     "SUMMARY:Design review",
@@ -351,12 +351,12 @@ function mailSeedMessages() {
     {
       id: "seed-digest",
       folder: "inbox",
-      fromName: "Todorisu Weekly",
-      fromEmail: "digest@todorisu.app",
+      fromName: "Mizusuite Weekly",
+      fromEmail: "digest@mizusuite.app",
       to: me.email,
       subject: "Your week in tasks",
       body: mailTextToHtml(
-        "Hello " + me.name + ",\n\nYou completed 12 tasks this week and kept a 6-day streak going. Upcoming holds three deadlines, and the new Mail tab now lives in the left rail.\n\nHave a calm week.\n— Todorisu"
+        "Hello " + me.name + ",\n\nYou completed 12 tasks this week and kept a 6-day streak going. Upcoming holds three deadlines, and the new Mail tab now lives in the left rail.\n\nHave a calm week.\n— Mizusuite"
       ),
       date: ago(60 * 5),
       read: true,
@@ -420,7 +420,7 @@ function mailSeedMessages() {
       id: "seed-deleted",
       folder: "deleted",
       fromName: "Calendar",
-      fromEmail: "calendar@todorisu.app",
+      fromEmail: "calendar@mizusuite.app",
       to: me.email,
       subject: "Old reminder: submit timesheet",
       body: mailTextToHtml("This reminder was moved to Deleted.\n\nDue last Monday."),

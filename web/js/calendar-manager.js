@@ -554,7 +554,7 @@ const CalendarManager = {
     const disconnectBtn = $("outlookDisconnectBtn");
     if (disconnectBtn) {
       disconnectBtn.addEventListener("click", () => {
-        if (confirm("Disconnect Outlook Calendar from Todorisu?")) {
+        if (confirm("Disconnect Outlook Calendar from Mizusuite?")) {
           this.disconnectOutlook();
         }
       });

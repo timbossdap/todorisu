@@ -17,7 +17,7 @@ $("exportBtn").addEventListener("click", () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `todorisu-completed-${new Date().toISOString().split("T")[0]}.csv`;
+  a.download = `mizusuite-completed-${new Date().toISOString().split("T")[0]}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 });
