@@ -5485,6 +5485,27 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 }
 .word-rail .rail-app.active::before { left: 2px; }
 .rail-spacer { flex: 1 1 auto; }
+
+/* Draggable rail icons (js/rail-drag.js). touch-action keeps the press from
+   turning into a page scroll in the Android WebView. */
+.rail-app { touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+.rail-app:active { cursor: grabbing; }
+.rail-app.rail-dragging {
+  cursor: grabbing;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--app-primary) 22%, var(--app-card));
+  border-color: color-mix(in srgb, var(--app-primary) 46%, var(--app-border));
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .1);
+  scale: 1.06;
+}
+.rail-placeholder {
+  border: 1px dashed color-mix(in srgb, var(--app-primary) 46%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--app-primary) 8%, transparent);
+  pointer-events: none;
+}
+body.rail-dragging { cursor: grabbing; }
+body.rail-dragging * { cursor: grabbing !important; user-select: none !important; }
 .rail-badge {
   position: absolute;
   top: 3px;
