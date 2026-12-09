@@ -8,6 +8,18 @@ object Constants {
     // The URL where you deployed the web app (e.g. GitHub Pages)
     const val WEB_APP_URL = "https://timbossdap.github.io/mizusuite/web/"
 
+    // Suite tools that have their own launcher icon (see AndroidManifest aliases).
+    // Must match the tool names the web app understands in web/js/app-shortcuts.js.
+    const val TOOL_EXTRA = "mizusuite_tool"
+    val TOOLS = listOf("tasks", "calendar", "mail", "word")
+
+    /** Web app URL that opens straight into [tool]; plain URL when tool is null/null. */
+    fun webUrlForTool(tool: String?): String {
+        if (tool.isNullOrEmpty() || !TOOLS.contains(tool)) return WEB_APP_URL
+        val separator = if (WEB_APP_URL.contains('?')) "&" else "?"
+        return "$WEB_APP_URL$separator" + "tool=" + tool
+    }
+
     const val NOTIF_CHANNEL_ID = "task_reminders"
     const val SYNC_WORK_NAME = "task_sync_work"
 

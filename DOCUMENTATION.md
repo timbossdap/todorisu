@@ -50,6 +50,7 @@ mizusuite/
 │       ├── view-reporting.js  # Completed tasks history grouped by day with project/date filters
 │       ├── render-core.js     # Main render() dispatcher, sidebar badges, project/tag lists
 │       ├── nav-controls.js    # Week navigation, overdue reschedule, display dropdown, quick add, nav wiring
+│       ├── rail-drag.js       # Drag-and-drop reordering of the app rail (Tasks/Calendar/Mail/Word)
 │       ├── device-pairing.js  # Mizukanvas one-time device pairing card and WebCrypto envelope
 │       ├── profile-settings.js# Profile dropdown, Settings modal tabs, Account & 2FA, Outlook manifest export
 │       ├── sidebar.js         # Desktop sidebar collapse & mobile drawer toggle
@@ -60,7 +61,8 @@ mizusuite/
 │       ├── word-editor.js     # Full-screen Word notes editor, Vim motions, .docx import/export
 │       ├── export.js          # CSV export of completed tasks from Reporting view
 │       ├── keyboard-shortcuts.js # Global keyboard shortcuts (q, /, Cmd+K, Esc, G+..., O+...)
-│       └── auth.js            # Email/password auth, Google OAuth, AndroidBridge token handoff
+│       ├── auth.js            # Email/password auth, Google OAuth, AndroidBridge token handoff
+│       └── app-shortcuts.js   # ?tool=/#tool launch URLs and window.mizusuiteOpenTool()
 └── android/
     └── app/src/main/java/com/mizusuite/app/
         ├── Constants.kt       # Supabase URL/key, Web App URL, notification channels
@@ -191,4 +193,8 @@ Parses natural-language input before saving:
 1. **Supabase**: Run `supabase/schema.sql` in the Supabase SQL Editor (or `supabase/migration_v4.sql` on an existing project). If sync ever failed with `NetworkError` while anonymous requests worked, run `supabase/fix_avatar_metadata.sql` too — it removes a data-URL avatar from `user_metadata` that had grown the access token past the header limit. Enable Email (and optionally Google OAuth) under Authentication → Providers.
 2. **Web App**: Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `web/config.js`, then host `web/` on any static host (e.g., GitHub Pages).
 3. **Android App**: Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `WEB_APP_URL` in `android/app/src/main/java/com/mizusuite/app/Constants.kt`, then build/run from Android Studio.
+   - **One launcher icon per tool** (`AndroidManifest.xml`): besides the plain **Mizusuite** icon, the app installs **Tasks**, **Calendar**, **Mail** and **Word** icons, each with its own artwork (adaptive vector icons in `res/mipmap-anydpi-v26/ic_tool_*.xml` + `res/drawable/ic_tool_*_foreground.xml`). They are `activity-alias` entries targeting `MainActivity`, so no extra code runs: the alias carries `meta-data mizusuite.tool=mail` (or `calendar`/`word`/`tasks`) and `MainActivity.resolveRequestedTool()` reads it.
+   - **Cold start** opens the web app as `WEB_APP_URL?tool=mail`; `web/js/app-shortcuts.js` holds that tool until the login screen is done and then calls `mailOpen()` / `calendarOpen()` / `openWordEditor()` / `switchToView("inbox")`, and strips the parameter so a reload does not reopen it.
+   - **Warm start** (tapping another tool icon while the app is open) arrives through `onNewIntent` — `MainActivity` is `singleTask` — and calls `window.mizusuiteOpenTool("mail")` in the running WebView instead of reloading; if the loaded page is an older cached build without that function, it falls back to a fresh load with the tool in the URL.
+   - `mizusuite://mail` (etc.) deep links are accepted by the same activity, and `web/manifest.json` also declares the four tools as PWA shortcuts.
 4. **Mizukanvas (optional)**: Run `supabase/migration_v5_mizukanvas.sql` and then `supabase/migration_v6_mizukanvas_project.sql`, then `supabase functions deploy device-session` from the repository root. Pair from **Settings → Devices → Add device** with `mizukanvas auth pair --code ...`. Choose where Canvas captures are filed under **Settings → Devices → Canvas project** (`One project per Canvas course` keeps the old behaviour).

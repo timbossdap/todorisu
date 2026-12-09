@@ -6,6 +6,56 @@
   "background_color": "#171015",
   "theme_color": "#171015",
   "orientation": "portrait",
+  "shortcuts": [
+    {
+      "name": "Tasks",
+      "short_name": "Tasks",
+      "url": "./index.html?tool=tasks",
+      "icons": [
+        {
+          "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><rect x=%2219%22 y=%2219%22 width=%2262%22 height=%2262%22 rx=%2212%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22/><path d=%22M33 51 L44 63 L68 36%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Calendar",
+      "short_name": "Calendar",
+      "url": "./index.html?tool=calendar",
+      "icons": [
+        {
+          "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><rect x=%2218%22 y=%2226%22 width=%2264%22 height=%2258%22 rx=%229%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22/><path d=%22M18 44 H82 M36 18 V32 M64 18 V32%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22 stroke-linecap=%22round%22/></svg>",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Mail",
+      "short_name": "Mail",
+      "url": "./index.html?tool=mail",
+      "icons": [
+        {
+          "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><rect x=%2218%22 y=%2230%22 width=%2264%22 height=%2242%22 rx=%228%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22/><path d=%22M22 36 L50 55 L78 36%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Word",
+      "short_name": "Word",
+      "url": "./index.html?tool=word",
+      "icons": [
+        {
+          "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M34 18 h24 l16 16 v48 a4 4 0 0 1 -4 4 h-36 a4 4 0 0 1 -4 -4 v-60 a4 4 0 0 1 4 -4 z%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22 stroke-linejoin=%22round%22/><path d=%22M58 18 V34 H74%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22 stroke-linejoin=%22round%22/><path d=%22M40 54 H66 M40 66 H58%22 stroke=%22%2335111f%22 stroke-width=%229%22 fill=%22none%22 stroke-linecap=%22round%22/></svg>",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ],
   "icons": [
     {
       "src": "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%23ddaacc%22/><path d=%22M25 52 L42 68 L76 32%22 stroke=%22%2335111f%22 stroke-width=%2210%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>",

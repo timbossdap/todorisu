@@ -66,7 +66,9 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(JsBridge(), "AndroidBridge")
         webView.settings.setUserAgentString(String.format("Mozilla/5.0 (Linux; Android %s) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36", Build.VERSION.RELEASE))
-        webView.loadUrl(Constants.WEB_APP_URL)
+        // A per-tool launcher icon (or a mizusuite:// link) opens that tool on a
+        // cold start; without one the app opens on Tasks as before.
+        webView.loadUrl(Constants.webUrlForTool(resolveRequestedTool(intent)))
 
         // If we already have a saved session from a previous run, make sure
         // the periodic sync is scheduled (covers the case where the app was
@@ -76,6 +78,69 @@ class MainActivity : Activity() {
         if (TokenStore.accessToken(this) != null) {
             schedulePeriodicSync()
             requestImmediateSync()
+        }
+    }
+
+    /**
+     * The app is singleTask, so tapping another tool's launcher icon while it is
+     * already open lands here instead of starting a second WebView. Hand the new
+     * tool to the page that is already running; fall back to a fresh load with
+     * the tool in the URL if the page cannot switch on its own.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val tool = resolveRequestedTool(intent) ?: return
+        if (!::webView.isInitialized) return
+        // "missing" means the running page predates this feature (cached build),
+        // so fall back to a fresh load with the tool in the URL. A page that
+        // answers "ok" switched tools itself; "queued" is waiting for sign-in.
+        val js = "(function(){try{if(typeof window.mizusuiteOpenTool!=='function')return 'missing';" +
+            "window.mizusuiteOpenTool(${JSONObject.quote(tool)});return 'ok';}catch(e){return 'missing';}})()"
+        webView.evaluateJavascript(js) { result ->
+            if (result != null && result.contains("missing")) {
+                webView.loadUrl(Constants.webUrlForTool(tool))
+            }
+        }
+    }
+
+    /**
+     * Which suite tool this launch asked for, if any. Three sources, in order:
+     * an explicit intent extra, a mizusuite://<tool> deep link, and the tool
+     * name stored in the launched activity-alias' meta-data.
+     */
+    @Suppress("DEPRECATION")
+    private fun resolveRequestedTool(intent: Intent?): String? {
+        if (intent == null) return null
+
+        intent.getStringExtra(Constants.TOOL_EXTRA)?.let { extra ->
+            val tool = extra.lowercase()
+            if (Constants.TOOLS.contains(tool)) return tool
+        }
+
+        intent.data?.let { uri ->
+            val fromLink = (uri.host ?: uri.path?.trimStart('/'))?.lowercase()
+            val tool = fromLink?.takeIf { Constants.TOOLS.contains(it) }
+                ?: uri.getQueryParameter("tool")?.lowercase()
+            if (tool != null && Constants.TOOLS.contains(tool)) return tool
+        }
+
+        val component = intent.component ?: return null
+
+        // Belt and braces: the alias class names are ToolTasks / ToolCalendar /
+        // ToolMail / ToolWord, so the tool can be recovered even if meta-data is
+        // missing. MainActivity itself maps to nothing here.
+        val aliasTool = component.className.substringAfterLast('.')
+            .removePrefix("Tool")
+            .lowercase()
+        if (component.className.contains("Tool") && Constants.TOOLS.contains(aliasTool)) return aliasTool
+
+        return try {
+            val info = packageManager.getActivityInfo(component, PackageManager.GET_META_DATA)
+            val tool = info.metaData?.getString("mizusuite.tool")?.lowercase()
+            if (tool != null && Constants.TOOLS.contains(tool)) tool else null
+        } catch (_: Exception) {
+            null
         }
     }
 

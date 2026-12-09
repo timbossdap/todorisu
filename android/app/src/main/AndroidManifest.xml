@@ -16,13 +16,91 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- mizusuite://mail, mizusuite://calendar, ... open one tool directly -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mizusuite" />
+            </intent-filter>
         </activity>
+
+        <!--
+            One launcher icon per suite tool. Each alias targets MainActivity and
+            carries its tool name in meta-data, so the system launcher shows
+            "Mail", "Calendar", "Word" and "Tasks" with their own icons, and
+            MainActivity opens straight into that tool (see resolveRequestedTool).
+        -->
+        <activity-alias
+            android:name=".ToolTasks"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_tool_tasks"
+            android:label="@string/shortcut_tasks"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="mizusuite.tool"
+                android:value="tasks" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ToolCalendar"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_tool_calendar"
+            android:label="@string/shortcut_calendar"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="mizusuite.tool"
+                android:value="calendar" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ToolMail"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_tool_mail"
+            android:label="@string/shortcut_mail"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="mizusuite.tool"
+                android:value="mail" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ToolWord"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_tool_word"
+            android:label="@string/shortcut_word"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="mizusuite.tool"
+                android:value="word" />
+        </activity-alias>
 
         <receiver android:name=".AlarmReceiver" android:exported="false" />
 

@@ -39,6 +39,7 @@ const FILES = [
     "js/keyboard-shortcuts.js",
     "js/notifications.js",
     "js/auth.js",
+    "js/app-shortcuts.js",
   ].map((file) => `./${file}?v=${V}`),
   // No ?v= on the fonts: style.css requests them by plain path.
   "./fonts/cherry-bomb-one-latin.woff2",

@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Mizusuite</string>
+    <!-- Launcher labels for the per-tool shortcut icons -->
+    <string name="shortcut_tasks">Tasks</string>
+    <string name="shortcut_calendar">Calendar</string>
+    <string name="shortcut_mail">Mail</string>
+    <string name="shortcut_word">Word</string>
 </resources>
