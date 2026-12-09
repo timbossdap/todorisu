@@ -7759,3 +7759,219 @@ button.cal-canvas-row:hover { background: color-mix(in srgb, var(--cal-canvas) 1
   .word-page { padding-bottom: 0; }
   .word-page .word-canvas { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ---------- Calendar on a phone ----------
+   Month view only: a full-bleed grid of equal cells with visible rules, the
+   date centred at the top of each cell, and the calendars/sources panel moved
+   into a slide-over opened from the toolbar's menu button. The FAB adds to the
+   selected day. Nothing here applies above 780px. */
+.cal-drawer-btn,
+.cal-fab,
+.cal-drawer-backdrop { display: none; }
+
+@media (max-width: 780px) {
+  /* The calendar owns the whole surface on a phone: no page padding, no left
+     rail, no task FAB. Its own drawer and FAB replace both. */
+  .app.calendar-open .main { padding: 0 0 calc(var(--mobile-appbar-h) + env(safe-area-inset-bottom, 0px)); }
+  .app.calendar-open #mobileBottomNav,
+  .app.calendar-open #mobileFab { display: none !important; }
+  /* The task top bar (Display / Export / sidebar burger) has nothing to do
+     with the calendar; dropping it puts the month toolbar on the top edge. */
+  .app.calendar-open .top-action-bar { display: none; }
+  #calendarView { padding: 0; }
+
+  .cal-app { display: block; }
+  .cal-main { gap: 0; }
+
+  /* Toolbar: menu, month, arrows, Today, mode switch. */
+  .cal-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 22;
+    padding: 8px 10px;
+    gap: 8px;
+    flex-wrap: nowrap;
+    background: color-mix(in srgb, var(--app-card) 96%, var(--app-bg));
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+  .cal-toolbar-left { gap: 4px; min-width: 0; }
+  .cal-toolbar-right { flex: 0 0 auto; }
+  .cal-drawer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--app-text-secondary);
+    cursor: pointer;
+  }
+  .cal-drawer-btn:active { background: var(--app-hover); }
+  .cal-month-controls {
+    gap: 2px;
+    padding: 0;
+    border: none;
+    background: none;
+    min-width: 0;
+  }
+  .cal-month-label {
+    min-width: 0;
+    font-size: 17px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cal-nav-btn { width: 30px; height: 30px; font-size: 18px; }
+  .cal-today-btn {
+    font-size: 12px;
+    padding: 5px 9px;
+    border: 1px solid var(--app-border-soft);
+    border-radius: 999px;
+    color: var(--app-text-primary);
+  }
+  .cal-modes { border-radius: 999px; }
+  .cal-mode { padding: 5px 9px; font-size: 11px; }
+
+  /* Grid: edge to edge, equal cells, rules between them. */
+  .cal-grid-panel,
+  .cal-grid-panel:hover {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+  .cal-weekdays {
+    background: transparent;
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+  .cal-weekday {
+    padding: 8px 2px;
+    border-right: none;
+    font-size: 10px;
+    letter-spacing: .06em;
+  }
+  /* Rows share the space between the weekday header and the bottom app bar, so
+     a 6-week month fills the screen instead of scrolling. */
+  .cal-grid {
+    grid-auto-rows: minmax(0, 1fr);
+    min-height: calc(100vh - 83px - var(--mobile-appbar-h) - env(safe-area-inset-bottom, 0px));
+    min-height: calc(100dvh - 83px - var(--mobile-appbar-h) - env(safe-area-inset-bottom, 0px));
+  }
+  .cal-cell {
+    min-height: 0;
+    overflow: hidden;
+    padding: 6px 4px 5px;
+    gap: 3px;
+    background: transparent;
+  }
+  .cal-cell.is-weekend { background: transparent; }
+  .cal-cell:nth-last-child(-n + 7) { border-bottom: 1px solid var(--app-border-soft); }
+  .cal-cell-head { justify-content: center; min-height: 24px; }
+  .cal-daynum {
+    font-size: 12.5px;
+    padding: 0;
+    color: var(--app-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .cal-cell.is-outside { opacity: 1; }
+  .cal-cell.is-outside .cal-daynum { color: color-mix(in srgb, var(--app-text-muted) 62%, transparent); }
+  .cal-cell.is-today .cal-daynum {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--app-primary);
+    color: var(--md-on-primary, #35111f);
+  }
+  .cal-cell.is-selected {
+    background: color-mix(in srgb, var(--app-primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--app-primary) 45%, transparent);
+  }
+  .cal-pill { font-size: 9.5px; padding: 2px 4px; border-radius: 4px; }
+  .cal-more { font-size: 9px; }
+
+  /* Calendars/sources panel: slide-over from the left. */
+  .cal-side {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 272;
+    width: min(86vw, 330px);
+    max-height: none;
+    padding: 14px 12px calc(var(--mobile-appbar-h) + 16px);
+    border: none;
+    border-right: 1px solid var(--app-border);
+    border-radius: 0 18px 18px 0;
+    background: color-mix(in srgb, var(--app-sidebar) 97%, var(--app-bg));
+    box-shadow: 20px 0 60px rgba(0, 0, 0, .5);
+    overflow-y: auto;
+    transform: translateX(-104%);
+    transition: transform .2s cubic-bezier(.2, .7, .3, 1);
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cal-app.side-open .cal-side { transform: none; }
+  .cal-app.side-open .cal-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 268;
+    background: rgba(9, 4, 8, .52);
+    backdrop-filter: blur(2px);
+  }
+  .cal-side-head { width: auto; }
+  .cal-mini { flex: 1 1 auto; }
+  .cal-sources {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 3px;
+    overflow: visible;
+  }
+  .cal-src { width: 100%; border: none; padding: 7px 6px; }
+  .cal-sources-head { width: auto; }
+  .cal-side-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+  .cal-quick-add { width: 100%; }
+
+  /* FAB, clear of the bottom app bar. */
+  .cal-fab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--mobile-appbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+    width: 54px;
+    height: 54px;
+    border: none;
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--app-primary), var(--md-tertiary, var(--app-primary)));
+    color: var(--md-on-primary, #35111f);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--app-primary) 32%, rgba(0, 0, 0, .45));
+    cursor: pointer;
+    z-index: 56;
+  }
+  .cal-fab:active { transform: scale(.96); }
+}
+
+/* Very narrow phones: keep the month name readable by shrinking everything
+   else in the calendar toolbar. */
+@media (max-width: 430px) {
+  .app.calendar-open .cal-nav-btn { width: 26px; height: 28px; font-size: 16px; }
+  .app.calendar-open .cal-today-btn { padding: 4px 8px; font-size: 11px; }
+  .app.calendar-open .cal-mode { font-size: 0; padding: 6px 9px; }
+  .app.calendar-open .cal-mode::after {
+    content: "";
+    font-family: var(--font-label);
+    font-size: 11px;
+    letter-spacing: .06em;
+  }
+  .app.calendar-open .cal-mode[data-cal-mode="day"]::after { content: "D"; }
+  .app.calendar-open .cal-mode[data-cal-mode="week"]::after { content: "W"; }
+  .app.calendar-open .cal-mode[data-cal-mode="month"]::after { content: "M"; }
+}

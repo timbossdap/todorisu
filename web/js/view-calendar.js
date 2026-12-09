@@ -431,7 +431,7 @@ function calendarBirthdayFormHtml() {
 }
 
 function calendarSidebarHtml() {
-  return `<aside class="cal-side" aria-label="Calendars and navigation">
+  return `<aside class="cal-side" id="calSide" aria-label="Calendars and navigation">
     <div class="cal-side-head">
       <span class="cal-side-title">Calendar</span>
       <button type="button" class="cal-side-addbtn" id="calAgendaAddBtn" title="Jump to the quick add">+</button>
@@ -489,6 +489,10 @@ function calendarToolbarHtml() {
   ];
   return `<header class="cal-toolbar">
     <div class="cal-toolbar-left">
+      <button type="button" class="cal-drawer-btn" id="calDrawerBtn" aria-label="Calendars and sources"
+        aria-expanded="false" aria-controls="calSide">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
       <div class="cal-month-controls">
         <button type="button" class="cal-nav-btn" id="calPrevBtn" title="Previous" aria-label="Previous">‹</button>
         <span class="cal-month-label" id="calMonthLabel">${escapeHtml(calendarToolbarLabel())}</span>
@@ -848,11 +852,15 @@ function renderCalendarView() {
   const focusedCell = active && active.dataset ? active.dataset.calDate : null;
 
   root.innerHTML = `<div class="cal-app">
+    <div class="cal-drawer-backdrop" id="calDrawerBackdrop" aria-hidden="true"></div>
     ${calendarSidebarHtml()}
     <div class="cal-main">
       ${calendarToolbarHtml()}
       ${calendarBodyHtml()}
     </div>
+    <button type="button" class="cal-fab" id="calFabBtn" aria-label="Add to the selected day">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </button>
   </div>`;
 
   calendarWire(root);
@@ -1049,6 +1057,32 @@ function calendarWire(root) {
       }
     });
   });
+
+  // Phone drawer: the calendars/sources panel slides in over the grid.
+  const calApp = root.querySelector(".cal-app");
+  const drawerBtn = $("calDrawerBtn");
+  const backdrop = $("calDrawerBackdrop");
+  const setDrawer = (open) => {
+    if (!calApp) return;
+    calApp.classList.toggle("side-open", !!open);
+    if (drawerBtn) drawerBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  if (drawerBtn) drawerBtn.addEventListener("click", () => setDrawer(!calApp.classList.contains("side-open")));
+  if (backdrop) backdrop.addEventListener("click", () => setDrawer(false));
+
+  const fab = $("calFabBtn");
+  if (fab) {
+    fab.addEventListener("click", () => {
+      // Same quick add as the side panel, but reachable with the drawer closed.
+      if (window.innerWidth <= 780) setDrawer(true);
+      const box = $("calQuickInput");
+      if (box) {
+        box.focus();
+        box.select();
+        box.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    });
+  }
 
   const addBtn = $("calAgendaAddBtn");
   const input = $("calQuickInput");
