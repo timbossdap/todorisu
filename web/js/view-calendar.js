@@ -29,6 +29,9 @@ let calendarSelected = startOfCalendarDay(new Date());
 let calendarSelectedHour = 9;
 let calendarMode = readCalendarMode();
 let calendarDraft = "";
+let calendarBackWrapped = false;
+// Survives a re-render so the phone drawer does not snap shut under a tap.
+let calendarDrawerOpen = false;
 let calendarLayers = readCalendarLayers();
 let calendarBirthdays = readCalendarBirthdays();
 let calendarBirthdayFormOpen = false;
@@ -851,14 +854,35 @@ function renderCalendarView() {
   const caret = activeId === "calQuickInput" || activeId === "calBdayName" ? active.selectionStart : null;
   const focusedCell = active && active.dataset ? active.dataset.calDate : null;
 
-  root.innerHTML = `<div class="cal-app">
+  root.innerHTML = `<div class="cal-app${calendarDrawerOpen ? " side-open" : ""}">
     <div class="cal-drawer-backdrop" id="calDrawerBackdrop" aria-hidden="true"></div>
     ${calendarSidebarHtml()}
     <div class="cal-main">
       ${calendarToolbarHtml()}
       ${calendarBodyHtml()}
     </div>
-    <button type="button" class="cal-fab" id="calFabBtn" aria-label="Add to the selected day">
+    <div class="cal-create-scrim" id="calCreateScrim" aria-hidden="true"></div>
+    <div class="cal-create-menu" id="calCreateMenu" role="menu" aria-label="Create">
+      <button type="button" class="cal-create-pill" data-cal-create="task" role="menuitem">
+        <span class="cal-create-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+        </span>
+        Task
+      </button>
+      <button type="button" class="cal-create-pill" data-cal-create="birthday" role="menuitem">
+        <span class="cal-create-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"></path><path d="M4 16h16"></path><path d="M12 11V7"></path><path d="M12 3.5c1 1.2 1.5 2 1.5 2.6a1.5 1.5 0 0 1-3 0c0-.6.5-1.4 1.5-2.6z"></path></svg>
+        </span>
+        Birthday
+      </button>
+      <button type="button" class="cal-create-pill" data-cal-create="note" role="menuitem">
+        <span class="cal-create-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+        </span>
+        Note
+      </button>
+    </div>
+    <button type="button" class="cal-fab" id="calFabBtn" aria-label="Create" aria-haspopup="menu" aria-expanded="false">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
     </button>
   </div>`;
@@ -1063,25 +1087,78 @@ function calendarWire(root) {
   const drawerBtn = $("calDrawerBtn");
   const backdrop = $("calDrawerBackdrop");
   const setDrawer = (open) => {
+    calendarDrawerOpen = !!open;
     if (!calApp) return;
-    calApp.classList.toggle("side-open", !!open);
+    calApp.classList.toggle("side-open", calendarDrawerOpen);
     if (drawerBtn) drawerBtn.setAttribute("aria-expanded", open ? "true" : "false");
   };
   if (drawerBtn) drawerBtn.addEventListener("click", () => setDrawer(!calApp.classList.contains("side-open")));
   if (backdrop) backdrop.addEventListener("click", () => setDrawer(false));
 
+  // FAB: a short stack of create actions above the button, like a phone
+  // calendar's "new" menu, instead of throwing the whole drawer at the user.
   const fab = $("calFabBtn");
-  if (fab) {
-    fab.addEventListener("click", () => {
-      // Same quick add as the side panel, but reachable with the drawer closed.
-      if (window.innerWidth <= 780) setDrawer(true);
-      const box = $("calQuickInput");
-      if (box) {
-        box.focus();
-        box.select();
-        box.scrollIntoView({ block: "center", behavior: "smooth" });
+  const scrim = $("calCreateScrim");
+  const setCreateMenu = (open) => {
+    if (!calApp) return;
+    calApp.classList.toggle("create-open", !!open);
+    if (fab) fab.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  if (fab) fab.addEventListener("click", () => setCreateMenu(!calApp.classList.contains("create-open")));
+  if (scrim) scrim.addEventListener("click", () => setCreateMenu(false));
+
+  const startTaskForSelectedDay = () => {
+    // Prefill the shared quick add with the day the calendar has selected.
+    if (typeof DatePicker !== "undefined" && DatePicker.setValue && typeof DatePicker.formatPickerValue === "function") {
+      try {
+        DatePicker.setValue("quickAddDate", DatePicker.formatPickerValue(calendarSelected, false));
+      } catch (_) {}
+    } else {
+      const input = $("quickAddDate");
+      if (input && typeof toLocalDatetimeString === "function") {
+        input.value = toLocalDatetimeString(calendarSelected, false);
+      }
+    }
+    if (typeof window.openQuickAdd === "function") window.openQuickAdd();
+  };
+
+  root.querySelectorAll("[data-cal-create]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const kind = button.dataset.calCreate;
+      setCreateMenu(false);
+      if (kind === "task") startTaskForSelectedDay();
+      else if (kind === "birthday") {
+        // The birthday form lives in the drawer and toggling it re-renders the
+        // view, so keep the drawer open across that render and focus the name.
+        calendarDrawerOpen = true;
+        const add = $("calBirthdayAddBtn");
+        if (add) add.click();
+        setTimeout(() => {
+          const name = $("calBdayName");
+          if (name) name.focus();
+        }, 80);
+      } else if (kind === "note") {
+        if (typeof window.openWordEditor === "function") window.openWordEditor();
       }
     });
+  });
+
+  // Android back closes the menu or the drawer before it leaves the calendar.
+  if (!calendarBackWrapped && typeof window.handleAndroidBack === "function") {
+    const previousBack = window.handleAndroidBack;
+    window.handleAndroidBack = function () {
+      const shell = document.querySelector(".cal-app");
+      if (shell && shell.classList.contains("create-open")) {
+        shell.classList.remove("create-open");
+        return true;
+      }
+      if (shell && shell.classList.contains("side-open")) {
+        shell.classList.remove("side-open");
+        return true;
+      }
+      return previousBack.apply(this, arguments);
+    };
+    calendarBackWrapped = true;
   }
 
   const addBtn = $("calAgendaAddBtn");
