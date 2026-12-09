@@ -131,12 +131,26 @@ function wordBlankDoc(title) {
 }
 
 // ---------- Preferences ----------
+
+/**
+ * Vim motions are a keyboard-first feature, so they default on for a desktop
+ * window and off on a phone-sized one (the same 780px breakpoint the rest of
+ * the app uses for its mobile layout). An explicit on/off choice always wins.
+ */
+function wordVimDefault() {
+  try {
+    return window.innerWidth > 780;
+  } catch (e) {
+    return true;
+  }
+}
+
 function wordDefaultPrefs() {
   return {
     paper: "plum",
     width: "standard",
     ruler: true,
-    vim: true,
+    vim: wordVimDefault(),
     spellcheck: true,
     textColor: "#f7e7ef",
     highlightColor: "#f7e2a1",
@@ -167,7 +181,15 @@ function wordLoadPrefs() {
   if (!WORD_PAPERS[prefs.paper]) prefs.paper = defaults.paper;
   if (!["narrow", "standard", "wide"].includes(prefs.width)) prefs.width = defaults.width;
   prefs.ruler = prefs.ruler !== false;
-  prefs.vim = prefs.vim !== false;
+  // Only follow the device default until the user touches the Vim switch; after
+  // that their choice is stored in prefs.vimExplicit and is respected forever.
+  // Prefs written before this existed only count as a choice when they say off
+  // (on was the old default), so phones that never touched it now start without
+  // Vim while a desktop that deliberately turned it off keeps it off.
+  const vimWasChosen = saved && (typeof saved.vimExplicit === "boolean"
+    ? saved.vimExplicit
+    : saved.vim === false);
+  prefs.vim = vimWasChosen ? saved.vim !== false : wordVimDefault();
   prefs.spellcheck = prefs.spellcheck !== false;
   if (!["normal", "narrow", "wide", "custom"].includes(prefs.margins)) prefs.margins = defaults.margins;
   if (!["portrait", "landscape"].includes(prefs.orientation)) prefs.orientation = defaults.orientation;
@@ -1581,7 +1603,12 @@ function wordBuildColorPop(anchor) {
   });
   const rect = anchor.getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 206)) + "px";
-  pop.style.top = Math.min(rect.bottom + 7, window.innerHeight - 200) + "px";
+  // The phone quick bar sits on the bottom edge, so its popover opens upwards.
+  if (anchor.closest(".word-mobilebar")) {
+    pop.style.top = Math.max(8, rect.top - 214) + "px";
+  } else {
+    pop.style.top = Math.min(rect.bottom + 7, window.innerHeight - 200) + "px";
+  }
 }
 
 // ---------- Insert ----------
@@ -2460,6 +2487,21 @@ function wordFindStep(delta) {
 }
 
 // ---------- Toolbar state ----------
+/** Shows or hides the desktop ribbon on a phone, optionally on a given tab. */
+function wordMobileToggleTools(tab) {
+  const page = $("wordPage");
+  if (!page) return;
+  const willOpen = !page.classList.contains("mobile-tools-open");
+  page.classList.toggle("mobile-tools-open", willOpen);
+  if (!willOpen) {
+    wordClosePops();
+    return;
+  }
+  page.classList.remove("ribbon-collapsed");
+  if (tab) wordSetTab(tab);
+  wordFocusDoc();
+}
+
 function wordSetToolActive(selector, active) {
   document.querySelectorAll(selector).forEach((button) => {
     button.classList.toggle("is-on", !!active);
@@ -2543,6 +2585,11 @@ function wordUpdateVimUi() {
   const prefs = wordState.prefs || wordDefaultPrefs();
   const label = $("wordVimChipLabel");
   if (label) label.textContent = prefs.vim ? "Vim: on" : "Vim: off";
+  // The NORMAL/INSERT chip and the cheat-sheet button are Vim chrome. With Vim
+  // off (the mobile default) the status bar shows only word count and zoom,
+  // which is what the phone layout is meant to look like.
+  const page = $("wordPage");
+  if (page) page.dataset.vim = prefs.vim ? "on" : "off";
   const dot = document.querySelector("#wordVimChip .word-mode-dot");
   if (dot) dot.dataset.mode = wordState.mode;
   wordSetMode(wordState.mode);
@@ -4839,6 +4886,9 @@ function wordToggleVimPanel(show) {
 
 function wordToggleVim() {
   wordState.prefs.vim = !wordState.prefs.vim;
+  // Remember that this was a deliberate choice, so the mobile/desktop default
+  // never overrides it again.
+  wordState.prefs.vimExplicit = true;
   wordSavePrefs();
   wordUpdateVimUi();
   if (wordState.prefs.vim) {
@@ -5425,6 +5475,38 @@ function wordWire() {
   $("wordFindBtn").addEventListener("click", wordOpenFind);
   $("wordFindChip").addEventListener("click", wordOpenFind);
 
+  // Phone chrome: back out of the editor and the quick-format bar. The rail is
+  // hidden inside Word on a phone, so this button is the way back to the app.
+  const wordBackBtn = $("wordBackBtn");
+  if (wordBackBtn) {
+    wordBackBtn.addEventListener("click", () => {
+      if (typeof window.closeWordEditor === "function") window.closeWordEditor();
+    });
+  }
+  const mobileInsert = $("wordMobileInsertBtn");
+  if (mobileInsert) {
+    mobileInsert.addEventListener("click", () => wordMobileToggleTools("insert"));
+  }
+  const mobileMore = $("wordMobileMoreBtn");
+  if (mobileMore) {
+    mobileMore.addEventListener("click", () => wordMobileToggleTools("home"));
+  }
+  const mobileColor = $("wordMobileColorBtn");
+  if (mobileColor) {
+    mobileColor.addEventListener("mousedown", (event) => event.preventDefault());
+    mobileColor.addEventListener("click", (event) => {
+      event.stopPropagation();
+      wordTogglePop("wordColorPop", mobileColor);
+    });
+  }
+  // A command picked from the ribbon closes the phone drawer again.
+  document.querySelectorAll(".word-ribbon [data-word-cmd], .word-ribbon [data-word-align]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const page = $("wordPage");
+      if (page && window.innerWidth <= 780) page.classList.remove("mobile-tools-open");
+    });
+  });
+
   $("wordFontFamily").addEventListener("change", (event) => wordApplyFontFamily(event.target.value));
   $("wordFontSize").addEventListener("change", (event) => wordApplyFontSize(event.target.value));
   $("wordGrowFontBtn").addEventListener("click", () => {
@@ -5894,6 +5976,31 @@ function wordWire() {
 
 wordWire();
 wordUpdateFolderUi();
+
+// The phone layout hides the app rail inside Word, so the system back gesture
+// has to unwind the editor itself: drawer first, then the tool drawer, then out.
+(function wordWireAndroidBack() {
+  const previous = window.handleAndroidBack;
+  window.handleAndroidBack = function () {
+    if (wordState.open) {
+      const page = $("wordPage");
+      if ($("app").classList.contains("word-sidebar-open")) {
+        wordToggleSidebar(false);
+        return true;
+      }
+      if (page && page.classList.contains("mobile-tools-open")) {
+        page.classList.remove("mobile-tools-open");
+        wordClosePops();
+        return true;
+      }
+      if (typeof window.closeWordEditor === "function") {
+        window.closeWordEditor();
+        return true;
+      }
+    }
+    return typeof previous === "function" ? previous() : false;
+  };
+})();
 
 window.WordEditor = {
   open: wordOpenEditor,

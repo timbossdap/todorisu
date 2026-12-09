@@ -4458,6 +4458,17 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
 }
 .word-status-left,
 .word-status-right { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+
+/* ---------- Phone chrome: back button + quick-format bar ----------
+   Desktop keeps the full ribbon; on a phone those rows are hidden (see the
+   780px block below) and these two pieces replace them, so the editor is one
+   bar at the top, the page, and one bar of formatting tools at the bottom. */
+.word-back-btn { display: none; }
+.word-mobilebar { display: none; }
+
+/* Vim chrome only exists while Vim motions are on (off by default on phones). */
+.word-page[data-vim="off"] #wordModeChip,
+.word-page[data-vim="off"] #wordVimHelpBtn { display: none; }
 .word-dot { opacity: .55; }
 .word-flash {
   color: var(--app-primary);
@@ -4785,6 +4796,73 @@ input::placeholder, textarea::placeholder { color: var(--app-text-muted); }
   .word-share-btn { padding: 0 9px; height: 27px; }
   .word-share-btn span { display: none; }
   .word-ribbon { padding: 6px 0 4px; }
+
+  /* One bar on top: no menu tabs, no ribbon, no status bar, no app rail. The
+     ribbon comes back only when the quick bar asks for more tools. */
+  .word-page .word-menubar,
+  .word-page .word-statusbar,
+  .word-page > .app-rail { display: none; }
+  .word-page .word-ribbon { display: none; }
+  .word-page.mobile-tools-open .word-ribbon {
+    display: block;
+    max-height: 38vh;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+  .word-back-btn { display: inline-flex; }
+  .word-page .word-titlebar {
+    padding: 6px 6px;
+    background: color-mix(in srgb, var(--app-card) 94%, var(--app-bg));
+    border-bottom: 1px solid var(--app-border-soft);
+  }
+  .word-page .word-canvas { padding-bottom: 86px; }
+
+  .word-mobilebar {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 46;
+    height: calc(52px + env(safe-area-inset-bottom, 0px));
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+    background:
+      linear-gradient(180deg, transparent, color-mix(in srgb, var(--app-primary) 6%, transparent) 40%),
+      color-mix(in srgb, var(--app-card) 96%, var(--app-bg));
+    border-top: 1px solid var(--app-border-soft);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, .3);
+    backdrop-filter: blur(14px);
+  }
+  .word-mobile-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--app-text-secondary);
+    font-family: var(--font-body);
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .12s ease, color .12s ease, border-color .12s ease;
+  }
+  .word-mobile-btn:active { background: var(--app-hover); }
+  .word-mobile-btn.is-on,
+  .word-mobile-btn.active {
+    color: var(--app-text-primary);
+    background: color-mix(in srgb, var(--app-primary) 20%, transparent);
+    border-color: color-mix(in srgb, var(--app-primary) 40%, transparent);
+  }
+  .word-mobile-btn svg { width: 19px; height: 19px; }
+  /* Popovers (colour picker) must clear the quick bar. */
+  .word-page .word-pop { z-index: 70; }
   .word-group { padding: 0 6px; }
   .word-group-label { display: none; }
   .word-tool-wide { font-size: 14.3px; padding: 0 8px; }
@@ -7671,4 +7749,13 @@ button.cal-canvas-row:hover { background: color-mix(in srgb, var(--cal-canvas) 1
   .cal-cell { min-height: 62px; }
   .cal-cell-items { gap: 1px; }
   .cal-canvas-badge { max-width: 66px; }
+}
+
+/* ---------- Word on a phone owns the bottom edge ----------
+   The app rail is hidden inside the Word editor on a phone (the quick-format
+   bar takes that space), so the page must not reserve room for it. This block
+   sits last on purpose: it overrides the padding the mobile app bar sets. */
+@media (max-width: 780px) {
+  .word-page { padding-bottom: 0; }
+  .word-page .word-canvas { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 }
