@@ -7099,19 +7099,47 @@ body.mail-resizing * { cursor: col-resize !important; user-select: none !importa
   cursor: pointer;
 }
 .cal-bday-add:hover { color: var(--app-text-primary); border-color: var(--app-border); }
-.cal-bday-form { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
-.cal-bday-form input {
-  background: var(--app-bg);
+/* Birthday sheet: the task quick add, trimmed down, at the top of the view. */
+.cal-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 5px;
+  padding: 14px;
   border: 1px solid var(--app-border-soft);
-  border-radius: 6px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--app-card) 88%, transparent);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.cal-sheet.hidden { display: none; }
+.cal-sheet-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
   color: var(--app-text-primary);
   font-family: inherit;
-  font-size: 11px;
-  padding: 5px 7px;
+  font-size: 15px;
+  padding: 2px 0;
+}
+.cal-sheet-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cal-sheet-row select,
+.cal-sheet-row input[type="text"] {
+  padding: 6px 10px;
+  border: 1px solid var(--app-border-soft);
+  border-radius: 11px;
+  background: var(--app-bg);
+  color: var(--app-text-primary);
+  font-family: inherit;
+  font-size: 13px;
   min-width: 0;
 }
-.cal-bday-form input:focus { outline: none; border-color: var(--app-primary); }
-.cal-bday-save { padding: 5px 8px; font-size: 11px; border-radius: 6px; }
+.cal-sheet-row #calBdayTags { flex: 1 1 150px; }
+.cal-sheet-row select:focus,
+.cal-sheet-row input[type="text"]:focus { outline: none; border-color: var(--app-primary); }
+.cal-sheet-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px; }
+.cal-sheet-actions .btn-primary,
+.cal-sheet-actions .btn-secondary { padding: 7px 14px; font-size: 13px; border-radius: 10px; }
 
 .cal-side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
 .cal-side-status {

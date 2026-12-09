@@ -118,7 +118,13 @@ function readCalendarBirthdays() {
     if (!Array.isArray(stored)) return [];
     return stored
       .filter((b) => b && b.name && /^\d{1,2}-\d{1,2}$/.test(String(b.date || "")))
-      .map((b) => ({ id: b.id || String(Date.now()), name: String(b.name), date: String(b.date) }));
+      .map((b) => ({
+        id: b.id || String(Date.now()),
+        name: String(b.name),
+        date: String(b.date),
+        priority: Number(b.priority) || 4,
+        tags: typeof b.tags === "string" ? b.tags : "",
+      }));
   } catch (_) {
     return [];
   }
@@ -281,6 +287,36 @@ function calendarBirthdayItemsForDate(date) {
       sort: 24 * 60 + 10,
       time: "",
       title: `${b.name}'s birthday`,
+      project: b.tags || "",
+      priority: b.priority || 4,
+      task: null,
+      meta: null,
+      location: "",
+    }));
+}
+
+/** Built-in public holidays for the browser's region (see js/holidays.js). */
+function calendarHolidayItemsForDate(date) {
+  const api = window.CalendarHolidays;
+  if (!api) return [];
+  const today = date;
+  let list = [];
+  try {
+    list = api.forYear(today.getFullYear()) || [];
+  } catch (err) {
+    return [];
+  }
+  const k = toLocalDateKey(today);
+  return list
+    .filter((holiday) => holiday.key === k)
+    .map((holiday) => ({
+      id: `holiday:${holiday.key}:${holiday.name}`,
+      kind: "holiday",
+      timed: false,
+      minutes: null,
+      sort: 24 * 60 + 5,
+      time: "",
+      title: holiday.name,
       project: "",
       priority: 4,
       task: null,
@@ -305,6 +341,7 @@ function calendarItemsForDate(date) {
   }
 
   if (calendarLayers.birthdays) items.push(...calendarBirthdayItemsForDate(date));
+  if (calendarLayers.holidays) items.push(...calendarHolidayItemsForDate(date));
 
   const manager = calendarManager();
   const events = manager && manager.getEventsForDate ? manager.getEventsForDate(date) || [] : [];
@@ -375,6 +412,18 @@ function calendarMiniHtml() {
   </div>`;
 }
 
+/** "Holidays · United Kingdom" so it is clear which public holidays show. */
+function calendarHolidayLabel() {
+  const api = window.CalendarHolidays;
+  if (!api) return "Holidays";
+  try {
+    const where = api.regionName(api.region());
+    return where && where !== "International" ? `Holidays · ${where}` : "Holidays";
+  } catch (err) {
+    return "Holidays";
+  }
+}
+
 function calendarSourceRowHtml({ key, label, tone, on }) {
   return `<button type="button" class="cal-src${on ? "" : " is-off"}" data-cal-src="${escapeHtml(key)}"
       aria-pressed="${on ? "true" : "false"}">
@@ -389,7 +438,12 @@ function calendarSourceRowsHtml() {
     calendarSourceRowHtml({ key: "tasks", label: "Tasks", tone: "tasks", on: calendarLayers.tasks }),
     calendarSourceRowHtml({ key: "canvas", label: "Canvas", tone: "canvas", on: calendarLayers.canvas }),
     calendarSourceRowHtml({ key: "birthdays", label: "Birthdays", tone: "birthdays", on: calendarLayers.birthdays }),
-    calendarSourceRowHtml({ key: "holidays", label: "Holidays", tone: "holidays", on: calendarLayers.holidays }),
+    calendarSourceRowHtml({
+      key: "holidays",
+      label: calendarHolidayLabel(),
+      tone: "holidays",
+      on: calendarLayers.holidays,
+    }),
   ];
 
   const manager = calendarManager();
@@ -425,11 +479,44 @@ function calendarSourceRowsHtml() {
   return rows.join("");
 }
 
-function calendarBirthdayFormHtml() {
-  return `<form class="cal-bday-form" id="calBirthdayForm">
-    <input type="text" id="calBdayName" placeholder="Name" autocomplete="off" aria-label="Birthday name" />
-    <input type="date" id="calBdayDate" aria-label="Birthday date" />
-    <button type="submit" class="btn-primary cal-bday-save">Save</button>
+const CAL_MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/**
+ * Birthday sheet: the same top-of-view shape as the task quick add, trimmed to
+ * what a birthday needs. It opens on the day the calendar has selected, so a
+ * name alone is enough to save - there is no month to walk through first.
+ */
+function calendarBirthdaySheetHtml() {
+  const day = calendarSelected.getDate();
+  const month = calendarSelected.getMonth();
+  const daysInMonth = new Date(calendarSelected.getFullYear(), month + 1, 0).getDate();
+  const days = [];
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    days.push(`<option value="${d}"${d === day ? " selected" : ""}>${d}</option>`);
+  }
+  const months = CAL_MONTH_NAMES.map(
+    (name, index) => `<option value="${index + 1}"${index === month ? " selected" : ""}>${name}</option>`
+  ).join("");
+  return `<form class="cal-sheet${calendarBirthdayFormOpen ? "" : " hidden"}" id="calBirthdayForm" aria-label="New birthday">
+    <input id="calBdayName" class="cal-sheet-input" type="text" placeholder="Whose birthday?" autocomplete="off" aria-label="Birthday name" />
+    <div class="cal-sheet-row">
+      <select id="calBdayDay" aria-label="Day">${days.join("")}</select>
+      <select id="calBdayMonth" aria-label="Month">${months}</select>
+      <select id="calBdayPriority" aria-label="Priority">
+        <option value="4">No priority</option>
+        <option value="3">Priority 3</option>
+        <option value="2">Priority 2</option>
+        <option value="1">Priority 1</option>
+      </select>
+      <input id="calBdayTags" type="text" placeholder="tags, comma separated" aria-label="Tags" />
+    </div>
+    <div class="cal-sheet-actions">
+      <button type="button" class="btn-secondary" id="calBdayCancel">Cancel</button>
+      <button type="submit" class="btn-primary">Save birthday</button>
+    </div>
   </form>`;
 }
 
@@ -443,10 +530,7 @@ function calendarSidebarHtml() {
     <div class="cal-sources">
       <div class="cal-sources-head">My calendars</div>
       ${calendarSourceRowsHtml()}
-      <button type="button" class="cal-bday-add" id="calBirthdayAddBtn">
-        ${calendarBirthdayFormOpen ? "Cancel" : "+ Add birthday"}
-      </button>
-      ${calendarBirthdayFormOpen ? calendarBirthdayFormHtml() : ""}
+      <button type="button" class="cal-bday-add" id="calBirthdayAddBtn">+ Add birthday</button>
     </div>
     <div class="cal-side-foot">
       <span class="cal-side-status" id="calendarSideStatus">${escapeHtml(calendarCanvasStatus())}</span>
@@ -859,6 +943,7 @@ function renderCalendarView() {
     ${calendarSidebarHtml()}
     <div class="cal-main">
       ${calendarToolbarHtml()}
+      ${calendarBirthdaySheetHtml()}
       ${calendarBodyHtml()}
     </div>
     <div class="cal-create-scrim" id="calCreateScrim" aria-hidden="true"></div>
@@ -1015,10 +1100,39 @@ function calendarWire(root) {
   const bdayBtn = $("calBirthdayAddBtn");
   if (bdayBtn) {
     bdayBtn.addEventListener("click", () => {
-      calendarBirthdayFormOpen = !calendarBirthdayFormOpen;
+      // Adding a birthday never needs the drawer: the sheet opens at the top
+      // of the calendar with the selected day already filled in.
+      calendarBirthdayFormOpen = true;
+      calendarDrawerOpen = false;
       renderCalendarView();
       const nameInput = $("calBdayName");
-      if (nameInput) nameInput.focus();
+      if (nameInput) {
+        nameInput.focus();
+        nameInput.select();
+      }
+    });
+  }
+
+  const bdayCancel = $("calBdayCancel");
+  if (bdayCancel) {
+    bdayCancel.addEventListener("click", () => {
+      calendarBirthdayFormOpen = false;
+      renderCalendarView();
+    });
+  }
+
+  // Keep the day list honest when the month changes (no 31 February).
+  const bdayMonth = $("calBdayMonth");
+  const bdayDay = $("calBdayDay");
+  if (bdayMonth && bdayDay) {
+    bdayMonth.addEventListener("change", () => {
+      const daysInMonth = new Date(calendarSelected.getFullYear(), Number(bdayMonth.value), 0).getDate();
+      const keep = Math.min(Number(bdayDay.value) || 1, daysInMonth);
+      const options = [];
+      for (let d = 1; d <= daysInMonth; d += 1) {
+        options.push(`<option value="${d}"${d === keep ? " selected" : ""}>${d}</option>`);
+      }
+      bdayDay.innerHTML = options.join("");
     });
   }
 
@@ -1027,12 +1141,23 @@ function calendarWire(root) {
     bdayForm.addEventListener("submit", (event) => {
       event.preventDefault();
       const nameInput = $("calBdayName");
-      const dateInput = $("calBdayDate");
       const name = (nameInput && nameInput.value.trim()) || "";
-      const dateValue = (dateInput && dateInput.value) || "";
-      if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return;
-      const [, month, day] = dateValue.split("-");
-      calendarBirthdays.push({ id: `b${Date.now()}`, name, date: `${month}-${day}` });
+      const day = (bdayDay && bdayDay.value) || String(calendarSelected.getDate());
+      const month = (bdayMonth && bdayMonth.value) || String(calendarSelected.getMonth() + 1);
+      if (!name) {
+        if (nameInput) nameInput.focus();
+        return;
+      }
+      const prioritySelect = $("calBdayPriority");
+      const tagsInput = $("calBdayTags");
+      const tags = (tagsInput && tagsInput.value.trim()) || "";
+      calendarBirthdays.push({
+        id: `b${Date.now()}`,
+        name,
+        date: `${padCalendarNumber(Number(month))}-${padCalendarNumber(Number(day))}`,
+        priority: prioritySelect ? Number(prioritySelect.value) || 4 : 4,
+        tags,
+      });
       saveCalendarBirthdays();
       calendarBirthdayFormOpen = false;
       calendarLayers.birthdays = true;
