@@ -916,7 +916,105 @@ function calendarVisibleDays() {
   return Array.from({ length: 42 }, (_, i) => addCalendarDays(start, i));
 }
 
+function calendarIsPhoneLayout() {
+  return typeof window !== "undefined" && window.innerWidth <= 780;
+}
+
+/** What the event popup shows under the title. */
+function calendarItemDescription(item) {
+  if (!item) return "";
+  if (item.task && item.task.notes) return String(item.task.notes).replace(/\s+/g, " ").trim();
+  if (item.kind === "canvas") {
+    const meta = item.meta || {};
+    return [meta.course_name, meta.type, meta.weight != null ? `${meta.weight}%` : ""].filter(Boolean).join(" · ");
+  }
+  if (item.kind === "holiday") return item.estimated ? "Public holiday (estimated date)" : "Public holiday";
+  if (item.kind === "birthday") return "Birthday";
+  if (item.kind === "feed") return item.location || "Calendar event";
+  if (item.project && item.project !== "Inbox") return item.project;
+  return "";
+}
+
+const CAL_STREAM_MAX_DAYS = 150;
+const CAL_STREAM_MAX_EVENTS = 60;
+let calendarStreamIndex = new Map();
+
+/** One row in the day list: time, title, a line of detail, and a tone dot. */
+function calendarStreamEventHtml(item, ref) {
+  const time = item.time || (item.timed ? "" : "All day");
+  const desc = calendarItemDescription(item);
+  const tone =
+    item.kind === "birthday" ? "birthdays" : item.kind === "holiday" ? "holidays" : item.kind;
+  return `<button type="button" class="cal-event" data-cal-event="${escapeHtml(ref)}">
+    <span class="cal-event-time">${escapeHtml(time)}</span>
+    <span class="cal-event-main">
+      <span class="cal-event-title">${escapeHtml(item.title)}</span>
+      ${desc ? `<span class="cal-event-desc">${escapeHtml(desc)}</span>` : ""}
+    </span>
+    <span class="cal-event-dot cal-dot-${tone}" aria-hidden="true"></span>
+  </button>`;
+}
+
+/**
+ * The agenda under the compact month grid: every day from the selected one
+ * that has something on it, in order. Each new day is introduced by a rule
+ * with the date in the middle, so scrolling through a day's events runs into
+ * the date of the next one.
+ */
+function calendarDayStreamHtml() {
+  const start = calendarSelected;
+  calendarStreamIndex = new Map();
+  const groups = [];
+  let seen = 0;
+  for (let i = 0; i < CAL_STREAM_MAX_DAYS && seen < CAL_STREAM_MAX_EVENTS; i += 1) {
+    const day = addCalendarDays(start, i);
+    const items = calendarItemsForDate(day);
+    if (!items.length) continue;
+    seen += items.length;
+    groups.push({ day, items });
+  }
+
+  if (!groups.length) {
+    return `<section class="cal-stream" aria-label="Events">
+      <p class="cal-stream-empty">Nothing planned. Pick another day, or use the + button to add something.</p>
+    </section>`;
+  }
+
+  const thisYear = new Date().getFullYear();
+  const blocks = groups.map((group, index) => {
+    const key = toLocalDateKey(group.day);
+    const label = group.day.toLocaleDateString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: group.day.getFullYear() === thisYear ? undefined : "numeric",
+    });
+    const events = group.items
+      .map((item) => {
+        const ref = `${key}:${item.id}`;
+        calendarStreamIndex.set(ref, { item, day: group.day });
+        return calendarStreamEventHtml(item, ref);
+      })
+      .join("");
+    if (index === 0) {
+      return `<div class="cal-stream-day" id="calStreamDay-${key}">
+        <p class="cal-stream-daylabel">${escapeHtml(label)}</p>
+        ${events}
+      </div>`;
+    }
+    return `<div class="cal-stream-sep" role="separator" aria-label="${escapeHtml(label)}"><span>${escapeHtml(label)}</span></div>
+      <div class="cal-stream-day" id="calStreamDay-${key}">${events}</div>`;
+  });
+
+  return `<section class="cal-stream" aria-label="Events">${blocks.join("")}</section>`;
+}
+
 function calendarBodyHtml() {
+  if (calendarIsPhoneLayout() && calendarMode === "month") {
+    // Phone month view: a compact grid, then the agenda for the selected day and
+    // whatever comes next, instead of a full-height grid nothing fits under.
+    return `<div class="cal-body cal-body-phone">${calendarMonthGridHtml()}${calendarDayStreamHtml()}</div>`;
+  }
   if (calendarMode === "week") {
     return `<div class="cal-body">${calendarTimeGridHtml(calendarVisibleDays())}${calendarAgendaHtml({
       includeTasks: false,
@@ -972,6 +1070,23 @@ function renderCalendarView() {
     <button type="button" class="cal-fab" id="calFabBtn" aria-label="Create" aria-haspopup="menu" aria-expanded="false">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
     </button>
+    <div class="cal-event-modal hidden" id="calEventModal" aria-hidden="true">
+      <div class="cal-event-card" role="dialog" aria-modal="true" aria-labelledby="calEventTitle">
+        <div class="cal-event-card-head">
+          <span class="cal-event-card-kind" id="calEventKind"></span>
+          <button type="button" class="cal-event-close" id="calEventClose" aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <h2 class="cal-event-card-title" id="calEventTitle"></h2>
+        <p class="cal-event-card-meta" id="calEventMeta"></p>
+        <p class="cal-event-card-desc" id="calEventDesc"></p>
+        <div class="cal-event-card-foot">
+          <button type="button" class="btn-secondary" id="calEventDone">Close</button>
+          <button type="button" class="btn-primary hidden" id="calEventOpenTask">Open task</button>
+        </div>
+      </div>
+    </div>
   </div>`;
 
   calendarWire(root);
@@ -1102,6 +1217,21 @@ function calendarWire(root) {
       const parts = String(el.dataset.calDate || "").split("-").map(Number);
       if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return;
       calendarSelectDay(new Date(parts[0], parts[1] - 1, parts[2]));
+      // The agenda restarts at the day just picked; bring it into view.
+      if (calendarIsPhoneLayout() && calendarMode === "month") {
+        requestAnimationFrame(() => {
+          const stream = document.querySelector(".cal-stream");
+          if (stream) stream.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    });
+  });
+
+  // Event tapped in the agenda: open it over the calendar.
+  root.querySelectorAll("[data-cal-event]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const entry = calendarStreamIndex.get(button.dataset.calEvent);
+      if (entry) openCalendarEvent(entry.item, entry.day);
     });
   });
 
@@ -1244,6 +1374,55 @@ function calendarWire(root) {
   if (fab) fab.addEventListener("click", () => setCreateMenu(!calApp.classList.contains("create-open")));
   if (scrim) scrim.addEventListener("click", () => setCreateMenu(false));
 
+  const eventModal = $("calEventModal");
+  const setEventModal = (open) => {
+    if (!eventModal) return;
+    eventModal.classList.toggle("hidden", !open);
+    eventModal.setAttribute("aria-hidden", open ? "false" : "true");
+    document.body.classList.toggle("cal-event-open", !!open);
+  };
+
+  function openCalendarEvent(item, day) {
+    if (!item || !eventModal) return;
+    const kindLabel =
+      item.kind === "task" ? (item.task && item.task.project) || "Task"
+      : item.kind === "canvas" ? "Canvas"
+      : item.kind === "holiday" ? "Public holiday"
+      : item.kind === "birthday" ? "Birthday"
+      : item.kind === "feed" ? "Calendar"
+      : "Event";
+    const when = [
+      day ? day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "",
+      item.timed ? item.time : "All day",
+    ].filter(Boolean).join(" · ");
+    const desc = calendarItemDescription(item);
+    $("calEventKind").textContent = kindLabel;
+    $("calEventTitle").textContent = item.title || "Untitled";
+    $("calEventMeta").textContent = when;
+    $("calEventDesc").textContent = desc;
+    $("calEventDesc").classList.toggle("hidden", !desc);
+    const openTask = $("calEventOpenTask");
+    const taskId = item.task && item.task.id ? item.task.id : "";
+    openTask.classList.toggle("hidden", !taskId);
+    openTask.dataset.taskId = taskId;
+    setEventModal(true);
+  }
+
+  if ($("calEventClose")) $("calEventClose").addEventListener("click", () => setEventModal(false));
+  if ($("calEventDone")) $("calEventDone").addEventListener("click", () => setEventModal(false));
+  if (eventModal) {
+    eventModal.addEventListener("click", (event) => {
+      if (event.target === eventModal) setEventModal(false);
+    });
+  }
+  if ($("calEventOpenTask")) {
+    $("calEventOpenTask").addEventListener("click", (event) => {
+      const id = event.currentTarget.dataset.taskId;
+      setEventModal(false);
+      if (id && typeof openTaskEdit === "function") openTaskEdit(id);
+    });
+  }
+
   const startTaskForSelectedDay = () => {
     // Prefill the shared quick add with the day the calendar has selected.
     if (typeof DatePicker !== "undefined" && DatePicker.setValue && typeof DatePicker.formatPickerValue === "function") {
@@ -1285,6 +1464,13 @@ function calendarWire(root) {
     const previousBack = window.handleAndroidBack;
     window.handleAndroidBack = function () {
       const shell = document.querySelector(".cal-app");
+      const modal = document.getElementById("calEventModal");
+      if (modal && !modal.classList.contains("hidden")) {
+        modal.classList.add("hidden");
+        modal.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("cal-event-open");
+        return true;
+      }
       if (shell && shell.classList.contains("create-open")) {
         shell.classList.remove("create-open");
         return true;
