@@ -434,6 +434,33 @@ function calendarSourceRowHtml({ key, label, tone, on }) {
   </button>`;
 }
 
+/** Country picker under the Holidays row: which public holidays show. */
+function calendarHolidayRegionHtml() {
+  const api = window.CalendarHolidays;
+  if (!api || typeof api.regionOptions !== "function") return "";
+  const saved = typeof api.savedRegion === "function" ? api.savedRegion() : "AUTO";
+  const detected = typeof api.region === "function" ? api.region() : "";
+  const detectedName = detected && api.regionName ? api.regionName(detected) : "Device";
+  const options = [
+    `<option value="AUTO"${saved === "AUTO" ? " selected" : ""}>Automatic · ${escapeHtml(
+      detectedName || "device"
+    )}</option>`,
+    ...api.regionOptions().map(
+      (option) =>
+        `<option value="${escapeHtml(option.code)}"${saved === option.code ? " selected" : ""}>${escapeHtml(
+          option.name
+        )}</option>`
+    ),
+  ].join("");
+  return `<label class="cal-region">
+    <span class="cal-region-label">Holiday location</span>
+    <span class="cal-region-field">
+      <select class="cal-region-select" id="calHolidayRegion" aria-label="Holiday location">${options}</select>
+      <svg class="cal-region-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </span>
+  </label>`;
+}
+
 function calendarSourceRowsHtml() {
   const rows = [
     calendarSourceRowHtml({ key: "tasks", label: "Tasks", tone: "tasks", on: calendarLayers.tasks }),
@@ -445,6 +472,7 @@ function calendarSourceRowsHtml() {
       tone: "holidays",
       on: calendarLayers.holidays,
     }),
+    calendarHolidayRegionHtml(),
   ];
 
   const manager = calendarManager();
@@ -1217,11 +1245,12 @@ function calendarWire(root) {
       const parts = String(el.dataset.calDate || "").split("-").map(Number);
       if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return;
       calendarSelectDay(new Date(parts[0], parts[1] - 1, parts[2]));
-      // The agenda restarts at the day just picked; bring it into view.
+      // The agenda restarts at the day just picked, so the list goes back to
+      // the top while the month grid stays where it is.
       if (calendarIsPhoneLayout() && calendarMode === "month") {
         requestAnimationFrame(() => {
           const stream = document.querySelector(".cal-stream");
-          if (stream) stream.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (stream) stream.scrollTop = 0;
         });
       }
     });
@@ -1373,6 +1402,16 @@ function calendarWire(root) {
   };
   if (fab) fab.addEventListener("click", () => setCreateMenu(!calApp.classList.contains("create-open")));
   if (scrim) scrim.addEventListener("click", () => setCreateMenu(false));
+
+  const regionSelect = $("calHolidayRegion");
+  if (regionSelect) {
+    regionSelect.addEventListener("change", () => {
+      const api = window.CalendarHolidays;
+      if (api && typeof api.setRegion === "function") api.setRegion(regionSelect.value);
+      // The holiday list is per country, so drop what we know and reload.
+      renderCalendarView();
+    });
+  }
 
   const eventModal = $("calEventModal");
   const setEventModal = (open) => {

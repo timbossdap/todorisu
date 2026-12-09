@@ -240,7 +240,9 @@
     return d;
   }
 
-  function detectRegion() {
+  var REGION_KEY = "calendar_holiday_region";
+
+  function localeRegion() {
     try {
       var locale = navigator.languages && navigator.languages[0] ? navigator.languages[0] : navigator.language;
       var parts = String(locale || "").split(/[-_]/);
@@ -248,6 +250,46 @@
       if (REGIONS[region]) return region;
     } catch (err) {}
     return "";
+  }
+
+  /** The country picked in the calendar's left menu, or the device's locale. */
+  function detectRegion() {
+    try {
+      var saved = localStorage.getItem(REGION_KEY);
+      if (saved === "AUTO") return localeRegion();
+      if (saved && REGIONS[saved]) return saved;
+    } catch (err) {}
+    return localeRegion();
+  }
+
+  /** "AUTO" when the device locale has not been overridden. */
+  function savedRegion() {
+    try {
+      var saved = localStorage.getItem(REGION_KEY);
+      if (saved === "AUTO" || (saved && REGIONS[saved])) return saved;
+    } catch (err) {}
+    return "AUTO";
+  }
+
+  function setRegion(code) {
+    try {
+      localStorage.setItem(REGION_KEY, code || "AUTO");
+    } catch (err) {}
+    cache = {};
+  }
+
+  /** The countries the picker offers, sorted by name. */
+  function regionOptions() {
+    var out = [];
+    Object.keys(REGIONS).forEach(function (code) {
+      var name = code;
+      try {
+        name = new Intl.DisplayNames([navigator.language || "en"], { type: "region" }).of(code) || code;
+      } catch (err) {}
+      out.push({ code: code, name: name });
+    });
+    out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return out;
   }
 
   var cache = {};
@@ -497,6 +539,9 @@
     forYear: forYear,
     refresh: refresh,
     region: detectRegion,
+    savedRegion: savedRegion,
+    setRegion: setRegion,
+    regionOptions: regionOptions,
     regionName: function (code) {
       var r = code || detectRegion();
       if (!r) return "International";
