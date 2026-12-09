@@ -319,6 +319,7 @@ function calendarHolidayItemsForDate(date) {
       title: holiday.name,
       project: "",
       priority: 4,
+      estimated: !!holiday.estimated,
       task: null,
       meta: null,
       location: "",
@@ -825,6 +826,7 @@ function calendarFeedRowHtml(item) {
     <span class="cal-feed-stripe cal-dot-${tone}"></span>
     <span class="cal-feed-title">${escapeHtml(item.title)}</span>
     ${item.isOutlook ? `<span class="cal-feed-tag">Outlook</span>` : ""}
+    ${item.estimated ? `<span class="cal-feed-tag" title="Computed from the lunar cycle; the official date can differ by a day">est.</span>` : ""}
     ${item.time ? `<span class="cal-row-time">${escapeHtml(item.time)}</span>` : ""}
   </div>`;
 }
@@ -973,6 +975,16 @@ function renderCalendarView() {
   </div>`;
 
   calendarWire(root);
+
+  // Ask for the official holiday list for the visible year. It is cached for a
+  // month, and the computed lunar dates stand in until (or unless) it arrives.
+  if (calendarLayers.holidays && window.CalendarHolidays && typeof window.CalendarHolidays.refresh === "function") {
+    window.CalendarHolidays.refresh(calendarMonth.getFullYear())
+      .then((changed) => {
+        if (changed && currentView === "calendar") renderCalendarView();
+      })
+      .catch(() => {});
+  }
 
   if (caret != null) {
     const input = $(activeId);
