@@ -181,6 +181,12 @@ window.addEventListener("focus", () => {
 // used to be deleted without a word, so a phone that came back from Google with
 // nothing looked like a dead end on a blank page.
 function readAuthReturnParams() {
+  // Connecting Gmail comes back on this same URL with Google's token. That one
+  // belongs to the Gmail connector, so the session restore must not read it as
+  // a Supabase sign-in, report it as empty, or strip it before Mail sees it.
+  if (typeof window.MailGmail?.isAuthReturn === "function" && window.MailGmail.isAuthReturn(window.location.href)) {
+    return { error: "", description: "", hasToken: false, hasCode: false };
+  }
   const parse = (raw) => {
     try { return new URLSearchParams(String(raw || "").replace(/^[#?]/, "")); }
     catch (_) { return new URLSearchParams(); }

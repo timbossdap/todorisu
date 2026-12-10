@@ -3,16 +3,23 @@ package com.mizusuite.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.Dialog
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -20,6 +27,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.IntentCompat
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -34,6 +43,15 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var backRequestInFlight = false
     private val pickAlarmSoundRequest = 2002
+
+    /** Google's sign-in window: the WebView and the dialog that shows it. */
+    private var authWindow: WebView? = null
+    private var authDialog: Dialog? = null
+    private var authWindowTitle: TextView? = null
+    private var authWindowUrl: String = ""
+    /** True once Google's answer has been handed to the page, so closing the
+     *  window afterwards is not reported to the app as a cancellation. */
+    private var authWindowAnswered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,36 +78,31 @@ class MainActivity : Activity() {
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(webView, true)
         webView.settings.javaScriptCanOpenWindowsAutomatically = true
+        // window.open() only works at all once multiple windows are allowed;
+        // without this, Google's sign-in window was never created and Google
+        // fell back to driving this page, which ends on an empty screen.
+        webView.settings.setSupportMultipleWindows(true)
         webView.webChromeClient = object : WebChromeClient() {
-            // Google Identity Services (Gmail connect) and some Google sign-in
-            // pages open their own window. A WebView with no WebChromeClient
-            // drops that window silently, which leaves the Google step looking
-            // finished with nothing on screen afterwards.
+            // Google Identity Services (Gmail connect) opens its own window.
+            // It is a WebView the app has to show itself: a window nobody can
+            // see completes the password and 2FA steps and then hands the app
+            // nothing, which is the dead purple page the phone was left on.
             override fun onCreateWindow(
                 view: WebView,
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message
             ): Boolean {
-                val popup = WebView(this@MainActivity)
-                popup.settings.javaScriptEnabled = true
-                popup.settings.domStorageEnabled = true
-                CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
-                popup.webViewClient = object : WebViewClient() {
-                    override fun onPageStarted(v: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                        super.onPageStarted(v, url, favicon)
-                        // Google and Supabase pages stay in the popup. The
-                        // moment the popup comes back to Mizusuite it is done:
-                        // finish in the real page so supabase-js sees the
-                        // tokens on its own URL instead of a stray window.
-                        if (!url.startsWith(Constants.WEB_APP_URL)) return
-                        webView.loadUrl(url)
-                        webView.post { try { v.destroy() } catch (_: Exception) {} }
-                    }
-                }
+                val popup = createAuthWindow(view)
                 (resultMsg.obj as WebView.WebViewTransport).webView = popup
                 resultMsg.sendToTarget()
+                showAuthWindow(popup)
                 return true
+            }
+
+            // Google closes its own window when the token has been handed over.
+            override fun onCloseWindow(window: WebView) {
+                closeAuthWindow(cancelled = false)
             }
         }
         webView.webViewClient = object : WebViewClient() {
@@ -123,6 +136,211 @@ class MainActivity : Activity() {
             requestImmediateSync()
         }
     }
+
+    // ---------- Google sign-in window ----------
+
+    /**
+     * The WebView Google opens for its own sign-in. It needs the parent's user
+     * agent (Google refuses to sign in a stock WebView) and the same cookie
+     * policy, otherwise the account it just signed in is not there afterwards.
+     */
+    private fun createAuthWindow(parent: WebView): WebView {
+        val popup = WebView(this)
+        popup.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            userAgentString = parent.settings.userAgentString
+        }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(popup, true)
+        }
+        popup.webChromeClient = object : WebChromeClient() {
+            override fun onCloseWindow(window: WebView) {
+                window.post { closeAuthWindow(cancelled = false) }
+            }
+        }
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame) return false
+                val url = request.url.toString()
+                updateAuthWindowTitle(url)
+                if (isAppUrl(url)) {
+                    // Google is back with the answer. The page needs it on its
+                    // own JS, not in a window that is about to close.
+                    if (hasAuthAnswer(url)) {
+                        deliverAuthReturn(url)
+                        return true
+                    }
+                    // Our own page asked for a window of its own (the idle
+                    // game popout): leave it in here instead of replacing the
+                    // app with it.
+                    return false
+                }
+                if (isGoogleAuthHost(url) || url.startsWith(Constants.SUPABASE_URL)) return false
+                // Anything else (the Cloud Console links in Mail setup, and so
+                // on) belongs in the real browser, not in this window. Tearing
+                // the window down is left to the next loop turn so the WebView
+                // is never destroyed from inside its own callback.
+                openInBrowser(url)
+                view.post { closeAuthWindow(cancelled = true) }
+                return true
+            }
+        }
+        return popup
+    }
+
+    private fun showAuthWindow(popup: WebView) {
+        if (isFinishing || isDestroyed) return
+        authWindowAnswered = false
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#171015"))
+        }
+        // Google's page has no way out on Android, so the window carries its
+        // own close control; without it the only exit is the system back key.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(8), dp(12))
+            setBackgroundColor(Color.parseColor("#1f1620"))
+        }
+        val title = TextView(this).apply {
+            text = "Google sign-in"
+            setTextColor(Color.parseColor("#f4ecf1"))
+            textSize = 16f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        authWindowTitle = title
+        updateAuthWindowTitle("")
+        val close = TextView(this).apply {
+            text = "Close"
+            setTextColor(Color.parseColor("#ddaacc"))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { closeAuthWindow(cancelled = true) }
+        }
+        header.addView(title)
+        header.addView(close)
+        root.addView(header)
+        root.addView(popup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(root)
+        dialog.setCancelable(true)
+        dialog.setOnDismissListener {
+            val answered = authWindowAnswered
+            authDialog = null
+            releaseAuthWindow(popup)
+            if (!answered) notifyAuthWindowCancelled()
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        authDialog = dialog
+        authWindow = popup
+    }
+
+    private fun closeAuthWindow(cancelled: Boolean) {
+        if (cancelled) authWindowAnswered = false
+        val dialog = authDialog ?: return
+        authDialog = null
+        try {
+            dialog.dismiss()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** "Google sign-in" while Google is on screen, plain "Mizusuite" otherwise. */
+    private fun updateAuthWindowTitle(url: String) {
+        if (url.isNotEmpty()) authWindowUrl = url
+        val title = authWindowTitle ?: return
+        val host = Uri.parse(authWindowUrl).host ?: ""
+        title.text = if (host.contains("google")) "Google sign-in" else "Mizusuite"
+    }
+
+    private fun releaseAuthWindow(popup: WebView) {
+        if (authWindow === popup) authWindow = null
+        authWindowTitle = null
+        authWindowUrl = ""
+        try {
+            popup.stopLoading()
+            (popup.parent as? ViewGroup)?.removeView(popup)
+            popup.destroy()
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Hand Google's answer to the page, which finishes the connect there. A
+     * cached build that predates the hand-off at least gets the URL loaded, so
+     * the reason is visible instead of an empty screen.
+     */
+    private fun deliverAuthReturn(url: String) {
+        authWindowAnswered = true
+        val js = "(function(){try{return (window.mizusuiteGmailAuth && window.mizusuiteGmailAuth(" +
+            JSONObject.quote(url) + ")) || 'missing';}catch(e){return 'error';}})()"
+        webView.evaluateJavascript(js) { result ->
+            if (result != null && result.contains("missing")) webView.loadUrl(url)
+        }
+        webView.post { closeAuthWindow(cancelled = false) }
+    }
+
+    private fun notifyAuthWindowCancelled() {
+        if (!::webView.isInitialized) return
+        webView.evaluateJavascript(
+            "(function(){try{return (window.mizusuiteGmailAuthCancel && " +
+                "window.mizusuiteGmailAuthCancel()) || 'missing';}catch(e){return 'error';}})()",
+            null
+        )
+    }
+
+    /** The page that asked for the token, wherever Google chose to send it back. */
+    private fun isAppUrl(url: String): Boolean {
+        val app = Uri.parse(Constants.WEB_APP_URL)
+        val target = Uri.parse(url)
+        if (target.host != app.host) return false
+        val appPath = app.path ?: "/"
+        val path = target.path ?: ""
+        if (path.startsWith(appPath)) return true
+        // Some account types finish on the bare origin of the site.
+        return path == "/" && Regex("(access_token|error|code)=").containsMatchIn(url)
+    }
+
+    private fun hasAuthAnswer(url: String): Boolean =
+        Regex("(access_token|error|code)=").containsMatchIn(url)
+
+    /**
+     * Pages Google's own sign-in walks through. Everything else that is not
+     * the app is handed to the real browser, so the Cloud Console links in Mail
+     * setup do not end up inside a window meant for signing in.
+     */
+    private fun isGoogleAuthHost(url: String): Boolean {
+        val host = Uri.parse(url).host ?: return false
+        if (host == "console.cloud.google.com" || host == "cloud.google.com") return false
+        return host == "accounts.google.com" ||
+            host.startsWith("accounts.") ||
+            host.endsWith("googleusercontent.com") ||
+            host.endsWith("gstatic.com") ||
+            host.endsWith("googleapis.com")
+    }
+
+    private fun openInBrowser(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /**
      * The app is singleTask, so tapping another tool's launcher icon while it is
@@ -205,6 +423,18 @@ class MainActivity : Activity() {
     override fun onPause() {
         TokenStore.setForeground(this, false)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        authDialog?.let { dialog ->
+            authDialog = null
+            try {
+                dialog.dismiss()
+            } catch (_: Exception) {
+            }
+        }
+        authWindow?.let { releaseAuthWindow(it) }
+        super.onDestroy()
     }
 
     /**

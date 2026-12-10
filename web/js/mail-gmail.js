@@ -89,6 +89,10 @@ const mailGmailState = {
   lastSync: 0,
   gisPromise: null,
   silentPromise: null,
+  // A token request that is waiting for an answer, and a token that came back
+  // from Google on a URL before anything was waiting for it.
+  pendingAuth: null,
+  pendingReturn: null,
 };
 
 function mailGmailFolderSpec(folder) {
@@ -563,6 +567,92 @@ function mailGmailOAuthMessage(type, description) {
   return String(description || type || "Google sign-in did not finish").slice(0, 240);
 }
 
+// ---------- Where the token comes back ----------
+// Google can answer a token request in three places: the Identity Services
+// callback (desktop popup), the address bar of this page (Android hands the
+// sign-in window's last URL to the app), or not at all. The last two used to be
+// dropped, which is why a phone finished 2FA and then sat on an empty page.
+const MAIL_GMAIL_PENDING_KEY = "tasks_mail_gmail_pending_connect";
+
+function mailGmailMarkPendingConnect(active) {
+  try {
+    if (active) localStorage.setItem(MAIL_GMAIL_PENDING_KEY, String(Date.now()));
+    else localStorage.removeItem(MAIL_GMAIL_PENDING_KEY);
+  } catch (error) {
+    // Private modes can refuse storage; the flow still works in one page life.
+  }
+}
+
+function mailGmailPendingConnect() {
+  try {
+    const started = Number(localStorage.getItem(MAIL_GMAIL_PENDING_KEY) || 0);
+    // A tab left open overnight should not claim a stray URL hours later.
+    return !!started && Date.now() - started < 30 * 60 * 1000;
+  } catch (error) {
+    return false;
+  }
+}
+
+/**
+ * Reads a token request's answer out of a URL. Returns null for anything that
+ * is not this module's, so a Supabase session coming back with the same shape
+ * is left to auth.js.
+ */
+function mailGmailParseAuthReturn(raw) {
+  const text = String(raw || "");
+  if (!text) return null;
+  const cut = text.search(/[#?]/);
+  if (cut === -1) return null;
+  let values;
+  try {
+    values = new URLSearchParams(text.slice(cut + 1));
+  } catch (error) {
+    return null;
+  }
+  const accessToken = values.get("access_token") || "";
+  const error = values.get("error") || "";
+  if (!accessToken && !error) return null;
+  const scope = values.get("scope") || "";
+  // A Supabase sign-in returns a refresh token and no Gmail scope; a Gmail
+  // token is the opposite. An error has no scope to check, so it only counts
+  // while this device says a Gmail connect is in flight.
+  const gmailScoped = /gmail/i.test(scope) && !values.get("refresh_token");
+  if (!gmailScoped && !(error && mailGmailPendingConnect())) return null;
+  return {
+    access_token: accessToken,
+    scope,
+    expires_in: Number(values.get("expires_in")) || 3600,
+    error,
+    error_description: values.get("error_description") || "",
+  };
+}
+
+/** Finishes a request that is waiting, or parks the token until sign-in is ready. */
+function mailGmailDeliverAuthReturn(raw) {
+  const payload = mailGmailParseAuthReturn(raw);
+  if (!payload) return "ignored";
+  if (mailGmailState.pendingAuth) {
+    mailGmailState.pendingAuth.resolve(payload);
+    return "resolved";
+  }
+  mailGmailState.pendingReturn = payload;
+  mailGmailMarkPendingConnect(false);
+  if (currentUser) {
+    mailGmailConsumePendingReturn().catch(() => {});
+  }
+  return "queued";
+}
+
+/** The sign-in window was dismissed without finishing. */
+function mailGmailDeliverAuthCancel() {
+  mailGmailMarkPendingConnect(false);
+  if (mailGmailState.pendingAuth) {
+    mailGmailState.pendingAuth.fail("popup_closed", "");
+    return "resolved";
+  }
+  return "ignored";
+}
+
 function mailGmailRequestToken(mode, hint) {
   return mailGmailLoadGis().then(
     () =>
@@ -575,13 +665,36 @@ function mailGmailRequestToken(mode, hint) {
         const done = (fn, value) => {
           if (settled) return;
           settled = true;
+          mailGmailState.pendingAuth = null;
           fn(value);
         };
+        // Only a window the person opened can be answered from outside; a
+        // silent renewal must not be finished by a stray URL.
+        const interactive = mode !== "silent";
         const fail = (code, description) => {
           const error = new Error(mailGmailOAuthMessage(code, description));
           error.code = String(code || "").toLowerCase();
           done(reject, error);
         };
+        // On a phone the sign-in window is a WebView the app owns, so nothing
+        // is posted back to window.opener. The app forwards the window's last
+        // URL here instead, and either route finishes this same request.
+        if (interactive) {
+          mailGmailState.pendingAuth = {
+            resolve: (payload) => {
+              if (!payload || payload.error) {
+                fail(payload ? payload.error : "popup_closed", payload && payload.error_description);
+                return;
+              }
+              if (!payload.access_token) {
+                done(reject, new Error("Google did not return an access token."));
+                return;
+              }
+              done(resolve, payload);
+            },
+            fail,
+          };
+        }
         try {
           const config = {
             client_id: mailGmailClientId(),
@@ -1721,6 +1834,66 @@ async function mailGmailRefreshTokensFor(meta) {
   return mailGmailStoreTokens(response, meta.id);
 }
 
+/**
+ * Turns a Google token into a connected mailbox. Shared by the window that is
+ * still open and by a token that came back on a URL after a reload.
+ */
+async function mailGmailAdoptToken(response, hint) {
+  mailGmailEnsureAccounts();
+  const profile = await mailGmailFetchProfile(response.access_token);
+  const meta = mailGmailNormalizeAccount(profile);
+  if (!meta) throw new Error("Google did not say which account signed in");
+  const wanted = String(hint || "").trim();
+  if (wanted && meta.email && meta.email.toLowerCase() !== wanted.toLowerCase()) {
+    throw new Error(
+      "Google signed in " + meta.email + " instead of " + wanted + " — try again and pick that account in the Google window"
+    );
+  }
+  const known = mailGmailState.accounts.some((account) => account.id === meta.id);
+  mailGmailRememberAccount(meta);
+  mailGmailWriteIndex(mailGmailState.accounts, meta.id);
+  mailGmailState.session += 1;
+  mailGmailResetMailboxState();
+  mailGmailStoreTokens(response, meta.id);
+  mailGmailState.profile = meta;
+  mailGmailState.connected = true;
+  mailGmailState.needsReconnect = false;
+  mailGmailState.initializedFor = currentUser ? currentUser.id : mailGmailState.initializedFor;
+  await mailGmailLoadLabels(true);
+  mailGmailNotify();
+  if (typeof showSyncToast === "function") {
+    showSyncToast(
+      known ? "Signed in again to " + meta.email : "Gmail connected: " + meta.email,
+      "success"
+    );
+  }
+  return meta;
+}
+
+/** Finishes a connect that came back as a token on the page's own URL. */
+async function mailGmailConsumePendingReturn() {
+  const payload = mailGmailState.pendingReturn;
+  if (!payload || !currentUser) return null;
+  mailGmailState.pendingReturn = null;
+  mailGmailMarkPendingConnect(false);
+  if (payload.error) {
+    if (typeof showSyncToast === "function") {
+      showSyncToast(mailGmailOAuthMessage(payload.error, payload.error_description), "warning");
+    }
+    return null;
+  }
+  try {
+    const meta = await mailGmailAdoptToken(payload, "");
+    if (typeof mailIsOpen === "function" && mailIsOpen() && typeof mailRenderAll === "function") {
+      mailRenderAll();
+    }
+    return meta;
+  } catch (error) {
+    mailGmailShowError(error, "warning");
+    return null;
+  }
+}
+
 async function mailGmailConnect(hint) {
   if (!currentUser) return { error: "Sign in to Mizusuite before connecting Gmail." };
   if (mailGmailState.connecting) return { started: false };
@@ -1734,35 +1907,13 @@ async function mailGmailConnect(hint) {
   // a login hint.
   const wanted = String(hint || "").trim();
   mailGmailState.connecting = true;
+  // A phone can answer a token request by reloading this page with the token
+  // on the URL, so remember that a connect was started; the reload then knows
+  // the token it finds is a Gmail one.
+  mailGmailMarkPendingConnect(true);
   try {
-    mailGmailEnsureAccounts();
     const response = await mailGmailRequestToken("select_account", wanted);
-    const profile = await mailGmailFetchProfile(response.access_token);
-    const meta = mailGmailNormalizeAccount(profile);
-    if (!meta) throw new Error("Google did not say which account signed in");
-    if (wanted && meta.email && meta.email.toLowerCase() !== wanted.toLowerCase()) {
-      throw new Error(
-        "Google signed in " + meta.email + " instead of " + wanted + " — try again and pick that account in the Google window"
-      );
-    }
-    const known = mailGmailState.accounts.some((account) => account.id === meta.id);
-    mailGmailRememberAccount(meta);
-    mailGmailWriteIndex(mailGmailState.accounts, meta.id);
-    mailGmailState.session += 1;
-    mailGmailResetMailboxState();
-    mailGmailStoreTokens(response, meta.id);
-    mailGmailState.profile = meta;
-    mailGmailState.connected = true;
-    mailGmailState.needsReconnect = false;
-    mailGmailState.initializedFor = currentUser.id;
-    await mailGmailLoadLabels(true);
-    mailGmailNotify();
-    if (typeof showSyncToast === "function") {
-      showSyncToast(
-        known ? "Signed in again to " + meta.email : "Gmail connected: " + meta.email,
-        "success"
-      );
-    }
+    const meta = await mailGmailAdoptToken(response, wanted);
     return { started: true, account: meta };
   } catch (error) {
     const code = String((error && error.code) || "");
@@ -1772,6 +1923,7 @@ async function mailGmailConnect(hint) {
     };
   } finally {
     mailGmailState.connecting = false;
+    mailGmailMarkPendingConnect(false);
   }
 }
 
@@ -1857,6 +2009,8 @@ async function mailGmailOnSignedIn() {
   if (!currentUser) return;
   // A different Mizusuite account means a different list of mailboxes.
   if (mailGmailState.initializedFor !== currentUser.id) mailGmailState.accountsLoaded = false;
+  // A token that arrived while the page was still signing in finishes here.
+  if (mailGmailState.pendingReturn) await mailGmailConsumePendingReturn();
   if (mailGmailState.initializedFor === currentUser.id && mailGmailState.connected) {
     if (typeof mailUpdateRailBadge === "function") mailUpdateRailBadge();
     return;
@@ -1941,6 +2095,10 @@ window.MailGmail = {
     !!mailGmailState.activeId && !(mailGmailState.connected && !!mailGmailState.tokens),
   connect: mailGmailConnect,
   disconnect: mailGmailDisconnect,
+  // The app's own sign-in window (Android) hands Google's answer here.
+  authReturn: mailGmailDeliverAuthReturn,
+  authCancel: mailGmailDeliverAuthCancel,
+  isAuthReturn: (raw) => !!mailGmailParseAuthReturn(raw),
   onSignedIn: mailGmailOnSignedIn,
   restore: mailGmailRestore,
   clientId: mailGmailClientId,
@@ -1974,3 +2132,41 @@ window.MailGmail = {
   _buildRaw: mailGmailBuildRaw,
   _mapMessage: mailGmailMapMessage,
 };
+
+// Android's sign-in window is a WebView the app owns, so Google's answer is
+// read off its last URL and forwarded by name instead of being posted to
+// window.opener.
+window.mizusuiteGmailAuth = (raw) => {
+  try {
+    return mailGmailDeliverAuthReturn(raw);
+  } catch (error) {
+    console.warn("Gmail sign-in hand-off failed:", error);
+    return "error";
+  }
+};
+
+window.mizusuiteGmailAuthCancel = () => {
+  try {
+    return mailGmailDeliverAuthCancel();
+  } catch (error) {
+    return "error";
+  }
+};
+
+// Google Identity Services answers a token request by loading the page with
+// the token on the URL. Reading it here, at parse time and before auth.js runs,
+// keeps the token away from the session restore, which would otherwise delete
+// it as an unknown sign-in or report that Google came back empty.
+(function mailGmailReadUrlReturn() {
+  // Inside Google's own popup the Identity Services script reads this URL.
+  if (window.opener) return;
+  const payload = mailGmailParseAuthReturn(window.location.href);
+  if (!payload) return;
+  mailGmailState.pendingReturn = payload;
+  mailGmailMarkPendingConnect(false);
+  try {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  } catch (error) {
+    // A failure here only leaves the token in the address bar; it is spent.
+  }
+})();
