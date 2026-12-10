@@ -1,0 +1,23 @@
+name: Web checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Boot, offline and Google sign-in paths
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # No install step: the checks have no dependencies and the app has no build.
+      - name: Run checks
+        run: node tests/run.js

@@ -1,0 +1,8 @@
+{
+  "name": "mizusuite-web-checks",
+  "private": true,
+  "description": "Node-only checks for the boot, offline and Google sign-in paths of web/js. The app itself ships as plain static files with no build step.",
+  "scripts": {
+    "test": "node tests/run.js"
+  }
+}

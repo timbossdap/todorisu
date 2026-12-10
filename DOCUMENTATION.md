@@ -14,6 +14,12 @@ Mizusuite is a personal Todoist-style task manager built around three layers:
 mizusuite/
 ├── README.md                  # Quick-start setup guide
 ├── DOCUMENTATION.md           # This documentation file
+├── package.json               # Only for `npm test`; the app itself has no build step
+├── tests/
+│   ├── run.js                 # Runs every *.test.js and summarises the result
+│   ├── boot.test.js           # Cold start: app or login card, never a flash
+│   ├── offline.test.js        # Work written with no connection, flushed on reconnect
+│   └── gmail.test.js          # Where a Google token is read back from a URL
 ├── supabase/
 │   ├── schema.sql             # Full tasks table schema, RLS policies, and index
 │   ├── migration_v2.sql       # Migration adding tags, recurrence_rule, has_time
@@ -205,3 +211,7 @@ Parses natural-language input before saving:
    - **No connection at launch**: `WebViewClient.onReceivedError` replaces Chromium's "Webpage not available" with the bundled `assets/offline.html` page, which says the app's screens need one connection, promises that saved work syncs on its own, and calls `AndroidBridge.retryLoad()` to try the app again. The page is local, so it always renders.
    - **Google sign-in inside the app**: connecting Gmail opens Google Identity Services' window with `window.open`, so the WebView enables multiple windows (`setSupportMultipleWindows`), copies the spoofed Chrome user agent and third-party cookie policy into it, and shows it in a real `Dialog` with a **Close** control. Google answers a token request on the URL of the page that asked, and a WebView never posts that back to `window.opener`; when the window reaches `WEB_APP_URL` with a token or error, `MainActivity` hands the URL to `window.mizusuiteGmailAuth()`, which finishes the connect in the page and clears the address bar. A page that reloads with the same token (`window.mizusuiteGmailAuth` unavailable, or the token on the main window's URL) is read at parse time by `mail-gmail.js` and completed after sign-in. Closing the window without an answer calls `window.mizusuiteGmailAuthCancel()` so the Connect button does not stay on "Connecting". Links to anything other than Google's own sign-in hosts open in the system browser.
 4. **Mizukanvas (optional)**: Run `supabase/migration_v5_mizukanvas.sql` and then `supabase/migration_v6_mizukanvas_project.sql`, then `supabase functions deploy device-session` from the repository root. Pair from **Settings → Devices → Add device** with `mizukanvas auth pair --code ...`. Choose where Canvas captures are filed under **Settings → Devices → Canvas project** (`One project per Canvas course` keeps the old behaviour).
+
+## 5. Checks
+
+`npm test` (or `node tests/run.js`) runs the three suites in `tests/`. They have no dependencies and need no build: each one loads a real file from `web/js` into a Node `vm` with stubbed `document`, `localStorage`, `navigator` and Supabase surfaces, then drives the paths that are painful to reproduce by hand — a cold start that must not flash the login card, tasks written with no connection that must survive a reload and flush on reconnect, and a Google token that comes back on a URL instead of through the Identity Services callback. `.github/workflows/web-checks.yml` runs the same command on every push and pull request.
