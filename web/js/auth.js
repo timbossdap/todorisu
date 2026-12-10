@@ -175,7 +175,52 @@ window.addEventListener("focus", () => {
   if (androidSessionReady) adoptNativeSession().catch(() => {});
 });
 
+// ---------- Returning from Google ----------
+// Supabase hands the result back in the URL: the session in the hash (implicit)
+// or a ?code= (PKCE), and a failure as #error=…&error_description=… . A failure
+// used to be deleted without a word, so a phone that came back from Google with
+// nothing looked like a dead end on a blank page.
+function readAuthReturnParams() {
+  const parse = (raw) => {
+    try { return new URLSearchParams(String(raw || "").replace(/^[#?]/, "")); }
+    catch (_) { return new URLSearchParams(); }
+  };
+  const hash = parse(window.location.hash);
+  const search = parse(window.location.search);
+  const pick = (key) => hash.get(key) || search.get(key) || "";
+  return {
+    error: pick("error"),
+    description: pick("error_description") || pick("error_code"),
+    hasToken: hash.has("access_token"),
+    hasCode: Boolean(search.get("code") || hash.get("code")),
+  };
+}
+
+const OAUTH_ERROR_TEXT = {
+  access_denied: "Google sign-in was cancelled or blocked. A school or work account can be blocked by its admin — a personal Gmail account works.",
+  server_error: "Google could not finish the sign-in. Try again in a moment.",
+  temporarily_unavailable: "Google is temporarily unavailable. Try again in a moment.",
+  unauthorized_client: "Google rejected this app's OAuth client. Check it in the Supabase provider settings.",
+};
+
+function showAuthMessage(text) {
+  const el = $("authError");
+  if (el) el.textContent = text;
+}
+
+/** supabase-js may still be exchanging tokens after getSession() returns. */
+async function waitForAuthSession(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const { data } = await sb.auth.getSession();
+    if (data?.session) return data.session;
+  }
+  return null;
+}
+
 (async () => {
+  const oauthReturn = readAuthReturnParams();
   try {
     await adoptNativeSession();
   } finally {
@@ -185,10 +230,29 @@ window.addEventListener("focus", () => {
   if (data?.session) {
     pushSessionToAndroid(data.session);
     onSignedIn(data.session);
+  } else if (oauthReturn.hasToken || oauthReturn.hasCode) {
+    const late = await waitForAuthSession(5000);
+    if (late) {
+      pushSessionToAndroid(late);
+      onSignedIn(late);
+    } else {
+      showAuthMessage(
+        oauthReturn.description
+          ? "Google sign-in did not finish: " + oauthReturn.description
+          : "Google sent you back without a session. Try again; if it keeps happening, clear this site's data and sign in once more."
+      );
+    }
+  } else if (oauthReturn.error) {
+    showAuthMessage(
+      OAUTH_ERROR_TEXT[oauthReturn.error]
+        || oauthReturn.description
+        || ("Google sign-in failed: " + oauthReturn.error)
+    );
   }
 
-  // Clean OAuth tokens from URL after Google redirect
-  if (window.location.hash && (window.location.hash.includes("access_token") || window.location.hash.includes("error"))) {
+  // Clean OAuth tokens from URL after Google redirect. The message above keeps
+  // the reason visible, so removing the hash hides the tokens, not the problem.
+  if (window.location.hash && (oauthReturn.hasToken || oauthReturn.error)) {
     setTimeout(() => {
       try {
         history.replaceState(null, "", window.location.pathname + window.location.search);

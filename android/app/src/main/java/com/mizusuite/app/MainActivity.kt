@@ -11,8 +11,11 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
 import android.provider.Settings
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -49,6 +52,46 @@ class MainActivity : Activity() {
         webView.settings.setBuiltInZoomControls(true)
         webView.settings.setDisplayZoomControls(false)
         webView.settings.setCacheMode(WebSettings.LOAD_DEFAULT)
+        // Google signs the account in with its own cookies and finishes in a
+        // popup on some account types. Without both of these the Google step
+        // completes and the app is handed nothing back, which looks like a
+        // blank page after the password/2FA screen.
+        val cookies = CookieManager.getInstance()
+        cookies.setAcceptCookie(true)
+        cookies.setAcceptThirdPartyCookies(webView, true)
+        webView.settings.javaScriptCanOpenWindowsAutomatically = true
+        webView.webChromeClient = object : WebChromeClient() {
+            // Google Identity Services (Gmail connect) and some Google sign-in
+            // pages open their own window. A WebView with no WebChromeClient
+            // drops that window silently, which leaves the Google step looking
+            // finished with nothing on screen afterwards.
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message
+            ): Boolean {
+                val popup = WebView(this@MainActivity)
+                popup.settings.javaScriptEnabled = true
+                popup.settings.domStorageEnabled = true
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
+                popup.webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(v: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        super.onPageStarted(v, url, favicon)
+                        // Google and Supabase pages stay in the popup. The
+                        // moment the popup comes back to Mizusuite it is done:
+                        // finish in the real page so supabase-js sees the
+                        // tokens on its own URL instead of a stray window.
+                        if (!url.startsWith(Constants.WEB_APP_URL)) return
+                        webView.loadUrl(url)
+                        webView.post { try { v.destroy() } catch (_: Exception) {} }
+                    }
+                }
+                (resultMsg.obj as WebView.WebViewTransport).webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
