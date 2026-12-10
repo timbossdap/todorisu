@@ -25,6 +25,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.widget.LinearLayout
@@ -119,6 +120,18 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 return false
             }
+
+            // A cold start with no connection used to leave Chromium's own
+            // "Webpage not available" in the app. Say it in the app's own
+            // voice instead, and offer the retry the browser page never did.
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                if (!request.isForMainFrame) return
+                showOfflinePage(view)
+            }
         }
         webView.addJavascriptInterface(JsBridge(), "AndroidBridge")
         webView.settings.setUserAgentString(String.format("Mozilla/5.0 (Linux; Android %s) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36", Build.VERSION.RELEASE))
@@ -134,6 +147,20 @@ class MainActivity : Activity() {
         if (TokenStore.accessToken(this) != null) {
             schedulePeriodicSync()
             requestImmediateSync()
+        }
+    }
+
+    /**
+     * The bundled "no connection" page, shown when the app cannot be fetched at
+     * all. It is local, so it always renders; its button asks this activity to
+     * load the app again.
+     */
+    private fun showOfflinePage(view: WebView) {
+        val current = view.url ?: ""
+        if (current.startsWith("file:///android_asset/offline.html")) return
+        try {
+            view.loadUrl("file:///android_asset/offline.html")
+        } catch (_: Exception) {
         }
     }
 
@@ -533,6 +560,12 @@ class MainActivity : Activity() {
         /** Returns the native copy of the session, including tokens refreshed in the background. */
         @JavascriptInterface
         fun getSession(): String = TokenStore.sessionJson(applicationContext)
+
+        /** The offline page's "Try again": reload the real app. */
+        @JavascriptInterface
+        fun retryLoad() {
+            runOnUiThread { webView.loadUrl(Constants.WEB_APP_URL) }
+        }
 
         @JavascriptInterface
         fun requestSync() {

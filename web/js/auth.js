@@ -27,6 +27,47 @@ $("authForm").addEventListener("submit", async (e) => {
 let authInitializedUserId = null;
 let androidSessionReady = false;
 
+// ---------- First frame ----------
+// The page opens on a boot cover, not the login card. A returning user is
+// signed in from storage before the network is asked anything, so a cold start
+// paints their app from the local cache instead of flashing "Sign in" for half
+// a second and then swapping it out.
+let bootSettled = false;
+
+function markBootDone() {
+  if (bootSettled) return;
+  bootSettled = true;
+  const boot = document.getElementById("bootScreen");
+  if (boot) boot.classList.add("hidden");
+}
+
+function showAuthScreen() {
+  const auth = $("authScreen");
+  if (auth) auth.classList.remove("hidden");
+  markBootDone();
+}
+
+/**
+ * supabase-js keeps the last session in localStorage under sb-<ref>-auth-token.
+ * Reading it directly is synchronous, which is the point: it answers "who is
+ * signed in?" before any request can be made, so the app can open on the first
+ * frame.
+ */
+function readStoredSession() {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith("sb-") || !key.endsWith("-auth-token")) continue;
+      const raw = JSON.parse(localStorage.getItem(key) || "null");
+      const session = raw && raw.currentSession ? raw.currentSession : raw;
+      if (session && session.access_token && session.user) return session;
+    }
+  } catch (_) {
+    // A corrupt or unavailable store just means the async path decides.
+  }
+  return null;
+}
+
 function pushSessionToAndroid(session) {
   if (!androidSessionReady) return;
   if (!session || !session.access_token || !window.AndroidBridge) return;
@@ -97,6 +138,7 @@ async function onSignedIn(session) {
   currentUser = session.user;
   $("authScreen").classList.add("hidden");
   $("app").classList.remove("hidden");
+  markBootDone();
 
   if (typeof applyAvatarDisplay === "function") {
     applyAvatarDisplay(currentUser);
@@ -227,6 +269,18 @@ async function waitForAuthSession(timeoutMs) {
 
 (async () => {
   const oauthReturn = readAuthReturnParams();
+  // Open the app on the first frame when this device already knows the user.
+  const cachedSession = readStoredSession();
+  const bootedFromCache = !!cachedSession;
+  if (cachedSession) {
+    try {
+      onSignedIn(cachedSession);
+    } catch (error) {
+      console.warn("Could not restore the cached session:", error);
+    }
+  }
+  // The boot cover must never stick, however this turns out.
+  setTimeout(markBootDone, 8000);
   try {
     await adoptNativeSession();
   } finally {
@@ -247,6 +301,7 @@ async function waitForAuthSession(timeoutMs) {
           ? "Google sign-in did not finish: " + oauthReturn.description
           : "Google sent you back without a session. Try again; if it keeps happening, clear this site's data and sign in once more."
       );
+      showAuthScreen();
     }
   } else if (oauthReturn.error) {
     showAuthMessage(
@@ -254,7 +309,14 @@ async function waitForAuthSession(timeoutMs) {
         || oauthReturn.description
         || ("Google sign-in failed: " + oauthReturn.error)
     );
+    showAuthScreen();
+  } else if (!bootedFromCache) {
+    // No session anywhere: this really is the login screen.
+    showAuthScreen();
   }
+  // A cached session the server could not confirm (offline, or a token that
+  // needs re-signing) keeps the app open on purpose: the local cache is still
+  // the user's data, and the sync chip says what is waiting to be sent.
 
   // Clean OAuth tokens from URL after Google redirect. The message above keeps
   // the reason visible, so removing the hash hides the tokens, not the problem.

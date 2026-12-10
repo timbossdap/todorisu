@@ -103,6 +103,7 @@ function cacheExists() {
 
 function persistTasks() {
   storageSet(scopedKey(TASKS_CACHE_PREFIX), JSON.stringify(tasks));
+  if (typeof updateSyncChip === "function") updateSyncChip();
 }
 
 function getPendingTasks() {
@@ -173,9 +174,45 @@ function newTaskId() {
 
 function updateSyncStatus(text, detail) {
   const el = document.getElementById("syncStatusText");
-  if (!el) return;
-  el.textContent = text;
-  el.title = detail || "";
+  if (el) {
+    el.textContent = text;
+    el.title = detail || "";
+  }
+  updateSyncChip();
+}
+
+/**
+ * The one visible sign that the app is working offline: what is waiting, and
+ * whether it is waiting because there is no connection. Every write below
+ * lands in localStorage first, so this is the promise that nothing was lost.
+ */
+function updateSyncChip() {
+  if (typeof document === "undefined" || !document.body) return;
+  let chip = document.getElementById("syncChip");
+  if (!chip) {
+    chip = document.createElement("div");
+    chip.id = "syncChip";
+    chip.className = "sync-chip hidden";
+    document.body.appendChild(chip);
+  }
+  if (!currentUser) {
+    chip.classList.add("hidden");
+    return;
+  }
+  const offline = isOffline();
+  const pending = pendingChangeCount();
+  if (!offline && !pending) {
+    chip.classList.add("hidden");
+    return;
+  }
+  const changes = pending === 1 ? "1 change" : pending + " changes";
+  chip.classList.toggle("offline", offline);
+  chip.classList.remove("hidden");
+  chip.textContent = offline
+    ? pending
+      ? "Offline — " + changes + " saved here"
+      : "Offline — showing your saved tasks"
+    : "Saving " + changes + "…";
 }
 
 function showSyncToast(msg, tone = "error", options = {}) {
@@ -1230,6 +1267,14 @@ function scheduleSyncRetry() {
 
 function syncPendingTasks() {
   if (!currentUser || !hasPendingOps()) return Promise.resolve();
+  // Nothing to try with no connection: the change is already in localStorage
+  // and the outbox keeps it. Bailing here is what makes an offline edit feel
+  // instant instead of waiting out a request timeout first.
+  if (isOffline()) {
+    updateSyncStatus("Offline — changes saved locally");
+    scheduleSyncRetry();
+    return Promise.resolve();
+  }
   // The last load could not reach the host. A successful load flushes the
   // outbox itself, so sending here would only add a duplicate failing
   // request and a second toast for one dead connection.
@@ -2019,7 +2064,15 @@ if (typeof window !== "undefined") {
     // backoff that a blocked network had built up.
     loadRetryAttempts = 0;
     loadRetryTimer = null;
-    if (currentUser) refreshFromServer();
+    syncRetryAttempts = 0;
+    supabaseUnreachable = false;
+    // Send what was written while offline first, then refresh the list; a
+    // load also flushes the outbox, but this makes the reconnect immediate.
+    if (currentUser) {
+      syncPendingTasks().catch(() => {});
+      refreshFromServer();
+    }
+    updateSyncChip();
   });
   window.addEventListener("offline", () => updateSyncStatus("Offline"));
   window.addEventListener("focus", refreshFromServer);

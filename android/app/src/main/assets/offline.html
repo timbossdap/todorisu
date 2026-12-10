@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mizusuite — offline</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    background: #171015;
+    color: #f4ecf1;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    text-align: center;
+  }
+  .card { max-width: 340px; }
+  .mark {
+    width: 46px; height: 46px; margin: 0 auto 22px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #ddaacc, #7fb8bd);
+    opacity: .85;
+  }
+  h1 { margin: 0 0 10px; font-size: 21px; font-weight: 600; }
+  p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: #c7b8c1; }
+  p.small { font-size: 12.5px; color: #9c8d96; }
+  button {
+    margin-top: 18px;
+    padding: 11px 22px;
+    border: 0;
+    border-radius: 999px;
+    background: #ddaacc;
+    color: #35111f;
+    font-size: 14.5px;
+    font-weight: 700;
+    font-family: inherit;
+  }
+  button:active { opacity: .8; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="mark"></div>
+    <h1>No connection</h1>
+    <p>Mizusuite needs the network once to load its screens on this phone.</p>
+    <p class="small">Anything you already saved is kept on this device and syncs on its own when the connection comes back.</p>
+    <button type="button" onclick="retry()">Try again</button>
+  </div>
+  <script>
+    function retry() {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.retryLoad === "function") {
+          window.AndroidBridge.retryLoad();
+          return;
+        }
+      } catch (error) {
+        // Fall through to the plain reload below.
+      }
+      window.location.reload();
+    }
+  </script>
+</body>
+</html>
